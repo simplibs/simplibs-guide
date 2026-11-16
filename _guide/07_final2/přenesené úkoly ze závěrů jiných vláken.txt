@@ -1,0 +1,23 @@
+---
+Navrhoval bych tohle pořadí, odkazy až na konec:
+
+Nejdřív drobné úklidy, které zaberou pár minut a zjednoduší všechno další: přejmenovat MANIFEST.tmpl zpět na MANIFEST.toml, nechat jen jedno README_MAIN.md.tmpl a rozhodnout, co s docs/structure/tools/. Pak je strom čistý a handouty sedí.
+Potom sjednotit šablony, tedy přípony a tokeny (conftest, test_public_api, patch, create_files, kódové a pomocné README šablony). Je to mechanická práce a má se udělat dřív než odkazy, protože se při ní mění názvy, na které texty odkazují.
+Obsah guide v docs vlákně: kolo 6 pro testy, přepis guide kódu, README_GUIDE_COLLABORATION, úvodníky. Změkčení tónu bych dělal průběžně při práci na každém guide, ne jako samostatný průchod. Na konci pak stačí jen kontrola.
+Vlákno pro src, kde se rozhodne, kam půjdou šablony, a postaví se logika.
+Odkazy úplně na konec, až se ustálí jména i umístění. Jinak by se přepisovaly dvakrát, přesně jak jsi říkal. K tomu se hodí zobecněný check_docs.py, který ověří, že cíle i kotvy existují.
+Hlavní README a zkouška na nové knihovně.
+
+Nezávisle na pořadí můžeš kdykoli spustit patch_css_tests_1.py a ověřit pilot, protože na ostatním nezávisí.
+---
+
+Co ještě zbývá
+
+Je to hotové: guide struktury, guide vydání, guide spolupráce a přesunuté Workflow. Zbývá:
+
+Automatizace: generátor z MANIFEST.toml, unpack, zip, kontrola TODO(simplibs). Je to jediná nová práce s kódem, a doporučuju ji začít otázkami (kde knihovna žije, jaké příkazy, co generátor ptá), než se napíše řádek.
+Úklid: přejmenování test_public_api.template.py na .py.template s tokenem, smazání starých šablon a kontrola odkazů na Workflow.
+Finální vlákno: audit, README_GUIDE.md, hlavní README simplibs-guide a úvodníky.
+
+Navrhuju pokračovat úklidem (bod 2), protože je mechanický a zavírá otevřené konce, a pak začít bod 1 otázkami.
+---

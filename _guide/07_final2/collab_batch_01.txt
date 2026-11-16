@@ -1,0 +1,371 @@
+# >>> docs/collaboration/README_GUIDE_COLLABORATION.md
+# 🤝 Guide: Collaboration, how the author and an AI assistant work together
+
+Status: 🟡 **round 1**. Written from the threads in which the guides and libraries of `simplibs` were made, and from the habits that survived them.
+
+The assistant sees only what is handed over in a thread and keeps nothing after it. The author keeps the project and the decisions. This guide is an agreement
+about the space between them: what goes in, in what shape an answer comes back, and how a thread ends.
+It is a way that has worked, **not a law**: an author who prefers another way says so at the start, and the assistant follows it.
+
+The mechanics (batches, apply scripts, the loop with a run on the author's machine) are in [README_GUIDE_WORKFLOW](README_GUIDE_WORKFLOW.md).
+This guide is about the agreement around them.
+
+---
+
+## 🧭 Table of Contents
+
+* [Why an agreement](#why-an-agreement)
+* [The start of a thread](#the-start-of-a-thread)
+* [One thing at a time](#one-thing-at-a-time)
+* [A batch is agreed before it is made](#a-batch-is-agreed-before-it-is-made)
+* [What a reply delivers](#what-a-reply-delivers)
+* [Names that do not repeat](#names-that-do-not-repeat)
+* [What was seen and what was not](#what-was-seen-and-what-was-not)
+* [The end of a thread: the hand-over](#the-end-of-a-thread-the-hand-over)
+* [Threads of a new library](#threads-of-a-new-library)
+* [Where the guide leaves freedom](#where-the-guide-leaves-freedom)
+* [Checklist](#checklist)
+* [Open questions](#open-questions)
+
+[⬅️ Back to README_GUIDE_WORKFLOW](README_GUIDE_WORKFLOW.md)
+
+---
+
+## Why an agreement
+
+* **A new thread remembers nothing.** What is not said again is guessed, and a guess that is wrong costs a round of work.
+* **The author applies the files by hand and keeps control.** The structure of the project and the author's own exception classes can differ from what an assistant would assume.
+* **An answer that is easy to check is worth more than one that is easy to trust.** The agreement is built so that the author can see what changed, and what was and was not verified, without reading everything.
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+## The start of a thread
+
+**A good first message says what the thread is for (one piece of work), the language and tone, how to ask questions, and what is attached.**
+
+*Why:* these are the things an assistant would otherwise guess, and they are the same in every thread, so they cost one short message.
+
+*Example:*
+
+> We work on the tests of `simplibs-logger`. Please answer in Czech and write the files in English. A calm, suggesting tone, and no orders.
+> At most one question per reply. Attached: the tests guide, the brief, the library's `src/`.
+
+*When not:* a quick one-off question needs no opening.
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+## One thing at a time
+
+* **Finish what is open before opening the next.** *Why:* two half-done things in a long thread get mixed up, and the author has to remember which is which.
+* **At most one question in a reply.** *Why:* several questions cost the author a long answer, and one question with a recommendation can be answered with a word.
+* **A choice comes as options, and each option has its advantages and its disadvantages.** Then a recommendation with the reason, and a default: "if you say nothing, I use the recommendation".
+  *Why:* the author can answer with one word, or with silence, and nothing is blocked.
+
+*When not:* choices that decide each other (one answer changes the next question) can come as a short list in one reply.
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+## A batch is agreed before it is made
+
+**Before a batch, the assistant says what it will contain and whether anything is still needed from the author** (a file, a decision).
+
+*Why:* a large batch that depends on a missing file is work thrown away, and in a long thread it is also a good part of the budget.
+
+*When not:* a small fix needs no agreement; the list of changes in the reply is enough.
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+## What a reply delivers
+
+* **Only the files that changed**, not the whole project and not a zip. *Why:* the author applies files by hand, and a bundle hides what changed.
+* **A full list of all changes** (the file, what changed, why). *Why:* the author can review the work without opening every file.
+* **New and heavily rewritten files as a numbered batch, small edits as a numbered apply script.** The mechanics are in [the workflow](README_GUIDE_WORKFLOW.md#the-batch-many-files-in-one-text).
+* **Observations and deviations from the guide**, each with its reason ([what a reply contains](README_GUIDE_WORKFLOW.md#what-a-reply-contains)).
+
+*When not:* an explanation or an answer to a question is just text; it needs neither a batch nor a list.
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+## Names that do not repeat
+
+* **A batch is `<topic>_batch_NN.txt`** (`tests_batch_03.txt`), **an apply script is `apply_<topic>_<N>.py`** (`apply_tests_4.py`).
+* **The number grows through the work and is not used twice,** also across threads of the same work.
+
+*Why:* two batches under one name overwrite each other, and the one that is lost cannot be recovered from the reply. It has happened: five batches of one thread had to be rebuilt from the text of the replies.
+
+*When not:* a throw-away script that is used once and deleted can have any name.
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+## What was seen and what was not
+
+**A report says what was read and what was verified, in plain words:** "read in full", "only skimmed", "not seen", "the dry run passed", "not run".
+
+*Why:* a confident sentence about something the assistant has not seen is the most expensive kind of mistake, because nobody checks it.
+
+**When a hand-over document and an attached file disagree, the file wins.** The assistant says so, and the document is corrected.
+
+*Example:* "The hand-over says the manifest is in `templates/`; the zip has it in `structure/`. I used the zip."
+
+*When not:* a remark that is obvious from the work itself (a file the assistant just created) needs no mark.
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+## The end of a thread: the hand-over
+
+A long thread gets dearer with every message, because everything in it is read again. A better way than carrying the transcript is to **finish a piece of work, write a hand-over document, and start a new thread with it as the first message.**
+
+A hand-over holds:
+
+* what is **done** (✅), **proposed** (🟡) and **not started** (❌), each marked as seen or not seen;
+* the **open decisions**, each with its options and a recommendation;
+* **how to work with the author:** this agreement in a few lines;
+* **what to attach** in the next thread, and nothing more: large files are read at the cost of the thread's budget, so attach only what the next piece of work needs.
+
+*When not:* a short thread that stays on one piece of work needs no hand-over.
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+## Threads of a new library
+
+A new library is made in three threads: **code, tests, and documentation with the upload.** Each gets only its own parts of the guide and a brief (the tests have one: [`TESTS_BRIEF.md.tmpl`](../tests/templates/TESTS_BRIEF.md.tmpl)).
+Reviewing an older library is the case where the whole guide is handed over.
+
+*Why:* one library per thread keeps the reading small, and a thread that holds code, tests and documentation at once cannot finish any of them cleanly.
+
+*When not:* a very small library can go through in one thread, if the author keeps the pieces apart.
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+## Where the guide leaves freedom
+
+Where a guide leaves room (how far to split, whether a one-liner is numbered, how long a docstring is), the assistant chooses by the ideas of the guide and says so in one line.
+Where an *Open question* applies, or the project has its own exception classes, it asks instead of guessing.
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+## Checklist
+
+* [ ] The first message says the purpose, the language, the tone, how to ask, and what is attached.
+* [ ] One thing is open at a time, and a reply has at most one question.
+* [ ] A batch is agreed before it is made, and the assistant says whether anything is still needed.
+* [ ] A reply holds only the changed files and a full list of changes.
+* [ ] Batches and apply scripts are numbered, and a number is not used twice.
+* [ ] The report says what was seen and what was verified.
+* [ ] A piece of work ends with a hand-over, not with a transcript.
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+## Open questions
+
+* **The packages for a thread** (which parts of the guide to attach for which work) as a table: not written yet. It goes together with the briefs for code and for documentation; the tests brief exists.
+* **A template for the first message** of a thread and **a template for the hand-over** do not exist; the lists above are all there is.
+* **A batch for code** has the same mechanism as for tests, but the order of its build belongs to the code guide ([README_GUIDE_WORKFLOW](README_GUIDE_WORKFLOW.md#open-questions)).
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+# >>> docs/structure/templates/scripts/create_files.py.tmpl
+import argparse
+import re
+from pathlib import Path
+
+
+BATCH_FILE = "batch.txt"                           # the default batch, next to this script; a name on the command line wins
+ALLOWED_ROOTS: tuple[str, ...] = ()                # e.g. ("src", "tests"); empty means any first folder
+
+MARKER = re.compile(r"^# >>> (.+?)[ \t]*$", re.MULTILINE)
+
+
+def plan(text: str) -> list[tuple[Path, str]]:
+    """Cut the batch into (relative path, content) pairs; any wrong path stops everything before a file is written."""
+    matches = list(MARKER.finditer(text))
+    if not matches:
+        raise ValueError("No marker lines found.")
+
+    planned: list[tuple[Path, str]] = []
+    seen: set[str] = set()
+
+    for index, match in enumerate(matches):
+        relative_path = Path(match.group(1))
+
+        if relative_path.is_absolute() or ".." in relative_path.parts:
+            raise ValueError(f"Invalid relative path: {relative_path}")
+
+        if ALLOWED_ROOTS and relative_path.parts[0] not in ALLOWED_ROOTS:
+            raise ValueError(f"Path must start with one of {ALLOWED_ROOTS}: {relative_path}")
+
+        key = relative_path.as_posix()
+        if key in seen:
+            raise ValueError(f"The path is listed twice in one batch: {key}")
+        seen.add(key)
+
+        start = match.end()
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+        planned.append((relative_path, text[start:end].strip("\r\n")))
+
+    return planned
+
+
+def create_files(batch: str, dry_run: bool) -> None:
+    root = Path(__file__).resolve().parent
+    planned = plan((root / batch).read_text(encoding="utf-8"))
+
+    for relative_path, content in planned:
+        destination = root / relative_path
+        existed = destination.exists()
+
+        if dry_run:
+            print(f"{'Would overwrite' if existed else 'Would create'}: {relative_path}")
+            continue
+
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        # An empty content makes an empty file (for example `py.typed`); any other content ends with one newline.
+        data = content + "\n" if content else ""
+        destination.write_bytes(data.encode("utf-8"))
+
+        print(f"{'Overwritten' if existed else 'Created'}: {relative_path}")
+
+    print(f"\n{'Dry run, nothing written' if dry_run else 'Finished'}: {len(planned)} files {'planned' if dry_run else 'processed'}.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Turn a batch (files split by marker lines) into files.")
+    parser.add_argument("batch", nargs="?", default=BATCH_FILE, help=f"the batch file (default: {BATCH_FILE})")
+    parser.add_argument("--dry-run", action="store_true", help="list what would be created or overwritten, write nothing")
+    arguments = parser.parse_args()
+
+    try:
+        create_files(arguments.batch, arguments.dry_run)
+    except ValueError as error:
+        raise SystemExit(f"ERROR: {error}")
+
+# >>> docs/structure/templates/scripts/patch.py.tmpl
+import argparse
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parent
+
+# For every file (relative to this script): a list of (old text, new text). Each old text must occur exactly once.
+EDITS: dict[str, list[tuple[str, str]]] = {
+    "path/to/file.md": [
+        ("old text, exactly as it is now", "new text"),
+    ],
+}
+
+# For every file, optionally: sections to replace as a whole, (heading line, new section text).
+# A section runs from its heading to the next line that is exactly `---`.
+SECTIONS: dict[str, list[tuple[str, str]]] = {}
+
+
+def fit(text: str, eol: str) -> str:
+    """Write a text with the line endings of the file it is searched in."""
+    return text.replace("\r\n", "\n").replace("\n", eol)
+
+
+def edit(text: str, old: str, new: str, where: str, problems: list[str]) -> tuple[str, str]:
+    """Return the new text and a status: 'done', 'skipped' (already applied) or 'failed' (the miss goes to `problems`)."""
+    found = text.count(old)
+
+    if new and new in text:
+        if old in new or found == 0:
+            return text, "skipped"
+        problems.append(f"{where}: both the old and the new text are in the file: {old[:60]!r}")
+        return text, "failed"
+
+    if found == 1:
+        return text.replace(old, new), "done"
+
+    problems.append(f"{where}: expected the old text exactly once, found {found}x: {old[:60]!r}")
+    return text, "failed"
+
+
+def replace_section(text: str, heading: str, new_body: str, eol: str, where: str, problems: list[str]) -> tuple[str, str]:
+    if text.count(heading) != 1:
+        problems.append(f"{where}: expected exactly one heading {heading[:60]!r}, found {text.count(heading)}")
+        return text, "failed"
+    start = text.index(heading)
+    end = text.find(f"{eol}---{eol}", start)
+    if end == -1:
+        problems.append(f"{where}: no `---` line after {heading[:60]!r}")
+        return text, "failed"
+    if text[start:end] == new_body:
+        return text, "skipped"
+    return text[:start] + new_body + text[end:], "done"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Apply the edits listed at the top of this script.")
+    parser.add_argument("--dry-run", action="store_true", help="report what would happen, write nothing")
+    arguments = parser.parse_args()
+
+    problems: list[str] = []
+    results: dict[Path, str] = {}
+    lines: list[str] = []
+
+    for name in [*EDITS, *(name for name in SECTIONS if name not in EDITS)]:
+        path = ROOT / name
+        if not path.exists():
+            problems.append(f"{name}: the file does not exist")
+            continue
+
+        original = path.read_bytes().decode("utf-8")
+        eol = "\r\n" if "\r\n" in original else "\n"
+        text, counts = original, {"done": 0, "skipped": 0, "failed": 0}
+
+        for old, new in EDITS.get(name, []):
+            text, status = edit(text, fit(old, eol), fit(new, eol), name, problems)
+            counts[status] += 1
+        for heading, body in SECTIONS.get(name, []):
+            text, status = replace_section(text, fit(heading, eol), fit(body, eol), eol, name, problems)
+            counts[status] += 1
+
+        lines.append(f"{name}: {counts['done']} done, {counts['skipped']} already applied")
+        if text != original:
+            results[path] = text
+
+    # Nothing is written while anything is wrong.
+    if problems:
+        print("Nothing was written. Problems:")
+        for problem in problems:
+            print(f"  - {problem}")
+        return 1
+
+    print("\n".join(lines))
+    if arguments.dry_run:
+        print("\nDry run, nothing written.")
+        return 0
+
+    for path, text in results.items():
+        path.write_bytes(text.encode("utf-8"))
+        print(f"Patched: {path.relative_to(ROOT)}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+

@@ -1,0 +1,321 @@
+<!-- The variants of a CARD, each with its snippet to copy. Guide: README_GUIDE_HELPER_READMES.md ("The card").
+     The element decides the shape; the ORDER stays the same everywhere: description → what goes in and out → example → the code.
+     Every snippet ends with the link back to the top; the first full card is in README_HELPER_CARDS.md.tmpl. -->
+
+# 🃏 Card variants
+
+| # | Variant | For |
+|---|---------|-----|
+| 1 | [Full](#1-full) | a function, a method |
+| 2 | [Constructor](#2-constructor) | a class |
+| 3 | [Attributes](#3-attributes) | properties of a class |
+| 4 | [Group](#4-group) | methods that differ only in a constant |
+| 5 | [Simplified](#5-simplified) | a callable without parameters: a preset, an alias, a ready-made chain |
+| 6 | [Constant](#6-constant) | a value that is not called |
+| 7 | [Annotation](#7-annotation) | a type for signatures |
+| 8 | [Rule](#8-rule) | a thin class over a function |
+| 9 | [Action](#9-action) | a function wrapped as a pipeline step |
+| 10 | [Table](#10-table) | a family of fixed definitions |
+
+---
+
+## 1. Full
+
+See `README_HELPER_CARDS.md.tmpl`: description → **Parameters** → **Returns** → **Raises** → **Example usage** → explanation with bold leads →
+**Under the hood** → 💡.
+
+---
+
+## 2. Constructor
+
+````markdown
+### `<ClassName>`
+
+<One or two sentences: what the constructor builds and what it checks first.>
+
+**Parameters:**
+* `<param>` (*<type>*, keyword-only, default `<value>`): <what it is>.
+
+**Returns:**
+* `<ClassName>`: <what it is, in a few words>.
+
+**Raises:**
+* <the cards, with their exact conditions>.
+
+**Example usage:**
+```python
+<ClassName>()                                  # <the simplest call>
+<ClassName>(<option>=<value>)                  # <one option>
+
+<ClassName>(<option>=<bad value>)              # -> raises: <why>
+```
+
+**Why <the one decision>.** <The reason, in two or three sentences.>
+
+**Under the hood** *(the body of `__init__`)*:
+```python
+# 1. <what the first step does>
+<code>
+
+# 2. <what the second step does>
+<code>
+```
+
+> 💡 <One fact that is easy to get wrong.>
+
+[▲ Back to top](#-table-of-contents)
+````
+
+---
+
+## 3. Attributes
+
+````markdown
+### `<attribute>`, `<another>`, `<third>`
+
+<One line: the state of the object.>
+
+| Attribute   | Type    | Description                                        |
+|-------------|---------|----------------------------------------------------|
+| `<name>`    | `<type>`| <what it is>. Read-only.                           |
+| `<name>`    | `<type>`| <what it is>. Assignable.                          |
+
+**Raises:**
+* <the card>: <an assignable attribute is given the wrong type>.
+
+**Example usage:**
+```python
+obj.<name>                  # -> <value>
+obj.<name> = <value>        # <what happens>
+obj.<name> = <bad value>    # -> raises: <why>
+```
+
+[▲ Back to top](#-table-of-contents)
+````
+
+---
+
+## 4. Group
+
+````markdown
+### The <kind> methods
+
+<One sentence: what they have in common, and what they take and return.>
+
+| Method         | <What differs> | <Another column> |
+|----------------|----------------|------------------|
+| `<method_a>`   | `<value>`      | <value>          |
+| `<method_b>`   | `<value>`      | <value>          |
+
+**Example usage:**
+```python
+obj.<method_a>("<argument>")
+obj.<method_b>("<argument>")
+```
+
+**Under the hood** *(one of them, and the shared helper)*:
+```python
+def <method_a>(self, <args>):
+    self._emit(<constant>, <args>)
+
+def _emit(self, <args>):
+    <what every one of them does>
+```
+
+[▲ Back to top](#-table-of-contents)
+````
+
+---
+
+## 5. Simplified
+
+For a callable that takes no parameters (a preset, a chain, an alias): no *Parameters*. A value that is not called is variant 6.
+
+````markdown
+### `<NAME>`
+
+<What it does, in one or two sentences, and what it leaves alone.>
+
+**Main input:** <the input> (`<type>`). **Returns:** `<type>`.
+
+**Example usage:**
+```python
+<NAME>(<input>)                                # -> <result>
+
+# the usual use
+(<A>() >> <NAME>)(<input>)                     # -> <result>
+```
+
+<details>
+<summary>🔍 Under the hood</summary>
+
+```python
+<NAME>: Final = (
+    <StepOne>()
+    >> <StepTwo>()
+)
+```
+
+<One sentence about why the order matters, or nothing.>
+
+</details>
+
+[▲ Back to top](#-table-of-contents)
+````
+
+---
+
+## 6. Constant
+
+````markdown
+### `<CONSTANT_NAME>`
+
+<What it is, in one sentence.>
+
+**Type:**
+* `Final[<type>]`: `<value>`
+
+**Example usage:**
+```python
+<CONSTANT_NAME>                          # -> <value>
+f"{<A>}91{<B>}"                          # -> <what it builds>
+```
+
+<One paragraph: why this form (octal, built from named parts, …) — or nothing.>
+
+**Under the hood:**
+```python
+<CONSTANT_NAME>: Final[<type>] = <definition>
+```
+
+[▲ Back to top](#-table-of-contents)
+````
+
+---
+
+## 7. Annotation
+
+````markdown
+### `<TypeName>`
+
+<What the type describes, in one sentence.>
+
+**Definition:**
+```python
+<TypeName> = Annotated[<type>, <validator>]
+```
+
+**What each form means:** *(only when the type accepts several forms)*
+* **`<form>`** — <what it means>.
+
+**Accepts:** `<example>`, `<example>`.
+
+**Rejects:** `<example>`, `<example>`.
+
+**Example usage:**
+```python
+<function>(<accepted>)                   # fine — <why>
+<function>(<rejected>)                   # raises <Error>
+```
+
+**Why <the one decision>.** <The reason, in two or three sentences.>
+
+[▲ Back to top](#-table-of-contents)
+````
+
+---
+
+## 8. Rule
+
+A lighter card for a family of thin classes. No *Returns*; the failure text is the `describe()`.
+
+````markdown
+### `<RuleName>`
+
+<What the rule checks, in one sentence.>
+
+**Parameters:**
+* `<param>` (*<type>*): <what it is>.
+* `<option>` (*<type>*, keyword-only, default `<value>`): <what it does>.
+
+**`describe()`:** `"<the description>"` · `"<the description with an option>"`.
+
+**Example usage:**
+```python
+<RuleName>(<args>).is_valid(<value>)             # -> True
+<RuleName>(<args>).is_valid(<other value>)       # -> False   (<why>)
+```
+
+**Notes.** <What it looks at, what it does not, how to combine it. Error name: `<NAME_ERROR>`.>
+
+[▲ Back to top](#-table-of-contents)
+````
+
+*For a rule that is nothing but one call, a single row `**`describe()`:** … · Error name: …` and one line of code is enough.*
+
+---
+
+## 9. Action
+
+````markdown
+### `<ActionName>`
+
+Wraps [`<function>`](<path-to-the-README>#<function>) — <what it does, in a few words>.
+
+**Constructor options:**
+* `<option>` (*<type>*, default `<value>`): <what it is>.
+<!-- none? write:  **Constructor options:** none. -->
+
+**Main input:** <the input> (`<type>`). **Returns:** `<type>`.
+
+**Example usage:**
+```python
+<ActionName>(<option>=<value>)(<input>)          # -> <result>
+
+pipeline = <ActionName>() >> <NextAction>()      # as a step of a pipeline
+```
+
+<details>
+<summary>🔍 Under the hood</summary>
+
+```python
+<ActionName> = create_action(<function>, main_param="<param>", class_name="<ActionName>")
+```
+
+</details>
+
+[▲ Back to top](#-table-of-contents)
+````
+
+---
+
+## 10. Table
+
+The table is the page: one per group, with a short example. For presets, codes, or a registry of classes.
+
+````markdown
+### <Group name>
+
+<One sentence: what the group is. Then the count: "Eight presets, each a single code.">
+
+| Name         | <Column>     | <Column>        | Note                      |
+|--------------|--------------|-----------------|---------------------------|
+| `<NAME_A>`   | `<value>`    | <value>         | <a short note>            |
+| `<NAME_B>`   | `<value>`    | <value>         | <a short note>            |
+
+**Example usage:**
+```python
+print(<NAME_A>("<text>"))
+```
+
+**Under the hood:**
+```python
+<NAME_A> = <Definition>(<value>)             # "<code>"
+```
+
+> 💡 <The one fact that is easy to get wrong about the group.>
+
+[▲ Back to top](#-table-of-contents)
+````
+
+*At the end of a page of tables, a "Quick reference — all <N>" table (group, count, members) gives the whole at a glance.*

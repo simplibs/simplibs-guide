@@ -1,0 +1,493 @@
+# >>> src/simplibs/text/annotations/_helpers/is_pattern.py
+import re
+from simplibs.regex.base_class import Regex
+
+
+def is_pattern(value: str | re.Pattern | Regex) -> bool:
+    """Check whether a value is usable as a search pattern.
+
+    Args:
+        value: The candidate.
+
+    Returns:
+        True for a non-empty `str`, a compiled `re.Pattern` or a `Regex` tree;
+        False for the empty string and for anything else.
+    """
+
+    # 1. A text is a literal — the empty one would match between every two characters
+    if isinstance(value, str):
+        return value != ""
+
+    # 2. A compiled pattern and a `Regex` tree are taken as they are
+    return isinstance(value, (re.Pattern, Regex))
+
+
+_DESIGN_NOTES = """
+# is_pattern — "Something to Search For"
+
+The rule behind `Pattern`. The empty string is the only `str` that is refused:
+as a literal it matches at every position, so `remove_matches(text, "")` would
+"succeed" and change nothing, or `keep_matches` would return a pile of nothing.
+Better to fail at the signature.
+
+## Why It Does Not Compile
+The predicate only answers "is this the right kind of thing". Whether a `Regex`
+tree renders into a valid pattern is known only after rendering, and that is
+reported by `compile_pattern` with its own card.
+"""
+
+
+# >>> src/simplibs/text/annotations/_helpers/is_line_number.py
+def is_line_number(value: int) -> bool:
+    """Check whether a value is a usable line number (counted from 1).
+
+    Args:
+        value: The candidate.
+
+    Returns:
+        True for an `int` greater than zero; False for zero, negatives and `bool`.
+    """
+
+    # 1. A real integer (a bool is an int in Python, but never what the caller meant)
+    if not isinstance(value, int) or isinstance(value, bool):
+        return False
+
+    # 2. Lines are counted from 1
+    return value > 0
+
+
+_DESIGN_NOTES = """
+# is_line_number — "The First Line Is Line 1"
+
+The rule behind `LineNumber`. Editors, error messages and `sed` all count from 1,
+so the library does too. `0` is refused instead of being quietly read as "the
+first line" or "before the first line", which is how an off-by-one slips in.
+"""
+
+
+# >>> src/simplibs/text/annotations/_helpers/__init__.py
+from .is_line_number import is_line_number
+from .is_pattern import is_pattern
+
+
+_DESIGN_NOTES = """
+# Text Annotations Internal Helpers Sub-Package
+
+## Purpose
+The predicates behind the annotated types of `simplibs-text`.
+
+## Internal Components Registry
+
+| Component        | Type     | Description                                                              |
+| :--------------- | :------- | :----------------------------------------------------------------------- |
+| `is_line_number` | Function | Checks that a value is an `int` of at least 1 (and not a `bool`).        |
+| `is_pattern`     | Function | Checks that a value is a non-empty `str`, a `re.Pattern` or a `Regex`.   |
+"""
+
+
+# >>> src/simplibs/text/annotations/Pattern.py
+import re
+from typing import Annotated
+from simplibs.regex.base_class import Regex
+# Inners
+from ._helpers import is_pattern
+
+
+Pattern = Annotated[str | re.Pattern | Regex, is_pattern]
+"""What to look for: a literal `str`, a compiled `re.Pattern` or a `Regex` tree. The empty string is rejected."""
+
+
+_DESIGN_NOTES = """
+# Pattern — Three Ways to Say "This"
+
+## Purpose
+The type of the `pattern` parameter in every function that looks for something.
+
+## What Each Form Means
+* **`str`** — a LITERAL. `"a.b"` finds `a.b`, not `a` + any character + `b`.
+  The same rule `Literal` (`simplibs-regex`) and `Contains` (`simplibs-rules`)
+  use, so there is no silent trap in `"("` or `"."`.
+* **`re.Pattern`** — used as it is, with its own flags.
+* **`Regex`** — a tree from `simplibs-regex` (and so any term from
+  `simplibs-patterns`), rendered with `to_pattern()` and compiled.
+
+## Why `Annotated`
+Same as `ByteCount` in `simplibs-file`: an editor sees a plain union and offers
+hints, while `@validate_call` reads the predicate and checks the value.
+
+## Not Included
+`RegexPattern` (the compiled wrapper of `simplibs-regex`) is not accepted yet.
+Pass the `Regex` tree and `flags=` instead.
+"""
+
+
+# >>> src/simplibs/text/annotations/LineNumber.py
+from typing import Annotated
+# Inners
+from ._helpers import is_line_number
+
+
+LineNumber = Annotated[int, is_line_number]
+"""A line number counted from 1. Zero, negatives and `bool` are rejected."""
+
+
+_DESIGN_NOTES = """
+# LineNumber — a Line Counted the Way People Count
+
+## Purpose
+The type of `start` and `end` in `keep_line_range` and of `start` in
+`add_line_numbers`.
+
+## Why `Annotated`
+`Annotated[int, is_line_number]` is a plain `int` to an editor and a checked
+value to `@validate_call` — the same construction as `ByteCount` in `simplibs-file`.
+"""
+
+
+# >>> src/simplibs/text/annotations/__init__.py
+from .LineNumber import LineNumber
+from .Pattern import Pattern
+
+
+_DESIGN_NOTES = """
+# annotations — Shared Types of simplibs-text
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component    | Type           | Description                                                           |
+| :----------- | :------------- | :-------------------------------------------------------------------- |
+| `LineNumber` | Annotated Type | A line number counted from 1.                                         |
+| `Pattern`    | Annotated Type | A literal `str`, a `re.Pattern` or a `Regex` tree to search for.      |
+"""
+
+
+# >>> src/simplibs/text/logic/__init__.py
+_DESIGN_NOTES = """
+# Text Logic Package
+
+## Purpose
+The functional core of `simplibs-text`: plain functions `str -> str`, grouped by
+what they do to the text. No `Rule` and no `Action` is known here; those are
+thin layers built on top.
+
+This package groups; it does not export. It has no imports of its own, so
+importing it costs nothing and creates no import cycles.
+
+## Internal Components Registry
+
+| Sub-package | Kind                  | What it holds                                                       |
+| :---------- | :-------------------- | :------------------------------------------------------------------ |
+| `_common`   | Shared internal logic | Line splitting and joining, pattern compiling and their error cards. |
+
+## Layering & Design
+- Domain sub-packages never import each other, only `_common`.
+- Every function is pure: the same text in, the same text out, nothing on disk.
+"""
+
+
+# >>> src/simplibs/text/logic/_common/__init__.py
+_DESIGN_NOTES = """
+# Text Common Logic Sub-Package
+
+## Purpose
+Groups shared internal helper functions and diagnostic routines used across the
+text logic sub-packages.
+
+## Internal Components Registry
+
+| Sub-package   | Kind                    | What it holds                                                                  |
+| :------------ | :---------------------- | :----------------------------------------------------------------------------- |
+| `helpers`     | Shared internal helpers | `split_lines`, `join_lines`, `is_blank`, `compile_pattern`.                    |
+| `validations` | Diagnostic helpers      | Structured exception raisers for patterns (`raise_pattern_compile_error`, ...). |
+"""
+
+
+# >>> src/simplibs/text/logic/_common/helpers/split_lines.py
+def split_lines(text: str) -> tuple[list[str], bool]:
+    """Split a text into lines and remember whether it ended with a newline.
+
+    Args:
+        text: The text. Line endings are expected to be `"\\n"` (as `read_text` returns them).
+
+    Returns:
+        The lines without their `"\\n"` and `True` if the text ended with one.
+        An empty text has no lines.
+    """
+
+    # 1. Nothing at all is no lines — not one empty line
+    if text == "":
+        return [], False
+
+    # 2. Remember the final newline, then cut it off so it is not read as one more line
+    has_end = text.endswith("\n")
+    body = text[:-1] if has_end else text
+
+    # 3. Split on "\n" only
+    return body.split("\n"), has_end
+
+
+_DESIGN_NOTES = """
+# split_lines — Lines Without Losing the Last Newline
+
+## Why Not `str.splitlines()`
+It drops the information whether the text ended with a newline, and it also
+splits on `\\x0b`, `\\x0c`, `\\x1c`, `\\u2028` and more — separators that are
+ordinary characters in a source file. Here only `"\\n"` separates lines.
+
+## The Pair
+`join_lines(*split_lines(text))` gives back the exact input, for `""`, `"a"`,
+`"a\\n"` and `"\\n"` too. Every line operation relies on that.
+"""
+
+
+# >>> src/simplibs/text/logic/_common/helpers/join_lines.py
+def join_lines(lines: list[str], has_end: bool) -> str:
+    """Join lines back into a text.
+
+    Args:
+        lines: The lines, without their `"\\n"`.
+        has_end: Whether the text should end with a newline.
+
+    Returns:
+        The text. No lines give an empty text, even with `has_end=True`.
+    """
+
+    # 1. No lines, no text — a lone newline would be one empty line, not nothing
+    if not lines:
+        return ""
+
+    # 2. Join, and close the last line if the text was closed
+    return "\n".join(lines) + ("\n" if has_end else "")
+
+
+_DESIGN_NOTES = """
+# join_lines — the Inverse of `split_lines`
+
+## Empty Collection
+`split_lines("")` returns no lines, so `join_lines([], ...)` returns `""`.
+An operation that removes every line therefore leaves an empty text, not a
+single newline.
+"""
+
+
+# >>> src/simplibs/text/logic/_common/helpers/is_blank.py
+def is_blank(line: str) -> bool:
+    """Check whether a line holds nothing but whitespace.
+
+    Args:
+        line: One line, without its newline.
+
+    Returns:
+        True for an empty line and for a line of spaces, tabs and other whitespace.
+    """
+
+    # 1. Whitespace only
+    return line.strip() == ""
+
+
+_DESIGN_NOTES = """
+# is_blank — "Looks Empty"
+
+One definition of an empty line for the whole library, so `remove_empty_lines`,
+`squeeze_blank_lines` and `trim_blank_edges` never disagree about a line that
+holds a single space.
+"""
+
+
+# >>> src/simplibs/text/logic/_common/helpers/compile_pattern.py
+import re
+# Outers
+from ....annotations import Pattern
+from ..validations import raise_pattern_compile_error, raise_pattern_flags_conflict_error
+
+
+def compile_pattern(pattern: Pattern, flags: int = 0) -> re.Pattern:
+    """Turn any accepted pattern into a compiled `re.Pattern`.
+
+    Args:
+        pattern: A literal `str`, a compiled `re.Pattern` or a `Regex` tree.
+        flags: `re` flags (e.g. `re.IGNORECASE`). Not allowed together with a
+            compiled `re.Pattern`, which already carries its own.
+
+    Returns:
+        The compiled pattern.
+
+    Raises:
+        ParamError: If flags come with a compiled pattern, or the pattern cannot be compiled.
+    """
+
+    # 1. A compiled pattern is used as it is; flags would be silently ignored, so they are refused
+    if isinstance(pattern, re.Pattern):
+        if flags:
+            raise_pattern_flags_conflict_error(pattern, flags)
+        return pattern
+
+    # 2. A text is a literal — escaped, so "(" and "." mean themselves
+    if isinstance(pattern, str):
+        source = re.escape(pattern)
+
+    # 3. A `Regex` tree renders itself
+    else:
+        source = pattern.to_pattern()
+
+    # 4. Compile; a tree can still render something `re` refuses
+    try:
+        return re.compile(source, flags)
+    except (re.error, ValueError) as caught_exc:
+        raise_pattern_compile_error(source, caught_exc)
+
+
+_DESIGN_NOTES = """
+# compile_pattern — One Door for Every Kind of Pattern
+
+## Purpose
+Every function that searches calls this first, so the three accepted forms
+(see `Pattern`) behave the same everywhere.
+
+## `flags` With a Compiled Pattern
+`re.compile` itself refuses `flags` for an already compiled pattern; here it is
+refused with a card that says what to do. Silently ignoring them would hide a
+mistake such as `remove_matches(text, re.compile("a"), flags=re.I)`.
+
+## Flags and Literals
+Flags work on a `str` literal too: `flags=re.IGNORECASE` finds `Abc` for `"abc"`.
+
+## Compile Errors
+`re.error` is raised for a bad pattern and `ValueError` for a bad combination
+of flags (`re.LOCALE` with a `str` pattern). Both become one card.
+"""
+
+
+# >>> src/simplibs/text/logic/_common/helpers/__init__.py
+from .compile_pattern import compile_pattern
+from .is_blank import is_blank
+from .join_lines import join_lines
+from .split_lines import split_lines
+
+
+_DESIGN_NOTES = """
+# Text Common Internal Helpers Sub-Package
+
+## Purpose
+Shared helper functions used internally across the text logic.
+
+## Internal Components Registry
+
+| Component         | Type     | Description                                                          |
+| :---------------- | :------- | :------------------------------------------------------------------- |
+| `compile_pattern` | Function | Turns a literal, a `re.Pattern` or a `Regex` tree into `re.Pattern`. |
+| `is_blank`        | Function | Checks that a line holds only whitespace.                            |
+| `join_lines`      | Function | Joins lines back into a text (inverse of `split_lines`).             |
+| `split_lines`     | Function | Splits a text into lines and remembers its final newline.            |
+"""
+
+
+# >>> src/simplibs/text/logic/_common/validations/raise_pattern_flags_conflict_error.py
+import re
+from typing import NoReturn
+from simplibs.exception import ParamError
+
+
+def raise_pattern_flags_conflict_error(
+    pattern: re.Pattern,
+    flags: int,
+) -> NoReturn:
+    """Raise ParamError when flags are given together with an already compiled pattern.
+
+    Args:
+        pattern: The compiled pattern that was passed.
+        flags: The rejected flags.
+    """
+
+    # 1. Raise structured ParamError wrapping a ValueError
+    raise ParamError(
+        error_name="TEXT_PATTERN_FLAGS_CONFLICT",
+        label="flags",
+        value=flags,
+        problem=(
+            f"Flags were given together with the compiled pattern {pattern.pattern!r}.",
+            "A compiled pattern already carries its flags, so these would be ignored.",
+        ),
+        expected="flags=0 with a compiled pattern, or flags with a str / Regex pattern.",
+        how_to_fix=(
+            "Put the flags into the pattern: re.compile(pattern, flags).",
+            "Or pass the pattern as a str or a Regex tree and keep flags=...",
+        ),
+        exception=ValueError,
+    )
+
+
+_DESIGN_NOTES = """
+# raise_pattern_flags_conflict_error — Flags Nobody Would Read
+
+## Purpose
+`re.compile(pattern_object, flags)` fails in the standard library. Here the
+combination is refused for the same reason but with a card that names both ways out.
+"""
+
+
+# >>> src/simplibs/text/logic/_common/validations/raise_pattern_compile_error.py
+import re
+from typing import NoReturn
+from simplibs.exception import ParamError
+
+
+def raise_pattern_compile_error(
+    source: str,
+    caught_exc: re.error | ValueError,
+) -> NoReturn:
+    """Raise ParamError when a pattern cannot be compiled.
+
+    Args:
+        source: The regex source that was handed to `re.compile`.
+        caught_exc: The `re.error` or `ValueError` that was caught.
+    """
+
+    # 1. Raise structured ParamError wrapping a ValueError
+    raise ParamError(
+        error_name="TEXT_PATTERN_COMPILE_FAILED",
+        label="pattern",
+        value=source,
+        problem=(
+            f"The pattern {source!r} cannot be compiled.",
+            f"{type(caught_exc).__name__}: {caught_exc}.",
+        ),
+        expected="A pattern and flags that `re.compile` accepts.",
+        how_to_fix=(
+            "Check the pattern and the flags (e.g. re.LOCALE cannot be used with a str pattern).",
+            "Pass plain text as a str: it is searched for literally, so nothing needs escaping.",
+        ),
+        exception=ValueError,
+    )
+
+
+_DESIGN_NOTES = """
+# raise_pattern_compile_error — a Pattern `re` Refuses
+
+## Purpose
+A literal `str` is escaped and a `re.Pattern` is already compiled, so only a
+`Regex` tree or an odd flag combination can end here. The card shows the
+rendered source, which is what the caller usually cannot see.
+"""
+
+
+# >>> src/simplibs/text/logic/_common/validations/__init__.py
+from .raise_pattern_compile_error import raise_pattern_compile_error
+from .raise_pattern_flags_conflict_error import raise_pattern_flags_conflict_error
+
+
+_DESIGN_NOTES = """
+# Text Common Diagnostic Helpers Sub-Package
+
+## Purpose
+Internal diagnostic helpers raising structured exceptions for patterns.
+
+## Internal Components Registry
+
+| Component                           | Type     | Description                                                           |
+| :---------------------------------- | :------- | :-------------------------------------------------------------------- |
+| `raise_pattern_compile_error`       | Function | Raises `ParamError` when a pattern cannot be compiled.                |
+| `raise_pattern_flags_conflict_error`| Function | Raises `ParamError` when flags come with a compiled pattern.          |
+"""

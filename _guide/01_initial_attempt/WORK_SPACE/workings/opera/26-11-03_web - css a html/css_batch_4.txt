@@ -1,0 +1,601 @@
+# >>> src/simplibs/extractor_css/actions/StripCssComments.py
+from simplibs.actions import create_action
+# Outers
+from ..logic import strip_css_comments
+
+
+StripCssComments = create_action(
+    strip_css_comments,
+    main_param="text",
+    class_name="StripCssComments",
+)
+"""Action wrapping `strip_css_comments` — takes the comments out of the stylesheet flowing in."""
+
+
+_DESIGN_NOTES = """
+# StripCssComments — Action Over `strip_css_comments`
+
+## Purpose
+The comment step as a link of a pipeline: `StripCssComments(line_comments=True, keep_license=True)`.
+
+## Shape
+Main input: `text`. Options: `line_comments` (also `// ...`, for SCSS and Less) and
+`keep_license` (leave `/*! ... */`, `@license` and `@preserve` comments). Text in, text out.
+
+## One Action, Not Two
+SCSS and Less need only the option, so there is no second class for them; the
+profiles build the two pipelines from the same action.
+"""
+
+
+# >>> src/simplibs/extractor_css/actions/RemoveCssImports.py
+from simplibs.actions import create_action
+# Outers
+from ..logic import remove_css_imports
+
+
+RemoveCssImports = create_action(
+    remove_css_imports,
+    main_param="text",
+    class_name="RemoveCssImports",
+)
+"""Action wrapping `remove_css_imports` — takes `@import`, `@use` and `@forward` out of the stylesheet flowing in."""
+
+
+_DESIGN_NOTES = """
+# RemoveCssImports — Action Over `remove_css_imports`
+
+## Purpose
+The import step as a link of a pipeline: `RemoveCssImports(line_comments=True)`.
+
+## Shape
+Main input: `text`. Option: `line_comments` (read `// ...` as a comment, for
+SCSS and Less). Text in, text out.
+"""
+
+
+# >>> src/simplibs/extractor_css/actions/CssOutline.py
+from simplibs.actions import create_action
+# Outers
+from ..logic import css_outline
+
+
+CssOutline = create_action(
+    css_outline,
+    main_param="text",
+    class_name="CssOutline",
+)
+"""Action wrapping `css_outline` — turns the stylesheet flowing in into the list of its selectors and at-rules."""
+
+
+_DESIGN_NOTES = """
+# CssOutline — Action Over `css_outline`
+
+## Purpose
+The overview step as a link of a pipeline: `CssOutline(max_depth=2)`.
+
+## Shape
+Main input: `text`. Options: `line_comments` (read `// ...` as a comment) and
+`max_depth` (how many levels of nesting to list; all by default). Text in,
+text out (one header per line, indented by depth).
+"""
+
+
+# >>> src/simplibs/extractor_css/actions/__init__.py
+from .CssOutline import CssOutline
+from .RemoveCssImports import RemoveCssImports
+from .StripCssComments import StripCssComments
+
+
+__all__ = [
+    "CssOutline",
+    "RemoveCssImports",
+    "StripCssComments",
+]
+
+
+_DESIGN_NOTES = """
+# simplibs.extractor_css.actions — The Steps as Pipeline Actions
+
+## Purpose
+Every text step of `logic/` as an `Action` of `simplibs-actions`, so it can be
+chained with `>>` and used as the `steps` of an extractor profile.
+
+    from simplibs.extractor_css.actions import StripCssComments, RemoveCssImports
+    steps = StripCssComments() >> RemoveCssImports()
+
+## Domain Folder
+`actions/` has its own `__all__` and is not re-exported from the package root:
+a function and an action are different kinds of thing and stay visibly
+different at the import line.
+
+## Thin Wrappers
+Each action is `create_action(function, main_param="text", ...)`.
+
+## What Has No Action
+`css_comment_spans` returns spans, not a text: it is not a link of a pipeline
+that carries text.
+
+## Internal Components Registry
+
+| Component          | Type   | Description                            |
+| :----------------- | :----- | :------------------------------------- |
+| `CssOutline`       | Action | Over `css_outline`.                    |
+| `RemoveCssImports` | Action | Over `remove_css_imports`.             |
+| `StripCssComments` | Action | Over `strip_css_comments`.             |
+"""
+
+
+# >>> src/simplibs/extractor_css/presets/CSS_PLAIN_CLEAN.py
+from typing import Final
+from simplibs.text.presets import CLEANUP_WHITESPACE
+# Outers
+from ..actions import StripCssComments
+
+
+CSS_PLAIN_CLEAN: Final = (
+    StripCssComments()
+    >> CLEANUP_WHITESPACE
+)
+"""Plain CSS without comments, whitespace tidied: imports stay."""
+
+
+_DESIGN_NOTES = """
+# CSS_PLAIN_CLEAN — The Everyday Clean Read of `.css`
+
+## Purpose
+The steps of `css/code-clean` and `css/src-clean` for the suffixes in
+`CSS_PLAIN_SUFFIXES`, built once.
+
+## Plain
+In plain CSS only `/* ... */` is a comment, so the step has `line_comments` off.
+"""
+
+
+# >>> src/simplibs/extractor_css/presets/CSS_LINE_CLEAN.py
+from typing import Final
+from simplibs.text.presets import CLEANUP_WHITESPACE
+# Outers
+from ..actions import StripCssComments
+
+
+CSS_LINE_CLEAN: Final = (
+    StripCssComments(line_comments=True)
+    >> CLEANUP_WHITESPACE
+)
+"""SCSS and Less without comments (`//` included), whitespace tidied: imports stay."""
+
+
+_DESIGN_NOTES = """
+# CSS_LINE_CLEAN — The Everyday Clean Read of `.scss` and `.less`
+
+## Purpose
+The same as `CSS_PLAIN_CLEAN` for the suffixes in `CSS_LINE_COMMENT_SUFFIXES`,
+where `// ...` is a comment too.
+"""
+
+
+# >>> src/simplibs/extractor_css/presets/CSS_PLAIN_NO_IMPORTS.py
+from typing import Final
+from simplibs.text.presets import COMPACT
+# Outers
+from ..actions import RemoveCssImports, StripCssComments
+
+
+CSS_PLAIN_NO_IMPORTS: Final = (
+    StripCssComments()
+    >> RemoveCssImports()
+    >> COMPACT
+)
+"""Plain CSS reduced to its rules: no comments, no imports, no blank lines."""
+
+
+_DESIGN_NOTES = """
+# CSS_PLAIN_NO_IMPORTS — The Rules and Nothing Else
+
+## Purpose
+The steps of `css/code-no-imports` for `.css`.
+
+## Order
+Comments go first: an import followed by a comment on the same line is only
+a whole line once the comment is gone.
+"""
+
+
+# >>> src/simplibs/extractor_css/presets/CSS_LINE_NO_IMPORTS.py
+from typing import Final
+from simplibs.text.presets import COMPACT
+# Outers
+from ..actions import RemoveCssImports, StripCssComments
+
+
+CSS_LINE_NO_IMPORTS: Final = (
+    StripCssComments(line_comments=True)
+    >> RemoveCssImports(line_comments=True)
+    >> COMPACT
+)
+"""SCSS and Less reduced to their rules: no comments, no imports (`@use` and `@forward` included), no blank lines."""
+
+
+_DESIGN_NOTES = """
+# CSS_LINE_NO_IMPORTS — The Rules and Nothing Else, for Preprocessors
+
+## Purpose
+The steps of `css/code-no-imports` for `.scss` and `.less`.
+
+## Both Steps Know `//`
+The import step needs `line_comments` too: without it a `// @import "x";`
+would look like a statement that has been left in the code.
+"""
+
+
+# >>> src/simplibs/extractor_css/presets/CSS_PLAIN_OUTLINE.py
+from typing import Final
+# Outers
+from ..actions import CssOutline
+
+
+CSS_PLAIN_OUTLINE: Final = CssOutline()
+"""The list of selectors and at-rules of a plain CSS file."""
+
+
+_DESIGN_NOTES = """
+# CSS_PLAIN_OUTLINE — What a `.css` File Styles
+
+## Purpose
+The step of `css/outline` for `.css`. It is a single action, and it is a
+preset all the same: the profile picks its steps by the kind of file, and
+each kind has one name.
+"""
+
+
+# >>> src/simplibs/extractor_css/presets/CSS_LINE_OUTLINE.py
+from typing import Final
+# Outers
+from ..actions import CssOutline
+
+
+CSS_LINE_OUTLINE: Final = CssOutline(line_comments=True)
+"""The list of selectors and at-rules of an SCSS or Less file."""
+
+
+_DESIGN_NOTES = """
+# CSS_LINE_OUTLINE — What an `.scss` or `.less` File Styles
+
+## Purpose
+The step of `css/outline` for `.scss` and `.less`, where a brace inside a
+`// ...` comment is not a block.
+"""
+
+
+# >>> src/simplibs/extractor_css/presets/__init__.py
+from .CSS_LINE_CLEAN import CSS_LINE_CLEAN
+from .CSS_LINE_NO_IMPORTS import CSS_LINE_NO_IMPORTS
+from .CSS_LINE_OUTLINE import CSS_LINE_OUTLINE
+from .CSS_PLAIN_CLEAN import CSS_PLAIN_CLEAN
+from .CSS_PLAIN_NO_IMPORTS import CSS_PLAIN_NO_IMPORTS
+from .CSS_PLAIN_OUTLINE import CSS_PLAIN_OUTLINE
+
+
+__all__ = [
+    "CSS_LINE_CLEAN",
+    "CSS_LINE_NO_IMPORTS",
+    "CSS_LINE_OUTLINE",
+    "CSS_PLAIN_CLEAN",
+    "CSS_PLAIN_NO_IMPORTS",
+    "CSS_PLAIN_OUTLINE",
+]
+
+
+_DESIGN_NOTES = """
+# simplibs.extractor_css.presets — Ready-Made Pipeline Steps
+
+## Purpose
+Chains of actions that the profiles use, built once.
+
+    from simplibs.extractor_css.presets import CSS_PLAIN_CLEAN
+    steps = CSS_PLAIN_CLEAN
+
+## Domain Folder
+`presets/` has its own `__all__` and is not re-exported from the package root.
+It stands to the right of `actions` (it uses them) and to the left of `profiles`.
+
+## Two Kinds of File
+Each preset exists twice: `PLAIN` for the suffixes where only `/* ... */` is a
+comment, `LINE` for those where `// ...` is one too. A step sees only the
+text, so the choice is made by the profile, by suffix.
+
+## Internal Components Registry
+
+| Component              | Type   | Description                                                     |
+| :--------------------- | :----- | :-------------------------------------------------------------- |
+| `CSS_LINE_CLEAN`       | Preset | SCSS and Less without comments, whitespace tidied.              |
+| `CSS_LINE_NO_IMPORTS`  | Preset | SCSS and Less rules only, compact.                              |
+| `CSS_LINE_OUTLINE`     | Preset | Selectors and at-rules of SCSS and Less.                        |
+| `CSS_PLAIN_CLEAN`      | Preset | Plain CSS without comments, whitespace tidied.                  |
+| `CSS_PLAIN_NO_IMPORTS` | Preset | Plain CSS rules only, compact.                                  |
+| `CSS_PLAIN_OUTLINE`    | Preset | Selectors and at-rules of plain CSS.                            |
+"""
+
+
+# >>> src/simplibs/extractor_css/profiles/steps_for_css.py
+from simplibs.actions import Action
+from simplibs.extractor import by_suffix
+# Outers
+from ..constants import CSS_LINE_COMMENT_SUFFIXES, CSS_PLAIN_SUFFIXES
+
+
+def steps_for_css(plain: Action, line: Action) -> dict[str, Action]:
+    """Give each kind of stylesheet its own step.
+
+    Args:
+        plain: The step for the suffixes where only `/* ... */` is a comment.
+        line: The step for the suffixes where `// ...` is a comment too.
+
+    Returns:
+        A mapping `suffix -> step`, the form of `Profile.steps` that chooses by file type.
+    """
+
+    # 1. `by_suffix` for each half, the two mappings side by side
+    return {
+        **by_suffix(plain, CSS_PLAIN_SUFFIXES),
+        **by_suffix(line, CSS_LINE_COMMENT_SUFFIXES),
+    }
+
+
+_DESIGN_NOTES = """
+# steps_for_css — One Step for Each Kind of Stylesheet
+
+## Purpose
+Four of the five profiles pick a step by the kind of file. The two halves of
+the suffixes do not overlap, so merging the mappings never loses a step.
+
+## Not Exported
+A tool of the profiles' own: it is not in `__all__` of the folder.
+"""
+
+
+# >>> src/simplibs/extractor_css/profiles/CSS_CODE_CLEAN.py
+from typing import Final
+from simplibs.extractor import Profile
+# Outers
+from ..file_rules import CSS_BASE
+from ..presets import CSS_LINE_CLEAN, CSS_PLAIN_CLEAN
+# Inners
+from .steps_for_css import steps_for_css
+
+
+CSS_CODE_CLEAN: Final[Profile] = Profile(
+    system="css",
+    name="code-clean",
+    description="Stylesheets without comments and extra blank lines (imports stay)",
+    include=CSS_BASE,
+    steps=steps_for_css(CSS_PLAIN_CLEAN, CSS_LINE_CLEAN),
+    output_name="css_code_clean.md",
+)
+"""The profile `css/code-clean`."""
+
+
+_DESIGN_NOTES = """
+# CSS_CODE_CLEAN — `css/code-clean`
+
+## Purpose
+Every stylesheet of the project with the comments taken out, as it is
+otherwise: the everyday way to give a stylesheet to a reader.
+
+## Output
+`css_code_clean.md`. `.css` gets the step for plain CSS, `.scss` and `.less`
+the step that also knows `//`.
+"""
+
+
+# >>> src/simplibs/extractor_css/profiles/CSS_CODE_NO_IMPORTS.py
+from typing import Final
+from simplibs.extractor import Profile
+# Outers
+from ..file_rules import CSS_BASE
+from ..presets import CSS_LINE_NO_IMPORTS, CSS_PLAIN_NO_IMPORTS
+# Inners
+from .steps_for_css import steps_for_css
+
+
+CSS_CODE_NO_IMPORTS: Final[Profile] = Profile(
+    system="css",
+    name="code-no-imports",
+    description="Pure rules: no imports, comments or blank lines",
+    include=CSS_BASE,
+    steps=steps_for_css(CSS_PLAIN_NO_IMPORTS, CSS_LINE_NO_IMPORTS),
+    output_name="css_code_no_imports.md",
+)
+"""The profile `css/code-no-imports`."""
+
+
+_DESIGN_NOTES = """
+# CSS_CODE_NO_IMPORTS — `css/code-no-imports`
+
+## Purpose
+The stylesheets reduced to what they style: no `@import`, `@use` or
+`@forward`, no comments, no blank lines.
+
+## Output
+`css_code_no_imports.md`.
+"""
+
+
+# >>> src/simplibs/extractor_css/profiles/CSS_DATA_ALL.py
+from typing import Final
+from simplibs.extractor import Profile
+# Outers
+from ..file_rules import CSS_BASE
+
+
+CSS_DATA_ALL: Final[Profile] = Profile(
+    system="css",
+    name="data-all",
+    description="Every relevant stylesheet, as it is",
+    include=CSS_BASE,
+    output_name="css_data_all.md",
+)
+"""The profile `css/data-all`."""
+
+
+_DESIGN_NOTES = """
+# CSS_DATA_ALL — `css/data-all`
+
+## Purpose
+The files selected by `CSS_BASE`, untouched: comments, imports and minified
+files included.
+
+## Output
+`css_data_all.md`.
+"""
+
+
+# >>> src/simplibs/extractor_css/profiles/CSS_SRC_CLEAN.py
+from typing import Final
+from simplibs.extractor import Profile
+# Outers
+from ..file_rules import CSS_BASE, CSS_STRICT_EXCLUDE
+from ..presets import CSS_LINE_CLEAN, CSS_PLAIN_CLEAN
+# Inners
+from .steps_for_css import steps_for_css
+
+
+CSS_SRC_CLEAN: Final[Profile] = Profile(
+    system="css",
+    name="src-clean",
+    description="Like code-clean, without minified files, packages of other people and generated output",
+    include=CSS_BASE,
+    exclude=CSS_STRICT_EXCLUDE,
+    steps=steps_for_css(CSS_PLAIN_CLEAN, CSS_LINE_CLEAN),
+    output_name="css_src_clean.md",
+)
+"""The profile `css/src-clean`."""
+
+
+_DESIGN_NOTES = """
+# CSS_SRC_CLEAN — `css/src-clean`
+
+## Purpose
+Only the project's own stylesheets, cleaned: no `*.min.css`, no
+`node_modules` or `vendor`, no `dist`, `staticfiles` or coverage reports.
+
+## Output
+`css_src_clean.md`.
+"""
+
+
+# >>> src/simplibs/extractor_css/profiles/CSS_OUTLINE.py
+from typing import Final
+from simplibs.extractor import Profile
+# Outers
+from ..file_rules import CSS_BASE
+from ..presets import CSS_LINE_OUTLINE, CSS_PLAIN_OUTLINE
+# Inners
+from .steps_for_css import steps_for_css
+
+
+CSS_OUTLINE: Final[Profile] = Profile(
+    system="css",
+    name="outline",
+    description="Overview of the stylesheets: selectors and at-rules without declarations",
+    include=CSS_BASE,
+    steps=steps_for_css(CSS_PLAIN_OUTLINE, CSS_LINE_OUTLINE),
+    output_name="css_outline.md",
+)
+"""The profile `css/outline`."""
+
+
+_DESIGN_NOTES = """
+# CSS_OUTLINE — `css/outline`
+
+## Purpose
+What a project styles, in a fraction of the size. For a reader with a limited
+window the list of selectors is most of what is needed to ask the right
+questions.
+
+## Output
+`css_outline.md`; each file is a list of headers, one per line, indented by
+the depth of its block. A file with no block gives an empty section.
+"""
+
+
+# >>> src/simplibs/extractor_css/profiles/CSS_PROFILES.py
+from typing import Final
+from simplibs.extractor import Profile
+# Inners
+from .CSS_CODE_CLEAN import CSS_CODE_CLEAN
+from .CSS_CODE_NO_IMPORTS import CSS_CODE_NO_IMPORTS
+from .CSS_DATA_ALL import CSS_DATA_ALL
+from .CSS_OUTLINE import CSS_OUTLINE
+from .CSS_SRC_CLEAN import CSS_SRC_CLEAN
+
+
+CSS_PROFILES: Final[tuple[Profile, ...]] = (
+    CSS_CODE_CLEAN,
+    CSS_CODE_NO_IMPORTS,
+    CSS_DATA_ALL,
+    CSS_OUTLINE,
+    CSS_SRC_CLEAN,
+)
+"""The profiles of the system `css`."""
+
+
+_DESIGN_NOTES = """
+# CSS_PROFILES — The `css` System
+
+## Purpose
+The profiles of one system in the order the listing commands show them.
+"""
+
+
+# >>> src/simplibs/extractor_css/profiles/__init__.py
+from .CSS_CODE_CLEAN import CSS_CODE_CLEAN
+from .CSS_CODE_NO_IMPORTS import CSS_CODE_NO_IMPORTS
+from .CSS_DATA_ALL import CSS_DATA_ALL
+from .CSS_OUTLINE import CSS_OUTLINE
+from .CSS_PROFILES import CSS_PROFILES
+from .CSS_SRC_CLEAN import CSS_SRC_CLEAN
+
+
+__all__ = [
+    "CSS_CODE_CLEAN",
+    "CSS_CODE_NO_IMPORTS",
+    "CSS_DATA_ALL",
+    "CSS_OUTLINE",
+    "CSS_PROFILES",
+    "CSS_SRC_CLEAN",
+]
+
+
+_DESIGN_NOTES = """
+# simplibs.extractor_css.profiles — The Profiles Themselves
+
+## Purpose
+The five profiles as `Profile` objects of the extractor. Registering them is
+the job of `register_all`; having them as objects lets a program use one
+directly or build its own on top of it.
+
+    from simplibs.extractor_css.profiles import CSS_SRC_CLEAN
+    from dataclasses import replace
+    mine = replace(CSS_SRC_CLEAN, name="mine", output_name="mine.md")
+
+## Domain Folder
+`profiles/` has its own `__all__` and is not re-exported from the package root.
+
+## Internal Components Registry
+
+| Component             | Type    | Description                                                        |
+| :-------------------- | :------ | :----------------------------------------------------------------- |
+| `CSS_CODE_CLEAN`      | Profile | `css/code-clean`: comments removed.                                |
+| `CSS_CODE_NO_IMPORTS` | Profile | `css/code-no-imports`: the rules only.                             |
+| `CSS_DATA_ALL`        | Profile | `css/data-all`: every file as it is.                               |
+| `CSS_OUTLINE`         | Profile | `css/outline`: selectors and at-rules without declarations.        |
+| `CSS_PROFILES`        | Tuple   | All five profiles, in the order the listings show them.            |
+| `CSS_SRC_CLEAN`       | Profile | `css/src-clean`: the project's own stylesheets, cleaned.           |
+| `steps_for_css`       | Module  | Private: gives each kind of stylesheet its own step.               |
+
+## Layering & Design
+- `by_suffix` (one step for a family of file types) is a tool of `simplibs-extractor`.
+- The profiles with a step choose it twice, once for `.css` and once for `.scss` and `.less`.
+"""

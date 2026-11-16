@@ -1,0 +1,828 @@
+# >>> tests/actions/test_StripJsComments.py
+import pytest
+from simplibs.actions import Action
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.extractor_javascript.actions import RemoveJsImports, StripJsComments
+from simplibs.extractor_javascript.logic import remove_js_imports, strip_js_comments
+
+SAMPLES = [
+    "x = 1 // note\n",
+    "// only\nx = 1\n",
+    "function f() {\n    // c\n    return 1\n}\n",
+    "a/**/b + (/* c */d)\n",
+    "x = 'http://a' // c\n",
+    "",
+]
+
+
+def test_the_action_contract(subtests) -> None:
+    assert_action(
+        subtests,
+        StripJsComments(),
+        valid_values=["x = 1 // note\n", "// only\nx = 1\n", "a/**/b", "x = 'http://a'\n", ""],
+        expected_outputs=["x = 1\n", "x = 1\n", "a b", "x = 'http://a'\n", ""],
+        invalid_values=[5, None, b"x = 1"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        verbose=False,
+    )
+
+
+def test_is_an_action() -> None:
+    assert isinstance(StripJsComments(), Action)
+
+
+def test_the_class_has_the_agreed_name() -> None:
+    assert type(StripJsComments()).__name__ == "StripJsComments"
+
+
+@pytest.mark.parametrize("text", SAMPLES)
+def test_does_what_the_function_does(text) -> None:
+    assert StripJsComments()(text) == strip_js_comments(text)
+
+
+def test_a_text_that_is_not_valid_javascript_is_not_a_card() -> None:
+    """The scanner has no syntax it refuses."""
+    assert isinstance(StripJsComments()("x = (\n// c"), str)
+
+
+def test_it_has_no_options() -> None:
+    with pytest.raises(TypeError):
+        StripJsComments(on_error="keep")  # type: ignore[call-arg]
+
+
+def test_two_actions_chain_with_the_right_shift() -> None:
+    chained = StripJsComments() >> RemoveJsImports()
+    assert isinstance(chained, Action)
+    text = 'import a from "a" // the a\nrun(a) // go\n'
+    assert chained(text) == remove_js_imports(strip_js_comments(text))
+    assert chained(text) == "run(a)\n"
+
+
+# >>> tests/actions/test_RemoveJsImports.py
+import pytest
+from simplibs.actions import Action
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.extractor_javascript.actions import RemoveJsImports
+from simplibs.extractor_javascript.logic import remove_js_imports
+
+SAMPLES = [
+    'import a from "a"\nconst x = 1\n',
+    "import a from 'a';\nimport { b } from 'b';\n\nconst x = a + b\n",
+    'import {\n  a,\n  b as c,\n} from "m";\nrun(a, c)\n',
+    'import type { T } from "m"\nlet x: T\n',
+    'const lazy = () => import("./lazy")\n',
+    'const s = `\nimport a from "a"\n`;\n',
+    "",
+]
+
+
+def test_the_action_contract(subtests) -> None:
+    assert_action(
+        subtests,
+        RemoveJsImports(),
+        valid_values=["import a from 'a'\nx = 1\n", 'import "m"\nrun()\n', 'const lazy = import("m")\n', "x = 1\n", ""],
+        expected_outputs=["x = 1\n", "run()\n", 'const lazy = import("m")\n', "x = 1\n", ""],
+        invalid_values=[5, None, b"import a from 'a'"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        verbose=False,
+    )
+
+
+def test_is_an_action() -> None:
+    assert isinstance(RemoveJsImports(), Action)
+
+
+def test_the_class_has_the_agreed_name() -> None:
+    assert type(RemoveJsImports()).__name__ == "RemoveJsImports"
+
+
+@pytest.mark.parametrize("text", SAMPLES)
+def test_does_what_the_function_does(text) -> None:
+    assert RemoveJsImports()(text) == remove_js_imports(text)
+
+
+def test_a_text_that_is_not_valid_javascript_is_not_a_card() -> None:
+    assert isinstance(RemoveJsImports()("import a from ("), str)
+
+
+def test_it_has_no_options() -> None:
+    with pytest.raises(TypeError):
+        RemoveJsImports(on_error="keep")  # type: ignore[call-arg]
+
+
+# >>> tests/actions/test_RemoveJsRequires.py
+import pytest
+from simplibs.actions import Action
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.extractor_javascript.actions import RemoveJsRequires
+from simplibs.extractor_javascript.logic import remove_js_requires
+
+SAMPLES = [
+    'const fs = require("fs")\nrun()\n',
+    "const { a, b } = require('m');\nrun()\n",
+    'const a = require("a")\nconst b = require("b")\nrun(a, b)\n',
+    'var get = require("m").get\nrun()\n',
+    'const x = require(name)\n',
+    'const s = `\nconst a = require("a")\n`;\n',
+    "",
+]
+
+
+def test_the_action_contract(subtests) -> None:
+    assert_action(
+        subtests,
+        RemoveJsRequires(),
+        valid_values=['const fs = require("fs")\nrun()\n', "const x = require(name)\n", "x = 1\n", ""],
+        expected_outputs=["run()\n", "const x = require(name)\n", "x = 1\n", ""],
+        invalid_values=[5, None, b'const a = require("a")'],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        verbose=False,
+    )
+
+
+def test_is_an_action() -> None:
+    assert isinstance(RemoveJsRequires(), Action)
+
+
+def test_the_class_has_the_agreed_name() -> None:
+    assert type(RemoveJsRequires()).__name__ == "RemoveJsRequires"
+
+
+@pytest.mark.parametrize("text", SAMPLES)
+def test_does_what_the_function_does(text) -> None:
+    assert RemoveJsRequires()(text) == remove_js_requires(text)
+
+
+def test_a_text_that_is_not_valid_javascript_is_not_a_card() -> None:
+    assert isinstance(RemoveJsRequires()("const a = require("), str)
+
+
+def test_it_has_no_options() -> None:
+    with pytest.raises(TypeError):
+        RemoveJsRequires(on_error="keep")  # type: ignore[call-arg]
+
+
+# >>> tests/actions/test_StripJsExports.py
+import pytest
+from simplibs.actions import Action
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.extractor_javascript.actions import StripJsExports
+from simplibs.extractor_javascript.logic import strip_js_exports
+
+SAMPLES = [
+    "export const a = 1\n",
+    "export function f() {}\nexport default App\n",
+    "export default function App() {}\n",
+    "export { a, b };\nconst x = 1\n",
+    "export * from 'm'\nexport * as ns from 'n'\n",
+    "export default () => {}\n",
+    "const s = `\nexport const a = 1\n`;\n",
+    "",
+]
+
+
+def test_the_action_contract(subtests) -> None:
+    assert_action(
+        subtests,
+        StripJsExports(),
+        valid_values=["export const a = 1\n", "export { a }\nx = 1\n", "export default App;\n", "export default () => {}\n", ""],
+        expected_outputs=["const a = 1\n", "x = 1\n", "", "export default () => {}\n", ""],
+        invalid_values=[5, None, b"export const a = 1"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        verbose=False,
+    )
+
+
+def test_is_an_action() -> None:
+    assert isinstance(StripJsExports(), Action)
+
+
+def test_the_class_has_the_agreed_name() -> None:
+    assert type(StripJsExports()).__name__ == "StripJsExports"
+
+
+@pytest.mark.parametrize("text", SAMPLES)
+def test_does_what_the_function_does(text) -> None:
+    assert StripJsExports()(text) == strip_js_exports(text)
+
+
+def test_a_text_that_is_not_valid_javascript_is_not_a_card() -> None:
+    assert isinstance(StripJsExports()("export {"), str)
+
+
+def test_it_has_no_options() -> None:
+    with pytest.raises(TypeError):
+        StripJsExports(on_error="keep")  # type: ignore[call-arg]
+
+
+# >>> tests/presets/test_JS_CLEAN.py
+import pytest
+from simplibs.actions import Action
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.extractor_javascript.logic._helpers import scan_js
+from simplibs.extractor_javascript.presets import JS_CLEAN
+
+SOURCE = (
+    "// header\n"
+    "import a from 'a';\n"
+    "/**\n"
+    " * Doc.\n"
+    " */\n"
+    "export function f(x) {\n"
+    "  // inner\n"
+    "  return x / 2 // half\n"
+    "}\n"
+    "\n"
+    "\n"
+    "\n"
+    "const y = 1 /* c */\n"
+)
+
+
+def _body(text: str) -> str:
+    """The text without the line breaks around it: the preset may or may not keep the final one."""
+    return text.strip("\n")
+
+
+def test_is_an_action() -> None:
+    assert isinstance(JS_CLEAN, Action)
+
+
+def test_the_error_of_the_first_step_comes_through(subtests) -> None:
+    assert_action(
+        subtests,
+        JS_CLEAN,
+        invalid_values=[5, None, b"x = 1"],
+        expected_exception_type=ValidationError,
+        deep_check=False,
+        verbose=False,
+    )
+
+
+def test_the_comments_go_and_the_imports_and_exports_stay() -> None:
+    result = JS_CLEAN(SOURCE)
+    assert scan_js(result).comments == ()
+    assert "import a from 'a';" in result
+    assert "export function f(x) {" in result
+    assert _body(result) == (
+        "import a from 'a';\n"
+        "export function f(x) {\n"
+        "  return x / 2\n"
+        "}\n"
+        "\n"
+        "const y = 1"
+    )
+
+
+def test_a_run_of_blank_lines_becomes_one_blank_line_not_none() -> None:
+    result = JS_CLEAN("a = 1\n\n\n\n// c\n\n\nb = 2\n")
+    assert "\n\n\n" not in result
+    assert "a = 1\n\nb = 2" in result
+
+
+def test_the_code_stays_in_paragraphs() -> None:
+    result = JS_CLEAN("function a() {\n  return 1\n}\n\n\nfunction b() {\n  return 2\n}\n")
+    assert "}\n\nfunction b()" in result
+
+
+def test_a_comment_marker_in_a_literal_is_kept() -> None:
+    result = JS_CLEAN("x = 'http://a' // c\ny = `// not ${ 1 }`\n")
+    assert "'http://a'" in result
+    assert "`// not ${ 1 }`" in result
+    assert "// c" not in result
+
+
+def test_a_text_that_needs_nothing_stays_as_it_is() -> None:
+    text = "function f(a) {\n  return a\n}\n"
+    assert _body(JS_CLEAN(text)) == _body(text)
+
+
+def test_an_empty_text_stays_empty() -> None:
+    assert JS_CLEAN("").strip() == ""
+
+
+@pytest.mark.parametrize("text", [SOURCE, "x = 1 // c\n\n\n\ny = 2\n", "a/**/b\n"])
+def test_a_second_run_changes_nothing(text) -> None:
+    once = JS_CLEAN(text)
+    assert JS_CLEAN(once) == once
+
+
+def test_a_text_that_is_not_valid_javascript_is_not_a_card() -> None:
+    assert isinstance(JS_CLEAN("x = (\n// c"), str)
+
+
+# >>> tests/presets/test_JS_NO_IMPORTS.py
+import pytest
+from simplibs.actions import Action
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.extractor_javascript.logic._helpers import scan_js
+from simplibs.extractor_javascript.presets import JS_NO_IMPORTS
+
+SOURCE = (
+    "// header\n"
+    "import a from 'a' // the a\n"
+    'const fs = require("fs")\n'
+    "\n"
+    "export const VERSION = 1\n"
+    "\n"
+    "export function run() {\n"
+    "  return a // tail\n"
+    "}\n"
+    "\n"
+    "export default run\n"
+    "export { VERSION as V }\n"
+)
+
+
+def _body(text: str) -> str:
+    """The text without the line breaks around it: the preset may or may not keep the final one."""
+    return text.strip("\n")
+
+
+def test_is_an_action() -> None:
+    assert isinstance(JS_NO_IMPORTS, Action)
+
+
+def test_the_error_of_the_first_step_comes_through(subtests) -> None:
+    assert_action(
+        subtests,
+        JS_NO_IMPORTS,
+        invalid_values=[5, None, b"x = 1"],
+        expected_exception_type=ValidationError,
+        deep_check=False,
+        verbose=False,
+    )
+
+
+def test_only_the_logic_is_left() -> None:
+    assert _body(JS_NO_IMPORTS(SOURCE)) == "const VERSION = 1\nfunction run() {\n  return a\n}"
+
+
+def test_an_import_followed_by_a_comment_goes_because_the_comments_go_first() -> None:
+    assert _body(JS_NO_IMPORTS('import a from "a" // the a\nrun(a)\n')) == "run(a)"
+
+
+def test_nothing_of_the_wiring_is_left() -> None:
+    result = JS_NO_IMPORTS(SOURCE)
+    assert "import" not in result
+    assert "require" not in result
+    assert "export" not in result
+    assert scan_js(result).comments == ()
+
+
+def test_there_are_no_blank_lines_at_all() -> None:
+    result = JS_NO_IMPORTS("import a from 'a'\n\n\nx = 1\n\n\n\ny = 2\n")
+    assert "\n\n" not in result.strip("\n")
+    assert _body(result) == "x = 1\ny = 2"
+
+
+def test_an_anonymous_default_export_stays() -> None:
+    assert _body(JS_NO_IMPORTS("import a from 'a'\nexport default () => a\n")) == "export default () => a"
+
+
+def test_a_dynamic_import_stays() -> None:
+    assert _body(JS_NO_IMPORTS('import a from "a"\nconst lazy = () => import("./lazy")\n')) == 'const lazy = () => import("./lazy")'
+
+
+def test_a_class_keeps_its_methods() -> None:
+    text = "import a from 'a'\n\nexport class A {\n  // note\n  m() {\n    return 1\n  }\n}\n"
+    assert _body(JS_NO_IMPORTS(text)) == "class A {\n  m() {\n    return 1\n  }\n}"
+
+
+def test_blank_lines_inside_a_template_literal_go_too() -> None:
+    """Known, as with the Python preset: `COMPACT` does not know about strings."""
+    assert _body(JS_NO_IMPORTS("const s = `a\n\nb`\n")) == "const s = `a\nb`"
+
+
+@pytest.mark.parametrize("text", [SOURCE, "import a from 'a'\n\n\nx = 1 // c\n", "export default run\n"])
+def test_a_second_run_changes_nothing(text) -> None:
+    once = JS_NO_IMPORTS(text)
+    assert JS_NO_IMPORTS(once) == once
+
+
+def test_an_empty_text_stays_empty() -> None:
+    assert JS_NO_IMPORTS("").strip() == ""
+
+
+# >>> tests/profiles/test_JS_CODE_CLEAN.py
+from simplibs.extractor import Profile
+from simplibs.extractor.logic import apply_steps
+from simplibs.extractor.testing import assert_profile
+from simplibs.extractor_javascript.constants import JS_SUFFIXES
+from simplibs.extractor_javascript.file_rules import JS_BASE
+from simplibs.extractor_javascript.presets import JS_CLEAN
+from simplibs.extractor_javascript.profiles import JS_CODE_CLEAN
+
+
+def test_is_a_profile() -> None:
+    assert isinstance(JS_CODE_CLEAN, Profile)
+
+
+def test_profile_contract(subtests) -> None:
+    assert_profile(
+        subtests,
+        JS_CODE_CLEAN,
+        expected_key="javascript/code-clean",
+        expected_output_name="javascript_code_clean.md",
+        expected_format="markdown",
+        included=(
+            "a.js",
+            "src/App.tsx",
+            "src/c.jsx",
+            "src/index.ts",
+            "pages/_app.tsx",
+            "src/a.mjs",
+            "src/b.cjs",
+            "types.d.ts",
+            "src/a.test.js",
+        ),
+        excluded=(
+            "README.md",
+            "a.json",
+            "a.css",
+            "package.json",
+            ".hidden.js",
+            "src/.eslintrc.js",
+            "a.py",
+            "src/a.js.map",
+        ),
+        unchanged_suffixes=(".md", ".json", ".css", ".py", ".map"),
+        verbose=False,
+    )
+
+
+def test_it_uses_the_base_rule_and_excludes_nothing_more() -> None:
+    assert JS_CODE_CLEAN.include is JS_BASE
+    assert JS_CODE_CLEAN.exclude is None
+
+
+def test_every_javascript_suffix_has_steps() -> None:
+    assert set(JS_CODE_CLEAN.steps) == set(JS_SUFFIXES)
+
+
+def test_every_suffix_uses_the_clean_preset() -> None:
+    assert all(JS_CODE_CLEAN.steps[suffix] is JS_CLEAN for suffix in JS_SUFFIXES)
+
+
+def test_a_file_is_cleaned() -> None:
+    for suffix in JS_SUFFIXES:
+        result = JS_CODE_CLEAN.steps[suffix]("import a from 'a'\nconst x = a // c\nexport { x }\n")
+        assert "// c" not in result
+        assert "import a from 'a'" in result
+        assert "export { x }" in result
+
+
+def test_a_suffix_in_capitals_gets_the_same_cleaning() -> None:
+    """The base rule takes `A.JS` too, so the step must be found for it."""
+    assert "// c" not in apply_steps("x = 1 // c\n", JS_CODE_CLEAN.steps, ".JS")
+
+
+def test_a_file_that_is_not_valid_javascript_does_not_fail() -> None:
+    assert isinstance(JS_CODE_CLEAN.steps[".js"]("x = (\n// c"), str)
+
+
+# >>> tests/profiles/test_JS_CODE_NO_IMPORTS.py
+from simplibs.extractor import Profile
+from simplibs.extractor.logic import apply_steps
+from simplibs.extractor.testing import assert_profile
+from simplibs.extractor_javascript.constants import JS_SUFFIXES
+from simplibs.extractor_javascript.file_rules import JS_BASE
+from simplibs.extractor_javascript.presets import JS_NO_IMPORTS
+from simplibs.extractor_javascript.profiles import JS_CODE_NO_IMPORTS
+
+
+def test_is_a_profile() -> None:
+    assert isinstance(JS_CODE_NO_IMPORTS, Profile)
+
+
+def test_profile_contract(subtests) -> None:
+    assert_profile(
+        subtests,
+        JS_CODE_NO_IMPORTS,
+        expected_key="javascript/code-no-imports",
+        expected_output_name="javascript_code_no_imports.md",
+        expected_format="markdown",
+        included=("a.js", "src/App.tsx", "src/index.ts", "pages/_app.tsx", "src/a.mjs", "src/b.cjs", "src/a.test.js"),
+        excluded=("README.md", "a.json", "a.css", "package.json", ".hidden.js", "a.py"),
+        unchanged_suffixes=(".md", ".json", ".css", ".py"),
+        verbose=False,
+    )
+
+
+def test_it_uses_the_base_rule_and_excludes_nothing_more() -> None:
+    assert JS_CODE_NO_IMPORTS.include is JS_BASE
+    assert JS_CODE_NO_IMPORTS.exclude is None
+
+
+def test_every_javascript_suffix_has_steps() -> None:
+    assert set(JS_CODE_NO_IMPORTS.steps) == set(JS_SUFFIXES)
+
+
+def test_every_suffix_uses_the_no_imports_preset() -> None:
+    assert all(JS_CODE_NO_IMPORTS.steps[suffix] is JS_NO_IMPORTS for suffix in JS_SUFFIXES)
+
+
+def test_a_file_is_reduced_to_its_logic() -> None:
+    text = "import a from 'a' // the a\n\nexport function f() {\n  return a // c\n}\n\nexport default f\n"
+    for suffix in JS_SUFFIXES:
+        assert JS_CODE_NO_IMPORTS.steps[suffix](text).strip("\n") == "function f() {\n  return a\n}"
+
+
+def test_a_suffix_in_capitals_gets_the_same_reduction() -> None:
+    assert apply_steps("import a from 'a'\nx = 1\n", JS_CODE_NO_IMPORTS.steps, ".TSX").strip("\n") == "x = 1"
+
+
+def test_a_file_that_is_not_valid_javascript_does_not_fail() -> None:
+    assert isinstance(JS_CODE_NO_IMPORTS.steps[".js"]("import a from (\n// c"), str)
+
+
+# >>> tests/profiles/test_JS_DATA_ALL.py
+from simplibs.extractor import Profile
+from simplibs.extractor.logic import apply_steps
+from simplibs.extractor.testing import assert_profile
+from simplibs.extractor_javascript.file_rules import JS_BASE
+from simplibs.extractor_javascript.profiles import JS_DATA_ALL
+
+
+def test_is_a_profile() -> None:
+    assert isinstance(JS_DATA_ALL, Profile)
+
+
+def test_profile_contract(subtests) -> None:
+    assert_profile(
+        subtests,
+        JS_DATA_ALL,
+        expected_key="javascript/data-all",
+        expected_output_name="javascript_data_all.md",
+        expected_format="markdown",
+        included=("a.js", "src/App.tsx", "src/index.ts", "pages/_app.tsx", "src/a.mjs", "src/a.test.js", "types.d.ts"),
+        excluded=("README.md", "a.json", "a.css", "package.json", ".hidden.js", "a.py"),
+        step_cases={
+            ".js": [("x = 1 // c\n", "x = 1 // c\n"), ("import a from 'a'\n", "import a from 'a'\n")],
+            ".tsx": [("x = (\n", "x = (\n")],
+        },
+        unchanged_suffixes=(".md", ".json", ".css"),
+        verbose=False,
+    )
+
+
+def test_it_uses_the_base_rule_and_excludes_nothing_more() -> None:
+    assert JS_DATA_ALL.include is JS_BASE
+    assert JS_DATA_ALL.exclude is None
+
+
+def test_there_are_no_steps_at_all() -> None:
+    assert JS_DATA_ALL.steps is None
+
+
+def test_a_file_comes_out_exactly_as_it_is() -> None:
+    text = "// header\r\nimport a from 'a'\r\nexport default a\r\n"
+    assert apply_steps(text, JS_DATA_ALL.steps, ".js") == text
+
+
+# >>> tests/profiles/test_JS_SRC_CLEAN.py
+from simplibs.extractor import Profile
+from simplibs.extractor.logic import apply_steps
+from simplibs.extractor.testing import assert_profile
+from simplibs.extractor_javascript.constants import JS_SUFFIXES
+from simplibs.extractor_javascript.file_rules import JS_BASE, JS_STRICT_EXCLUDE
+from simplibs.extractor_javascript.presets import JS_CLEAN
+from simplibs.extractor_javascript.profiles import JS_SRC_CLEAN
+
+
+def test_is_a_profile() -> None:
+    assert isinstance(JS_SRC_CLEAN, Profile)
+
+
+def test_profile_contract(subtests) -> None:
+    assert_profile(
+        subtests,
+        JS_SRC_CLEAN,
+        expected_key="javascript/src-clean",
+        expected_output_name="javascript_src_clean.md",
+        expected_format="markdown",
+        included=(
+            "a.js",
+            "src/App.tsx",
+            "src/index.ts",
+            "pages/_app.tsx",
+            "src/types.ts",
+            "latest.js",
+            "contest.tsx",
+            "src/components/Button.jsx",
+        ),
+        excluded=(
+            "src/a.test.js",
+            "src/App.spec.tsx",
+            "__tests__/a.js",
+            "e2e/a.js",
+            "package.json",
+            "pkg/vite.config.ts",
+            "types.d.ts",
+            "src/global.d.ts",
+            "node_modules/x/index.js",
+            "dist/a.js",
+            ".next/server/a.js",
+            "build/a.js",
+            "public/a.js",
+            "src/assets/a.js",
+            ".git/hooks/a.js",
+            "README.md",
+            "a.json",
+            ".hidden.js",
+        ),
+        unchanged_suffixes=(".md", ".json", ".css", ".py"),
+        verbose=False,
+    )
+
+
+def test_it_uses_the_base_rule_and_the_strict_exclusion() -> None:
+    assert JS_SRC_CLEAN.include is JS_BASE
+    assert JS_SRC_CLEAN.exclude is JS_STRICT_EXCLUDE
+
+
+def test_every_javascript_suffix_has_steps() -> None:
+    assert set(JS_SRC_CLEAN.steps) == set(JS_SUFFIXES)
+
+
+def test_every_suffix_uses_the_clean_preset() -> None:
+    assert all(JS_SRC_CLEAN.steps[suffix] is JS_CLEAN for suffix in JS_SUFFIXES)
+
+
+def test_a_file_is_cleaned() -> None:
+    result = JS_SRC_CLEAN.steps[".tsx"]("import a from 'a'\nconst x = a // c\nexport { x }\n")
+    assert "// c" not in result
+    assert "import a from 'a'" in result
+    assert "export { x }" in result
+
+
+def test_a_suffix_in_capitals_gets_the_same_cleaning() -> None:
+    assert "// c" not in apply_steps("x = 1 // c\n", JS_SRC_CLEAN.steps, ".JSX")
+
+
+# >>> tests/profiles/test_JS_PROFILES.py
+from simplibs.extractor import Profile
+from simplibs.extractor_javascript.profiles import (
+    JS_CODE_CLEAN,
+    JS_CODE_NO_IMPORTS,
+    JS_DATA_ALL,
+    JS_PROFILES,
+    JS_SRC_CLEAN,
+)
+
+
+def test_is_a_tuple_of_profiles() -> None:
+    assert isinstance(JS_PROFILES, tuple)
+    assert all(isinstance(profile, Profile) for profile in JS_PROFILES)
+
+
+def test_holds_the_four_profiles_in_the_order_of_the_listing() -> None:
+    assert JS_PROFILES == (JS_CODE_CLEAN, JS_CODE_NO_IMPORTS, JS_DATA_ALL, JS_SRC_CLEAN)
+
+
+def test_the_keys_in_the_order_of_the_listing() -> None:
+    assert [profile.key for profile in JS_PROFILES] == [
+        "javascript/code-clean",
+        "javascript/code-no-imports",
+        "javascript/data-all",
+        "javascript/src-clean",
+    ]
+
+
+def test_every_profile_belongs_to_the_system_javascript() -> None:
+    assert {profile.system for profile in JS_PROFILES} == {"javascript"}
+
+
+def test_the_keys_are_unique() -> None:
+    keys = [profile.key for profile in JS_PROFILES]
+    assert len(keys) == len(set(keys))
+
+
+def test_the_output_names_are_unique() -> None:
+    """Two profiles that wrote the same file would overwrite each other's output."""
+    names = [profile.output_name for profile in JS_PROFILES]
+    assert len(names) == len(set(names))
+
+
+def test_the_output_names_start_with_the_system() -> None:
+    assert all(profile.output_name.startswith("javascript_") for profile in JS_PROFILES)
+
+
+def test_every_profile_has_a_description() -> None:
+    assert all(profile.description.strip() for profile in JS_PROFILES)
+
+
+def test_the_profiles_are_in_the_listing_order_of_their_keys() -> None:
+    keys = [profile.key for profile in JS_PROFILES]
+    assert keys == sorted(keys)
+
+
+def test_all_the_profiles_take_the_same_files_before_any_exclusion() -> None:
+    from simplibs.extractor_javascript.file_rules import JS_BASE
+
+    assert all(profile.include is JS_BASE for profile in JS_PROFILES)
+
+
+# >>> tests/plugin/test_register_all.py
+import pytest
+from simplibs.exception import AlreadyExistsError, ValidationError
+from simplibs.extractor.registry import get_profile
+from simplibs.extractor.registry._helpers import PROFILE_REGISTRY, RENDERER_REGISTRY
+from simplibs.extractor_javascript.plugin import register_all
+from simplibs.extractor_javascript.profiles import JS_PROFILES
+
+KEYS = [profile.key for profile in JS_PROFILES]
+
+
+@pytest.fixture(autouse=True)
+def without_the_javascript_profiles():
+    """Start from a registry that does not know the add-on yet, whatever was loaded before."""
+    for key in KEYS:
+        PROFILE_REGISTRY.pop(key, None)
+
+
+def test_returns_the_keys_of_the_profiles_in_order() -> None:
+    assert register_all() == KEYS
+
+
+def test_every_profile_is_registered_under_its_key() -> None:
+    register_all()
+    for profile in JS_PROFILES:
+        assert get_profile(profile.key) is profile
+
+
+def test_only_the_profiles_of_the_add_on_are_added() -> None:
+    before = set(PROFILE_REGISTRY)
+    register_all()
+    assert set(PROFILE_REGISTRY) - before == set(KEYS)
+    assert before <= set(PROFILE_REGISTRY)
+
+
+def test_no_renderer_is_touched() -> None:
+    before = dict(RENDERER_REGISTRY)
+    register_all()
+    assert dict(RENDERER_REGISTRY) == before
+
+
+def test_a_second_call_changes_nothing_and_does_not_fail() -> None:
+    first = register_all()
+    snapshot = dict(PROFILE_REGISTRY)
+    second = register_all()
+    assert second == first
+    assert dict(PROFILE_REGISTRY) == snapshot
+
+
+def test_a_profile_that_already_has_the_key_is_replaced_by_default() -> None:
+    from simplibs.extractor import Profile
+
+    PROFILE_REGISTRY[KEYS[0]] = Profile("javascript", KEYS[0].split("/")[1], description="somebody else")
+    register_all()
+    assert get_profile(KEYS[0]) is JS_PROFILES[0]
+
+
+def test_replace_existing_false_works_on_a_free_registry() -> None:
+    assert register_all(replace_existing=False) == KEYS
+
+
+def test_replace_existing_false_refuses_a_taken_key() -> None:
+    """The docstring of `register_all` names `StateError`; the extractor raises its more specific card."""
+    register_all()
+    with pytest.raises(AlreadyExistsError):
+        register_all(replace_existing=False)
+
+
+@pytest.mark.parametrize("value", ["yes", None, 1, "False"])
+def test_replace_existing_must_be_a_bool(value) -> None:
+    with pytest.raises(ValidationError):
+        register_all(replace_existing=value)
+
+
+def test_replace_existing_is_keyword_only() -> None:
+    with pytest.raises(TypeError):
+        register_all(True)  # type: ignore[misc]
+
+
+def test_it_needs_no_argument() -> None:
+    """The extractor calls every add-on with nothing."""
+    assert isinstance(register_all(), list)
+
+
+def test_it_prints_nothing(capsys) -> None:
+    register_all()
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == ""

@@ -1,0 +1,712 @@
+# >>> tests/annotations/test_OnError.py
+import typing
+from simplibs.extractor_python.annotations import OnError
+
+
+def test_is_a_literal() -> None:
+    assert typing.get_origin(OnError) is typing.Literal
+
+
+def test_the_two_agreed_words() -> None:
+    """`raise` makes a card of a source that cannot be read; `keep` returns the text unchanged."""
+    assert typing.get_args(OnError) == ("raise", "keep")
+
+
+# >>> tests/constants/test_PYTHON_CONFIG_NAMES.py
+from simplibs.extractor_python.constants import PYTHON_CONFIG_NAMES
+
+
+def test_value() -> None:
+    assert PYTHON_CONFIG_NAMES == (
+        "setup.py",
+        "setup.cfg",
+        "pyproject.toml",
+        "Pipfile",
+        "Pipfile.lock",
+        "requirements.txt",
+        "tox.ini",
+        "pytest.ini",
+    )
+
+
+def test_is_a_tuple_of_strings() -> None:
+    assert isinstance(PYTHON_CONFIG_NAMES, tuple)
+    assert all(isinstance(name, str) for name in PYTHON_CONFIG_NAMES)
+
+
+def test_no_name_is_listed_twice() -> None:
+    assert len(PYTHON_CONFIG_NAMES) == len(set(PYTHON_CONFIG_NAMES))
+
+
+def test_every_name_is_a_plain_file_name() -> None:
+    """A name is compared with the name of a file, so it holds no folder and no whitespace."""
+    for name in PYTHON_CONFIG_NAMES:
+        assert name and name == name.strip(), name
+        assert "/" not in name and "\\" not in name, name
+        assert not any(char.isspace() for char in name), name
+
+
+def test_names_are_written_the_way_their_tools_write_them() -> None:
+    """They are compared exactly, so `Pipfile` keeps its capital letter."""
+    assert "Pipfile" in PYTHON_CONFIG_NAMES
+    assert "pipfile" not in PYTHON_CONFIG_NAMES
+
+
+# >>> tests/constants/test_PYTHON_OUTPUT_DIR_NAMES.py
+from simplibs.extractor_python.constants import PYTHON_OUTPUT_DIR_NAMES
+
+
+def test_value() -> None:
+    assert PYTHON_OUTPUT_DIR_NAMES == ("build", "dist", "out")
+
+
+def test_is_a_tuple_of_strings() -> None:
+    assert isinstance(PYTHON_OUTPUT_DIR_NAMES, tuple)
+    assert all(isinstance(name, str) for name in PYTHON_OUTPUT_DIR_NAMES)
+
+
+def test_no_name_is_listed_twice() -> None:
+    assert len(PYTHON_OUTPUT_DIR_NAMES) == len(set(PYTHON_OUTPUT_DIR_NAMES))
+
+
+def test_every_name_is_a_single_folder_name() -> None:
+    """A folder is compared as a whole name, so a name holds no separator and no whitespace."""
+    for name in PYTHON_OUTPUT_DIR_NAMES:
+        assert name and name == name.strip(), name
+        assert "/" not in name and "\\" not in name, name
+        assert not any(char.isspace() for char in name), name
+
+
+# >>> tests/constants/test_PYTHON_SUFFIXES.py
+from simplibs.extractor.definitions._helpers import is_suffix_key
+from simplibs.extractor_python.constants import PYTHON_SUFFIXES
+
+
+def test_value() -> None:
+    assert PYTHON_SUFFIXES == (".py",)
+
+
+def test_is_a_tuple_of_strings() -> None:
+    assert isinstance(PYTHON_SUFFIXES, tuple)
+    assert all(isinstance(suffix, str) for suffix in PYTHON_SUFFIXES)
+
+
+def test_stub_and_windows_script_suffixes_are_not_source() -> None:
+    """A stub repeats the signatures of a module that is in the output anyway."""
+    assert ".pyi" not in PYTHON_SUFFIXES
+    assert ".pyw" not in PYTHON_SUFFIXES
+
+
+def test_every_suffix_is_a_valid_key_of_a_steps_mapping() -> None:
+    """The profiles use the suffixes as keys of `by_suffix`, so each one must be a lowercase suffix with a dot."""
+    for suffix in PYTHON_SUFFIXES:
+        assert is_suffix_key(suffix), suffix
+        assert suffix != "*", suffix
+
+
+# >>> tests/constants/test_PYTHON_TEST_DIR_NAMES.py
+from simplibs.extractor_python.constants import PYTHON_TEST_DIR_NAMES
+
+
+def test_value() -> None:
+    assert PYTHON_TEST_DIR_NAMES == ("tests", "test")
+
+
+def test_is_a_tuple_of_strings() -> None:
+    assert isinstance(PYTHON_TEST_DIR_NAMES, tuple)
+    assert all(isinstance(name, str) for name in PYTHON_TEST_DIR_NAMES)
+
+
+def test_no_name_is_listed_twice() -> None:
+    assert len(PYTHON_TEST_DIR_NAMES) == len(set(PYTHON_TEST_DIR_NAMES))
+
+
+def test_every_name_is_a_whole_folder_name() -> None:
+    """Names are compared as a whole (`contest` is not `test`), so none holds a separator or whitespace."""
+    for name in PYTHON_TEST_DIR_NAMES:
+        assert name and name == name.strip(), name
+        assert "/" not in name and "\\" not in name, name
+        assert not any(char.isspace() for char in name), name
+
+
+# >>> tests/constants/test_PYTHON_VENV_DIR_NAMES.py
+from simplibs.extractor_python.constants import PYTHON_VENV_DIR_NAMES
+
+
+def test_value() -> None:
+    assert PYTHON_VENV_DIR_NAMES == ("venv", ".venv", "env", "virtualenv")
+
+
+def test_is_a_tuple_of_strings() -> None:
+    assert isinstance(PYTHON_VENV_DIR_NAMES, tuple)
+    assert all(isinstance(name, str) for name in PYTHON_VENV_DIR_NAMES)
+
+
+def test_no_name_is_listed_twice() -> None:
+    assert len(PYTHON_VENV_DIR_NAMES) == len(set(PYTHON_VENV_DIR_NAMES))
+
+
+def test_every_name_is_a_single_folder_name() -> None:
+    for name in PYTHON_VENV_DIR_NAMES:
+        assert name and name == name.strip(), name
+        assert "/" not in name and "\\" not in name, name
+        assert not any(char.isspace() for char in name), name
+
+
+def test_the_hidden_and_the_visible_spelling_are_both_there() -> None:
+    assert "venv" in PYTHON_VENV_DIR_NAMES
+    assert ".venv" in PYTHON_VENV_DIR_NAMES
+
+
+# >>> tests/file_rules/atomic/test_DOT_NAME.py
+from pathlib import Path
+import pytest
+from simplibs.rules.testing import assert_rule_contract
+from simplibs.extractor_python.file_rules import DOT_NAME
+
+VALID = [".env", ".gitignore", "pkg/.hidden.py", "a/b/.c", ".hidden.py"]
+INVALID = ["a.py", "pkg/a.py", "__init__.py", "a.env", "pkg/b.hidden"]
+
+
+def test_rule_contract(subtests) -> None:
+    assert_rule_contract(
+        subtests,
+        DOT_NAME,
+        valid_values=[Path(path) for path in VALID],
+        invalid_values=[Path(path) for path in INVALID],
+        check_slots=False,
+        check_value=False,
+        verbose=False,
+    )
+
+
+@pytest.mark.parametrize("path", VALID)
+def test_a_name_that_starts_with_a_dot_is_hidden(path) -> None:
+    assert DOT_NAME(Path(path)) is True
+
+
+@pytest.mark.parametrize("path", INVALID)
+def test_other_names_are_not(path) -> None:
+    assert DOT_NAME(Path(path)) is False
+
+
+@pytest.mark.parametrize("path", [".cache/a.py", "pkg/.cache/a.py", ".git/hooks/pre-commit.py"])
+def test_only_the_name_of_the_file_is_judged_not_its_folders(path) -> None:
+    """A visible file in a hidden folder is not hidden by this rule; the strict exclusions look at folders."""
+    assert DOT_NAME(Path(path)) is False
+
+
+# >>> tests/file_rules/atomic/test_INIT_NAME.py
+from pathlib import Path
+import pytest
+from simplibs.rules.testing import assert_rule_contract
+from simplibs.extractor_python.file_rules import INIT_NAME
+
+VALID = ["__init__.py", "pkg/__init__.py", "a/b/c/__init__.py"]
+INVALID = ["init.py", "__main__.py", "__init__.pyi", "pkg/__init__", "my__init__.py", "pkg/__init__.py/a.py", "a.py"]
+
+
+def test_rule_contract(subtests) -> None:
+    assert_rule_contract(
+        subtests,
+        INIT_NAME,
+        valid_values=[Path(path) for path in VALID],
+        invalid_values=[Path(path) for path in INVALID],
+        check_slots=False,
+        check_value=False,
+        verbose=False,
+    )
+
+
+@pytest.mark.parametrize("path", VALID)
+def test_the_file_called_init_is_taken(path) -> None:
+    assert INIT_NAME(Path(path)) is True
+
+
+@pytest.mark.parametrize("path", INVALID)
+def test_any_other_name_is_not(path) -> None:
+    assert INIT_NAME(Path(path)) is False
+
+
+# >>> tests/file_rules/atomic/test_IN_DUNDER_DIR.py
+from pathlib import Path
+import pytest
+from simplibs.rules.testing import assert_rule_contract
+from simplibs.extractor_python.file_rules import IN_DUNDER_DIR
+
+VALID = [
+    "__pycache__/a.py",
+    "pkg/__pycache__/a.cpython-312.pyc",
+    "__pypackages__/x/a.py",
+    "a/__b__/c.py",
+    "a/__cache/b/c.py",
+]
+INVALID = ["a.py", "pkg/a.py", "__init__.py", "pkg/__init__.py", "pkg/__main__.py", "_private/a.py", "pkg/_x_/a.py"]
+
+
+def test_rule_contract(subtests) -> None:
+    assert_rule_contract(
+        subtests,
+        IN_DUNDER_DIR,
+        valid_values=[Path(path) for path in VALID],
+        invalid_values=[Path(path) for path in INVALID],
+        check_slots=False,
+        check_value=False,
+        verbose=False,
+    )
+
+
+@pytest.mark.parametrize("path", VALID)
+def test_a_folder_that_starts_with_two_underscores_above_the_file_counts(path) -> None:
+    assert IN_DUNDER_DIR(Path(path)) is True
+
+
+@pytest.mark.parametrize("path", INVALID)
+def test_other_paths_do_not(path) -> None:
+    assert IN_DUNDER_DIR(Path(path)) is False
+
+
+@pytest.mark.parametrize("path", ["__init__.py", "pkg/__init__.py", "pkg/__main__.py"])
+def test_a_dunder_file_is_not_a_dunder_folder(path) -> None:
+    """`__init__.py` and `__main__.py` stay readable; only FOLDERS made by the interpreter are left out."""
+    assert IN_DUNDER_DIR(Path(path)) is False
+
+
+# >>> tests/file_rules/atomic/test_MAIN_NAME.py
+from pathlib import Path
+import pytest
+from simplibs.rules.testing import assert_rule_contract
+from simplibs.extractor_python.file_rules import MAIN_NAME
+
+VALID = ["__main__.py", "pkg/__main__.py", "a/b/c/__main__.py"]
+INVALID = ["main.py", "__init__.py", "__main__.pyi", "pkg/__main__", "my__main__.py", "pkg/__main__.py/a.py", "a.py"]
+
+
+def test_rule_contract(subtests) -> None:
+    assert_rule_contract(
+        subtests,
+        MAIN_NAME,
+        valid_values=[Path(path) for path in VALID],
+        invalid_values=[Path(path) for path in INVALID],
+        check_slots=False,
+        check_value=False,
+        verbose=False,
+    )
+
+
+@pytest.mark.parametrize("path", VALID)
+def test_the_file_called_main_is_taken(path) -> None:
+    assert MAIN_NAME(Path(path)) is True
+
+
+@pytest.mark.parametrize("path", INVALID)
+def test_any_other_name_is_not(path) -> None:
+    assert MAIN_NAME(Path(path)) is False
+
+
+# >>> tests/file_rules/atomic/test_OUTPUT_DIRS.py
+from pathlib import Path
+import pytest
+from simplibs.rules.testing import assert_rule_contract
+from simplibs.extractor_python.constants import PYTHON_OUTPUT_DIR_NAMES
+from simplibs.extractor_python.file_rules import OUTPUT_DIRS
+
+VALID = ["build/a.py", "dist/pkg/a.py", "pkg/out/a.py", "a/b/build/c/d.py"]
+INVALID = ["a.py", "pkg/a.py", "building/a.py", "distribution/a.py", "outer/a.py", "build.py", "pkg/dist.py", "output/a.py"]
+
+
+def test_rule_contract(subtests) -> None:
+    assert_rule_contract(
+        subtests,
+        OUTPUT_DIRS,
+        valid_values=[Path(path) for path in VALID],
+        invalid_values=[Path(path) for path in INVALID],
+        check_slots=False,
+        check_value=False,
+        verbose=False,
+    )
+
+
+@pytest.mark.parametrize("name", PYTHON_OUTPUT_DIR_NAMES)
+def test_every_name_of_the_constant_is_a_build_folder(name) -> None:
+    assert OUTPUT_DIRS(Path(name) / "a.py") is True
+    assert OUTPUT_DIRS(Path("pkg") / name / "deep" / "a.py") is True
+
+
+@pytest.mark.parametrize("path", INVALID)
+def test_a_folder_name_is_compared_as_a_whole(path) -> None:
+    """`building` is not `build`, and a FILE called `build.py` is not a folder."""
+    assert OUTPUT_DIRS(Path(path)) is False
+
+
+# >>> tests/file_rules/atomic/test_VCS_DIRS.py
+from pathlib import Path
+import pytest
+from simplibs.path import IGNORE_VCS
+from simplibs.rules.testing import assert_rule_contract
+from simplibs.extractor_python.file_rules import VCS_DIRS
+
+VALID = [".git/config", ".git/hooks/a.py", "pkg/.git/a", ".svn/a.py", ".hg/a.py", ".bzr/a.py"]
+INVALID = [
+    "a.py",
+    "pkg/a.py",
+    ".gitignore",
+    ".github/workflows/ci.yml",
+    "git/a.py",
+    "pkg/.gitkeep",
+    "node_modules/a.js",
+    "tmp/a.py",
+]
+
+
+def test_rule_contract(subtests) -> None:
+    assert_rule_contract(
+        subtests,
+        VCS_DIRS,
+        valid_values=[Path(path) for path in VALID],
+        invalid_values=[Path(path) for path in INVALID],
+        check_slots=False,
+        check_value=False,
+        verbose=False,
+    )
+
+
+@pytest.mark.parametrize("name", sorted(IGNORE_VCS))
+def test_every_name_of_the_list_of_simplibs_path_is_taken(name) -> None:
+    """The names are not kept here: the library borrows `IGNORE_VCS`, the same for every language."""
+    assert VCS_DIRS(Path(name) / "a") is True
+    assert VCS_DIRS(Path("pkg") / name / "a") is True
+
+
+@pytest.mark.parametrize("path", INVALID)
+def test_a_folder_name_is_compared_as_a_whole(path) -> None:
+    """`.github` is not `.git`; a file `.gitignore` is not a folder; `node_modules` and `tmp` are not version control."""
+    assert VCS_DIRS(Path(path)) is False
+
+
+# >>> tests/file_rules/atomic/test_VENV_DIRS.py
+from pathlib import Path
+import pytest
+from simplibs.rules.testing import assert_rule_contract
+from simplibs.extractor_python.constants import PYTHON_VENV_DIR_NAMES
+from simplibs.extractor_python.file_rules import VENV_DIRS
+
+VALID = ["venv/a.py", ".venv/lib/a.py", "env/a.py", "virtualenv/a.py", "pkg/.venv/x.py", "a/b/venv/c/d.py"]
+INVALID = ["a.py", "pkg/a.py", "environment/a.py", "myvenv/a.py", "venv2/a.py", "venv.py", "pkg/env.py"]
+
+
+def test_rule_contract(subtests) -> None:
+    assert_rule_contract(
+        subtests,
+        VENV_DIRS,
+        valid_values=[Path(path) for path in VALID],
+        invalid_values=[Path(path) for path in INVALID],
+        check_slots=False,
+        check_value=False,
+        verbose=False,
+    )
+
+
+@pytest.mark.parametrize("name", PYTHON_VENV_DIR_NAMES)
+def test_every_name_of_the_constant_is_an_environment(name) -> None:
+    assert VENV_DIRS(Path(name) / "a.py") is True
+    assert VENV_DIRS(Path("pkg") / name / "deep" / "a.py") is True
+
+
+@pytest.mark.parametrize("path", INVALID)
+def test_a_folder_name_is_compared_as_a_whole(path) -> None:
+    assert VENV_DIRS(Path(path)) is False
+
+
+# >>> tests/file_rules/python/test_PYTHON_CONFIG.py
+from pathlib import Path
+import pytest
+from simplibs.rules.testing import assert_rule_contract
+from simplibs.extractor_python.constants import PYTHON_CONFIG_NAMES
+from simplibs.extractor_python.file_rules import PYTHON_CONFIG
+
+VALID = ["setup.py", "pkg/setup.cfg", "pyproject.toml", "Pipfile", "a/b/requirements.txt", "tox.ini", "pytest.ini"]
+INVALID = [
+    "a.py",
+    "pkg/config.py",
+    "setup2.py",
+    "my_setup.py",
+    "pyproject.toml.bak",
+    "requirements-dev.txt",
+    "pipfile",
+    "setup.py/a.py",
+]
+
+
+def test_rule_contract(subtests) -> None:
+    assert_rule_contract(
+        subtests,
+        PYTHON_CONFIG,
+        valid_values=[Path(path) for path in VALID],
+        invalid_values=[Path(path) for path in INVALID],
+        check_slots=False,
+        check_value=False,
+        verbose=False,
+    )
+
+
+@pytest.mark.parametrize("name", PYTHON_CONFIG_NAMES)
+def test_every_name_of_the_constant_is_configuration(name) -> None:
+    assert PYTHON_CONFIG(Path(name)) is True
+    assert PYTHON_CONFIG(Path("pkg") / name) is True
+
+
+@pytest.mark.parametrize("path", INVALID)
+def test_only_a_whole_name_counts(path) -> None:
+    assert PYTHON_CONFIG(Path(path)) is False
+
+
+# >>> tests/file_rules/python/test_PYTHON_TESTS.py
+from pathlib import Path
+import pytest
+from simplibs.rules.testing import assert_rule_contract
+from simplibs.extractor_python.file_rules import PYTHON_TESTS
+
+BY_NAME = ["test_a.py", "a_test.py", "a_tests.py", "tests.py", "test.py", "conftest.py", "pkg/test_x.py", "pkg/x_test.py"]
+BY_FOLDER = ["tests/anything.py", "pkg/tests/helpers.py", "tests/sub/a.py", "test/a.py", "a/b/tests/c/d.py"]
+INVALID = [
+    "a.py",
+    "pkg/a.py",
+    "__init__.py",
+    "latest_data.py",
+    "contest.py",
+    "attest.py",
+    "testing.py",
+    "my_conftest.py",
+    "test_a.txt",
+    "a_test.pyc",
+    "conftest.pyi",
+    "pkg/contest/a.py",
+    "pkg/latest/a.py",
+    "pkg/testsuite/a.py",
+    "pkg/test_dir/a.py",
+]
+
+
+def test_rule_contract(subtests) -> None:
+    assert_rule_contract(
+        subtests,
+        PYTHON_TESTS,
+        valid_values=[Path(path) for path in [*BY_NAME, *BY_FOLDER]],
+        invalid_values=[Path(path) for path in INVALID],
+        check_slots=False,
+        check_value=False,
+        verbose=False,
+    )
+
+
+@pytest.mark.parametrize("path", BY_NAME)
+def test_a_test_is_recognised_by_its_name(path) -> None:
+    assert PYTHON_TESTS(Path(path)) is True
+
+
+@pytest.mark.parametrize("path", BY_FOLDER)
+def test_a_test_is_recognised_by_its_folder(path) -> None:
+    """Every file in a folder called `tests` or `test` is a test helper at least, whatever it is called."""
+    assert PYTHON_TESTS(Path(path)) is True
+
+
+@pytest.mark.parametrize("path", INVALID)
+def test_a_piece_of_a_name_is_not_enough(path) -> None:
+    """The old rule asked whether the path CONTAINED `test`; the pattern is anchored at both ends."""
+    assert PYTHON_TESTS(Path(path)) is False
+
+
+@pytest.mark.parametrize("path", ["latest_data.py", "contest.py", "attest.py"])
+def test_the_files_the_old_rule_threw_away_stay(path) -> None:
+    assert PYTHON_TESTS(Path(path)) is False
+
+
+# >>> tests/file_rules/python/test_PYTHON_STRICT_EXCLUDE.py
+from pathlib import Path
+import pytest
+from simplibs.rules.testing import assert_rule_contract
+from simplibs.extractor_python.file_rules import PYTHON_STRICT_EXCLUDE
+
+TESTS = ["test_a.py", "tests/a.py", "pkg/conftest.py"]
+CONFIG = ["setup.py", "pkg/tox.ini", "requirements.txt"]
+ENVIRONMENTS = ["venv/lib/a.py", ".venv/a.py", "env/a.py"]
+OUTPUT = ["build/lib/a.py", "dist/a.py", "pkg/out/a.py"]
+VCS = [".git/hooks/a.py", ".svn/a.py"]
+PROJECT_CODE = ["a.py", "pkg/a.py", "pkg/__init__.py", "pkg/__main__.py", "latest_data.py", "contest.py", "pkg/env.py"]
+
+
+def test_rule_contract(subtests) -> None:
+    assert_rule_contract(
+        subtests,
+        PYTHON_STRICT_EXCLUDE,
+        valid_values=[Path(path) for path in [*TESTS, *CONFIG, *ENVIRONMENTS, *OUTPUT, *VCS]],
+        invalid_values=[Path(path) for path in PROJECT_CODE],
+        check_slots=False,
+        check_value=False,
+        verbose=False,
+    )
+
+
+@pytest.mark.parametrize("path", TESTS)
+def test_tests_are_excluded(path) -> None:
+    assert PYTHON_STRICT_EXCLUDE(Path(path)) is True
+
+
+@pytest.mark.parametrize("path", CONFIG)
+def test_configuration_is_excluded(path) -> None:
+    assert PYTHON_STRICT_EXCLUDE(Path(path)) is True
+
+
+@pytest.mark.parametrize("path", ENVIRONMENTS)
+def test_environments_are_excluded(path) -> None:
+    assert PYTHON_STRICT_EXCLUDE(Path(path)) is True
+
+
+@pytest.mark.parametrize("path", OUTPUT)
+def test_build_output_is_excluded(path) -> None:
+    assert PYTHON_STRICT_EXCLUDE(Path(path)) is True
+
+
+@pytest.mark.parametrize("path", VCS)
+def test_version_control_is_excluded(path) -> None:
+    assert PYTHON_STRICT_EXCLUDE(Path(path)) is True
+
+
+@pytest.mark.parametrize("path", PROJECT_CODE)
+def test_the_code_of_the_project_is_not(path) -> None:
+    """Only what the project does stays; `__init__.py` and `__main__.py` are part of it."""
+    assert PYTHON_STRICT_EXCLUDE(Path(path)) is False
+
+
+# >>> tests/file_rules/python/test_build_python_base.py
+from pathlib import Path
+import pytest
+from simplibs.exception import ValidationError
+from simplibs.rules import Rule
+from simplibs.rules.testing import assert_rule_contract
+from simplibs.extractor_python.file_rules import build_python_base
+
+ALWAYS_TAKEN = ["a.py", "pkg/a.py", "a/b/c/d.py", "__version__.py", "pkg/__about__.py"]
+ALWAYS_LEFT_OUT = [
+    "a.txt",
+    "README.md",
+    "pkg/a.pyi",
+    "pkg/a.pyc",
+    ".hidden.py",
+    "pkg/.hidden.py",
+    "__pycache__/a.py",
+    "pkg/__pycache__/a.py",
+    "__pypackages__/x/a.py",
+]
+INIT = ["__init__.py", "pkg/__init__.py"]
+MAIN = ["__main__.py", "pkg/__main__.py"]
+
+
+def _paths(*groups) -> list[Path]:
+    return [Path(path) for group in groups for path in group]
+
+
+def test_returns_a_rule() -> None:
+    assert isinstance(build_python_base(), Rule)
+
+
+@pytest.mark.parametrize(
+    "include_init, include_main",
+    [(True, True), (True, False), (False, True), (False, False)],
+    ids=["both", "init-only", "main-only", "neither"],
+)
+def test_rule_contract(subtests, include_init, include_main) -> None:
+    taken = [*ALWAYS_TAKEN, *(INIT if include_init else []), *(MAIN if include_main else [])]
+    left_out = [*ALWAYS_LEFT_OUT, *([] if include_init else INIT), *([] if include_main else MAIN)]
+    assert_rule_contract(
+        subtests,
+        build_python_base(include_init=include_init, include_main=include_main),
+        valid_values=_paths(taken),
+        invalid_values=_paths(left_out),
+        check_slots=False,
+        check_value=False,
+        verbose=False,
+    )
+
+
+def test_the_defaults_take_the_package_files() -> None:
+    """The old rule dropped every name that starts with two underscores; now both package files are taken."""
+    rule = build_python_base()
+    assert all(rule(path) is True for path in _paths(INIT, MAIN))
+
+
+def test_other_dunder_names_are_ordinary_modules() -> None:
+    rule = build_python_base(include_init=False, include_main=False)
+    assert rule(Path("__version__.py")) is True
+    assert rule(Path("pkg/__about__.py")) is True
+
+
+def test_switching_the_init_off_leaves_the_main() -> None:
+    rule = build_python_base(include_init=False)
+    assert rule(Path("pkg/__init__.py")) is False
+    assert rule(Path("pkg/__main__.py")) is True
+
+
+def test_switching_the_main_off_leaves_the_init() -> None:
+    rule = build_python_base(include_main=False)
+    assert rule(Path("pkg/__main__.py")) is False
+    assert rule(Path("pkg/__init__.py")) is True
+
+
+def test_a_folder_with_two_underscores_is_still_left_out_with_both_files_on() -> None:
+    rule = build_python_base()
+    assert rule(Path("__pycache__/__init__.py")) is False
+
+
+def test_every_call_builds_its_own_rule() -> None:
+    assert build_python_base() is not build_python_base()
+
+
+@pytest.mark.parametrize("option", ["include_init", "include_main"])
+@pytest.mark.parametrize("value", ["yes", None, [True]])
+def test_the_switches_must_be_bool(option, value) -> None:
+    with pytest.raises(ValidationError):
+        build_python_base(**{option: value})
+
+
+def test_the_switches_are_keyword_only() -> None:
+    with pytest.raises(TypeError):
+        build_python_base(True)  # type: ignore[misc]
+
+
+# >>> tests/file_rules/python/test_PYTHON_BASE.py
+from pathlib import Path
+import pytest
+from simplibs.rules import Rule
+from simplibs.rules.testing import assert_rule_contract
+from simplibs.extractor_python.file_rules import PYTHON_BASE, build_python_base
+
+TAKEN = ["a.py", "pkg/a.py", "pkg/__init__.py", "__main__.py", "pkg/__about__.py"]
+LEFT_OUT = ["a.txt", "pkg/a.pyi", ".hidden.py", "__pycache__/a.py", "pkg/__pycache__/__init__.py"]
+
+
+def test_is_a_rule() -> None:
+    assert isinstance(PYTHON_BASE, Rule)
+
+
+def test_rule_contract(subtests) -> None:
+    assert_rule_contract(
+        subtests,
+        PYTHON_BASE,
+        valid_values=[Path(path) for path in TAKEN],
+        invalid_values=[Path(path) for path in LEFT_OUT],
+        check_slots=False,
+        check_value=False,
+        verbose=False,
+    )
+
+
+@pytest.mark.parametrize("path", [*TAKEN, *LEFT_OUT])
+def test_decides_like_the_builder_with_its_defaults(path) -> None:
+    assert PYTHON_BASE(Path(path)) is build_python_base()(Path(path))
+
+
+def test_takes_init_and_main() -> None:
+    assert PYTHON_BASE(Path("pkg/__init__.py")) is True
+    assert PYTHON_BASE(Path("pkg/__main__.py")) is True

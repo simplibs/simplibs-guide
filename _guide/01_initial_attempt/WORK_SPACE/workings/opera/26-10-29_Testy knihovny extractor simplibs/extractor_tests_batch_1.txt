@@ -1,0 +1,1021 @@
+# EXTRACTOR TESTY / BATCH 1 — dávka 0 (opravy a conftest) + dávka 1 (definitions)
+# Cesty zrcadlí src/simplibs/extractor/... pod tests/.
+
+
+# >>> tests/conftest.py
+
+import pytest
+from simplibs.actions import Action
+from simplibs.style import styles_disabled
+
+
+@pytest.fixture(autouse=True)
+def plain_text():
+    """Keep every printed line free of escape codes, whatever NO_COLOR / FORCE_COLOR say."""
+    with styles_disabled():
+        yield
+
+
+@pytest.fixture
+def dummy_action():
+    """A minimal real Action (text in, text out) for tests that need some action instance."""
+
+    class DummyAction(Action):
+        def __call__(self, text: str) -> str:
+            return text
+
+        def run(self, text: str) -> str:
+            return text
+
+    return DummyAction()
+
+
+# >>> tests/cli/conftest.py
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def no_terminal(monkeypatch):
+    """Standard input is never a terminal here, so no command stops to ask a question (even under `pytest -s`)."""
+
+    class _NotATerminal:
+        def isatty(self):
+            return False
+
+        def read(self, *args):
+            return ""
+
+        def readline(self, *args):
+            return ""
+
+    monkeypatch.setattr("sys.stdin", _NotATerminal())
+
+
+# >>> tests/annotations/test_FileStatus.py
+
+from typing import get_args
+import pytest
+from simplibs.rules import IsTyping
+from simplibs.extractor.annotations import FileStatus
+
+
+@pytest.mark.parametrize("value", ["ok", "skipped", "error"])
+def test_file_status_accepts_valid_outcomes(value) -> None:
+    """Valid file statuses ('ok', 'skipped', 'error') are accepted."""
+    assert IsTyping(FileStatus).is_valid(value)
+
+
+@pytest.mark.parametrize("value", ["success", "failed", "OK", "", None, 1])
+def test_file_status_rejects_everything_else(value) -> None:
+    """Invalid statuses, wrong case, and non-strings are rejected."""
+    assert not IsTyping(FileStatus).is_valid(value)
+
+
+def test_file_status_has_exactly_the_three_outcomes() -> None:
+    """The set of literal values is exactly ok / skipped / error (a removed or added value fails here)."""
+    assert set(get_args(FileStatus)) == {"ok", "skipped", "error"}
+    assert len(get_args(FileStatus)) == 3
+
+
+# >>> tests/annotations/test_OverwritePolicy.py
+
+from typing import get_args
+import pytest
+from simplibs.rules import IsTyping
+from simplibs.extractor.annotations import OverwritePolicy
+
+
+@pytest.mark.parametrize("value", ["overwrite", "unique", "backup", "error"])
+def test_overwrite_policy_accepts_valid_policies(value) -> None:
+    """Valid policies ('overwrite', 'unique', 'backup', 'error') are accepted."""
+    assert IsTyping(OverwritePolicy).is_valid(value)
+
+
+@pytest.mark.parametrize("value", ["force", "skip", "OVERWRITE", "", None, 1])
+def test_overwrite_policy_rejects_everything_else(value) -> None:
+    """Invalid policies, wrong case, and non-strings are rejected."""
+    assert not IsTyping(OverwritePolicy).is_valid(value)
+
+
+def test_overwrite_policy_has_exactly_the_four_policies() -> None:
+    """The set of literal values is exactly overwrite / unique / backup / error."""
+    assert set(get_args(OverwritePolicy)) == {"overwrite", "unique", "backup", "error"}
+    assert len(get_args(OverwritePolicy)) == 4
+
+
+# >>> tests/annotations/test_StepsSpec.py
+
+from collections.abc import Mapping
+from types import MappingProxyType
+import pytest
+from simplibs.rules import IsTyping
+from simplibs.actions import Action
+from simplibs.extractor.annotations import StepsSpec
+
+
+class DummyAction(Action):
+    """A minimal mock action for testing StepsSpec validity."""
+
+    def __call__(self, text: str) -> str:
+        return text
+
+    def run(self, text: str) -> str:
+        return text
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,
+        DummyAction(),
+        {},
+        {"*": DummyAction()},
+        {".py": DummyAction(), "*": DummyAction()},
+        MappingProxyType({".py": DummyAction()}),
+    ],
+)
+def test_steps_spec_accepts_valid_specifications(value) -> None:
+    """None, a single Action, or any mapping of suffix to Action are accepted."""
+    assert IsTyping(StepsSpec).is_valid(value)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "not-an-action",
+        123,
+        {123: DummyAction()},  # non-string key
+        {".py": "not-an-action"},  # non-action value
+        [DummyAction()],  # list instead of mapping or single action
+        DummyAction,  # the class itself, not an instance
+    ],
+)
+def test_steps_spec_rejects_everything_else(value) -> None:
+    """Invalid action types, wrong mapping keys/values, lists and bare classes are rejected."""
+    assert not IsTyping(StepsSpec).is_valid(value)
+
+
+def test_steps_spec_does_not_judge_the_shape_of_the_keys() -> None:
+    """The shape of a key ('.PY', 'py') is not the type's job - Profile checks it when it is built."""
+    assert IsTyping(StepsSpec).is_valid({".PY": DummyAction(), "py": DummyAction()})
+
+
+# >>> tests/annotations/_helpers/test_is_output_format.py
+
+import pytest
+from simplibs.extractor.annotations._helpers import is_output_format
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["markdown", "plain", "json-manifest", "html5", "txt", "a-b-c", "format1", "a", "snake_case"],
+)
+def test_is_output_format_accepts_valid_names(value) -> None:
+    """A valid format name starts with a letter and contains only lowercase letters, digits, underscores, and hyphens."""
+    assert is_output_format(value) is True
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "Markdown",        # uppercase letters are rejected
+        "markdown format", # spaces are rejected
+        "-format",         # starting with a hyphen is rejected
+        "_format",         # starting with an underscore is rejected
+        "1format",         # starting with a digit is rejected
+        "format.name",     # dots/path separators are rejected
+        "markdown\n",      # a trailing newline must not slip through
+        "markdown ",       # trailing space
+        " markdown",       # leading space
+        "markdown\t",      # trailing tab
+        "příliš",          # accented letters are not [a-z]
+        "",                # empty string is rejected
+        None,
+        42,
+        b"markdown",
+        ["markdown"],
+    ],
+)
+def test_is_output_format_rejects_invalid_names(value) -> None:
+    """Invalid shapes, non-lowercase names, and non-strings are rejected without raising."""
+    assert is_output_format(value) is False
+
+
+# >>> tests/constants/test_LANGUAGE_BY_SUFFIX.py
+
+from types import MappingProxyType
+import pytest
+from simplibs.extractor.constants import LANGUAGE_BY_SUFFIX
+from simplibs.extractor.definitions._helpers import is_suffix_key
+
+
+def test_is_mapping_proxy() -> None:
+    """The table is a read-only view."""
+    assert isinstance(LANGUAGE_BY_SUFFIX, MappingProxyType)
+
+
+def test_table_cannot_be_changed() -> None:
+    """Writing to or deleting from the table fails, so nobody can change it globally by accident."""
+    with pytest.raises(TypeError):
+        LANGUAGE_BY_SUFFIX[".py"] = "other"  # type: ignore[index]
+    with pytest.raises(TypeError):
+        LANGUAGE_BY_SUFFIX[".xyz"] = "other"  # type: ignore[index]
+    with pytest.raises(TypeError):
+        del LANGUAGE_BY_SUFFIX[".py"]  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize(
+    "suffix, language",
+    [
+        (".py", "python"),
+        (".js", "javascript"),
+        (".jsx", "jsx"),
+        (".ts", "typescript"),
+        (".tsx", "tsx"),
+        (".json", "json"),
+        (".md", "markdown"),
+        (".css", "css"),
+        (".html", "html"),
+        (".toml", "toml"),
+        (".yml", "yaml"),
+        (".yaml", "yaml"),
+        (".sh", "bash"),
+        (".sql", "sql"),
+        (".txt", "text"),
+    ],
+)
+def test_suffixes_map_correctly(suffix: str, language: str) -> None:
+    """Every suffix of the table maps to its syntax-highlighting language."""
+    assert LANGUAGE_BY_SUFFIX.get(suffix) == language
+
+
+def test_unknown_suffix_has_no_entry() -> None:
+    """A suffix that is not in the table gives no language (the renderer then writes no language)."""
+    assert LANGUAGE_BY_SUFFIX.get(".xyz") is None
+    assert LANGUAGE_BY_SUFFIX.get("") is None
+
+
+def test_keys_are_lowercase_suffixes() -> None:
+    """Lookups use a lowercased suffix, so every key must be one a lookup can actually hit."""
+    for key in LANGUAGE_BY_SUFFIX:
+        assert is_suffix_key(key), key
+        assert key != "*", key
+
+
+def test_values_are_non_empty_lowercase_names() -> None:
+    """Every language name is a non-empty lowercase string."""
+    for key, language in LANGUAGE_BY_SUFFIX.items():
+        assert isinstance(language, str) and language, key
+        assert language == language.lower(), key
+
+
+# >>> tests/constants/test_SCRIPT_TEMPLATE.py
+
+import ast
+import pytest
+from simplibs.extractor.constants import SCRIPT_TEMPLATE
+
+
+def _render(profile: str) -> str:
+    return SCRIPT_TEMPLATE.format(file_name="extract_here.py", profile=profile)
+
+
+def _profile_argument(source: str) -> str:
+    """Read the value of `profile=` back out of the generated call, the way Python itself reads it."""
+    call = next(
+        node
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "extract_here"
+    )
+    return {keyword.arg: ast.literal_eval(keyword.value) for keyword in call.keywords}["profile"]
+
+
+def test_value() -> None:
+    """The script template contains the expected structure and placeholder keys."""
+    assert isinstance(SCRIPT_TEMPLATE, str)
+    assert "#!/usr/bin/env python3" in SCRIPT_TEMPLATE
+    assert "extract_here" in SCRIPT_TEMPLATE
+    assert "{file_name}" in SCRIPT_TEMPLATE
+    assert "{profile!r}" in SCRIPT_TEMPLATE
+
+
+def test_template_has_exactly_two_placeholders() -> None:
+    """Filling in `file_name` and `profile` leaves no stray braces (any other one would make `format` fail)."""
+    text = _render("generic/all")
+    assert "{" not in text and "}" not in text
+    assert "python extract_here.py" in text
+
+
+def test_filled_template_is_valid_python() -> None:
+    """The generated script compiles."""
+    compile(_render("generic/all"), "extract_here.py", "exec")
+
+
+def test_script_runs_only_as_a_main_script() -> None:
+    """Importing the generated script must not start an extraction."""
+    assert 'if __name__ == "__main__":' in SCRIPT_TEMPLATE
+
+
+@pytest.mark.parametrize(
+    "profile",
+    [
+        "generic/all",
+        "python/code-clean",
+        "a'b",
+        'a"b',
+        "a'b\"c",
+        "back\\slash",
+        "ž/č",
+        "{braces}",
+        "line\nbreak",
+    ],
+)
+def test_profile_survives_the_round_trip(profile) -> None:
+    """Whatever the profile text is, the generated script compiles and passes exactly that text on."""
+    source = _render(profile)
+    compile(source, "extract_here.py", "exec")
+    assert _profile_argument(source) == profile
+
+
+# >>> tests/constants/test_DEFAULT_OUTPUT_NAME.py
+
+from simplibs.path import is_valid_filename
+from simplibs.extractor.constants import DEFAULT_OUTPUT_NAME
+
+
+def test_value() -> None:
+    """The fallback file name of an output is `extraction.md`."""
+    assert DEFAULT_OUTPUT_NAME == "extraction.md"
+    assert isinstance(DEFAULT_OUTPUT_NAME, str)
+
+
+def test_is_a_usable_file_name() -> None:
+    """The default passes the same check a Profile applies to its `output_name`."""
+    assert is_valid_filename(DEFAULT_OUTPUT_NAME)
+
+
+# >>> tests/constants/test_DEFAULT_SCRIPT_NAME.py
+
+from pathlib import Path
+from simplibs.path import is_valid_filename
+from simplibs.extractor.constants import DEFAULT_SCRIPT_NAME
+
+
+def test_value() -> None:
+    """The default generated local script name is `extract_here.py`."""
+    assert DEFAULT_SCRIPT_NAME == "extract_here.py"
+    assert isinstance(DEFAULT_SCRIPT_NAME, str)
+
+
+def test_is_a_usable_python_file_name() -> None:
+    """The name is a plain file name and ends with `.py`, so the script can be run."""
+    assert is_valid_filename(DEFAULT_SCRIPT_NAME)
+    assert Path(DEFAULT_SCRIPT_NAME).suffix == ".py"
+
+
+# >>> tests/definitions/_helpers/test_is_key_part.py
+
+import pytest
+from simplibs.extractor.definitions._helpers import is_key_part
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["python", "code-clean", "generic", "a", "a.b", "a_b", "python3", "česky", "*", "ALL"],
+)
+def test_is_key_part_accepts_usable_parts(value) -> None:
+    """A part is a non-blank text without '/', ',' or whitespace."""
+    assert is_key_part(value) is True
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "",           # empty
+        " ",          # blank
+        "a b",        # inner space
+        " a",         # leading space
+        "a ",         # trailing space
+        "a/b",        # the key separator
+        "a,b",        # the CLI list separator
+        "/",
+        ",",
+        "a\tb",       # tab
+        "a\nb",       # newline
+        "a\u00a0b",   # non-breaking space is whitespace too
+    ],
+)
+def test_is_key_part_rejects_unusable_text(value) -> None:
+    """Blank, padded, or separator-bearing text is rejected."""
+    assert is_key_part(value) is False
+
+
+@pytest.mark.parametrize("value", [None, 5, 1.5, b"python", ["python"], ("a",), object()])
+def test_is_key_part_rejects_non_strings_without_raising(value) -> None:
+    """Anything that is not a string is a plain False."""
+    assert is_key_part(value) is False
+
+
+# >>> tests/definitions/_helpers/test_is_suffix_key.py
+
+import pytest
+from simplibs.extractor.definitions._helpers import is_suffix_key
+
+
+@pytest.mark.parametrize("value", ["*", ".py", ".md", ".d", ".py3", ".gz", ".yaml"])
+def test_is_suffix_key_accepts_fallback_and_lowercase_suffixes(value) -> None:
+    """'*' (the fallback) and a lowercase dotted suffix are valid keys."""
+    assert is_suffix_key(value) is True
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "",        # empty
+        ".",       # a dot alone
+        "py",      # missing dot
+        ".PY",     # uppercase can never match (suffixes are lowercased before the lookup)
+        ".Py",
+        "**",
+        "*.py",
+        " .py",    # padded in front
+    ],
+)
+def test_is_suffix_key_rejects_keys_that_can_never_match(value) -> None:
+    """A key that no file suffix could ever equal is rejected."""
+    assert is_suffix_key(value) is False
+
+
+@pytest.mark.parametrize("value", [None, 5, b".py", [".py"], (".py",)])
+def test_is_suffix_key_rejects_non_strings_without_raising(value) -> None:
+    """Anything that is not a string is a plain False."""
+    assert is_suffix_key(value) is False
+
+
+# >>> tests/definitions/test_Entry.py
+
+from dataclasses import FrozenInstanceError, replace
+import pytest
+from simplibs.extractor.definitions import Entry
+
+
+def test_entry_keeps_its_three_values() -> None:
+    """Entry carries the relative path, the suffix and the final text - in this order."""
+    entry = Entry("src/a.py", ".py", "print(1)\n")
+    assert (entry.relative, entry.suffix, entry.text) == ("src/a.py", ".py", "print(1)\n")
+
+
+def test_entry_is_frozen() -> None:
+    """A renderer cannot change what it receives."""
+    entry = Entry("a.txt", ".txt", "x")
+    with pytest.raises(FrozenInstanceError):
+        entry.text = "y"  # type: ignore[misc]
+
+
+def test_entry_uses_slots() -> None:
+    """No per-instance __dict__."""
+    assert not hasattr(Entry("a.txt", ".txt", "x"), "__dict__")
+
+
+def test_entries_with_the_same_values_are_equal() -> None:
+    """Equality is by value; `replace` makes a changed copy."""
+    entry = Entry("a.txt", ".txt", "x")
+    assert entry == Entry("a.txt", ".txt", "x")
+    assert entry != replace(entry, text="y")
+
+
+# >>> tests/definitions/test_FileReport.py
+
+from dataclasses import FrozenInstanceError
+from pathlib import Path
+import pytest
+from simplibs.extractor.definitions import FileReport
+
+
+def test_file_report_defaults() -> None:
+    """Only path, relative and status are required; the rest has neutral defaults."""
+    report = FileReport(Path("a.txt"), "a.txt", "ok")
+    assert report.reason is None
+    assert report.bytes_in == 0
+    assert report.bytes_out == 0
+
+
+def test_file_report_positional_order() -> None:
+    """The order is path, relative, status, reason, bytes_in, bytes_out (other code builds it positionally)."""
+    report = FileReport(Path("a.txt"), "a.txt", "skipped", "too large", 10, 0)
+    assert report.path == Path("a.txt")
+    assert report.relative == "a.txt"
+    assert report.status == "skipped"
+    assert report.reason == "too large"
+    assert (report.bytes_in, report.bytes_out) == (10, 0)
+
+
+def test_file_report_is_frozen() -> None:
+    """A finished report cannot be changed."""
+    report = FileReport(Path("a.txt"), "a.txt", "ok")
+    with pytest.raises(FrozenInstanceError):
+        report.status = "error"  # type: ignore[misc]
+
+
+def test_file_report_uses_slots() -> None:
+    """No per-instance __dict__."""
+    assert not hasattr(FileReport(Path("a.txt"), "a.txt", "ok"), "__dict__")
+
+
+# >>> tests/definitions/test_Resolved.py
+
+from dataclasses import FrozenInstanceError
+from pathlib import Path
+import pytest
+from simplibs.extractor.definitions import ExtractionConfig, Profile, Resolved
+
+
+def _resolved() -> Resolved:
+    config = ExtractionConfig(source=Path("project"))
+    return Resolved(config, Profile("python", "code"), "markdown")
+
+
+def test_resolved_keeps_its_three_values() -> None:
+    """Resolved holds the config, the profile object and the format that will be used."""
+    resolved = _resolved()
+    assert isinstance(resolved.config, ExtractionConfig)
+    assert isinstance(resolved.profile, Profile)
+    assert resolved.format == "markdown"
+
+
+def test_resolved_is_frozen() -> None:
+    """Later phases cannot change what was resolved."""
+    with pytest.raises(FrozenInstanceError):
+        _resolved().format = "plain"  # type: ignore[misc]
+
+
+def test_resolved_uses_slots() -> None:
+    """No per-instance __dict__."""
+    assert not hasattr(_resolved(), "__dict__")
+
+
+# >>> tests/definitions/test_ExtractionResult.py
+
+from dataclasses import FrozenInstanceError
+from pathlib import Path
+import pytest
+from simplibs.extractor.definitions import ExtractionConfig, ExtractionResult, FileReport
+
+
+def _report(status: str, name: str = "a.txt") -> FileReport:
+    return FileReport(Path(name), name, status)
+
+
+def _result(*statuses: str, fatal: str | None = None) -> ExtractionResult:
+    files = tuple(_report(status, f"f{index}.txt") for index, status in enumerate(statuses))
+    config = ExtractionConfig(source=Path("project"))
+    return ExtractionResult(config, "generic/all", Path("out.md"), files=files, fatal=fatal)
+
+
+def test_result_defaults() -> None:
+    """Only config, profile_key and target are required."""
+    result = ExtractionResult(ExtractionConfig(source=Path("project")), "generic/all", None)
+    assert result.target is None
+    assert result.written is False
+    assert result.dry_run is False
+    assert result.files == ()
+    assert (result.bytes_in, result.bytes_out, result.tokens_estimate) == (0, 0, 0)
+    assert result.duration == 0.0
+    assert result.fatal is None
+
+
+def test_file_groups_split_the_reports_by_status() -> None:
+    """ok_files / skipped_files / error_files each hold exactly their own reports, in order."""
+    result = _result("ok", "skipped", "error", "ok", "skipped")
+    assert [report.relative for report in result.ok_files] == ["f0.txt", "f3.txt"]
+    assert [report.relative for report in result.skipped_files] == ["f1.txt", "f4.txt"]
+    assert [report.relative for report in result.error_files] == ["f2.txt"]
+
+
+def test_file_groups_are_tuples_that_cover_every_file() -> None:
+    """The groups are tuples and together contain every report exactly once."""
+    result = _result("ok", "skipped", "error")
+    for group in (result.ok_files, result.skipped_files, result.error_files):
+        assert isinstance(group, tuple)
+    assert len(result.ok_files) + len(result.skipped_files) + len(result.error_files) == len(result.files)
+
+
+def test_file_groups_are_empty_without_files() -> None:
+    """An empty run has empty groups."""
+    result = _result()
+    assert result.ok_files == result.skipped_files == result.error_files == ()
+
+
+@pytest.mark.parametrize(
+    "statuses, fatal, expected",
+    [
+        (("ok",), None, True),
+        (("ok", "ok"), None, True),
+        (("ok", "skipped"), None, True),            # skipped files are fine
+        (("ok", "error"), None, False),             # one failure fails the run
+        (("error",), None, False),
+        (("skipped",), None, False),                # nothing entered the output
+        ((), None, False),                          # an empty selection is a failure
+        (("ok",), "the run stopped", False),        # a fatal reason always wins
+        ((), "the run stopped", False),
+    ],
+)
+def test_success(statuses, fatal, expected) -> None:
+    """Success needs no fatal reason, no failed file and at least one file in the output."""
+    assert _result(*statuses, fatal=fatal).success is expected
+
+
+def test_result_is_frozen() -> None:
+    """A finished result cannot be changed."""
+    with pytest.raises(FrozenInstanceError):
+        _result("ok").written = True  # type: ignore[misc]
+
+
+def test_result_uses_slots() -> None:
+    """No per-instance __dict__."""
+    assert not hasattr(_result("ok"), "__dict__")
+
+
+# >>> tests/definitions/test_ExtractionConfig.py
+
+from dataclasses import FrozenInstanceError, replace
+from pathlib import Path
+import pytest
+from simplibs.exception import ValidationError
+from simplibs.rules import IsTyping
+from simplibs.extractor.constants import DEFAULT_MAX_FILE_SIZE
+from simplibs.extractor.definitions import ExtractionConfig, Profile
+
+
+# ---------------------------------------------------------------- defaults and raw values
+
+def test_defaults() -> None:
+    """Only `source` is required; everything else has its documented default."""
+    config = ExtractionConfig(source=Path("project"))
+    assert config.target is None
+    assert config.profile is None
+    assert config.include is None
+    assert config.exclude is None
+    assert config.ignore_names is None
+    assert config.recursive is True
+    assert config.format is None
+    assert config.overwrite == "overwrite"
+    assert config.dry_run is False
+    assert config.max_file_size == DEFAULT_MAX_FILE_SIZE
+    assert config.add_tree is True
+    assert config.title is None
+    assert config.skip_paths == ()
+
+
+def test_values_are_stored_as_given() -> None:
+    """Nothing is normalized here - `resolve_config` does that later."""
+    config = ExtractionConfig(source="src", target="out/x.md", profile="python/code-clean")
+    assert config.source == "src"
+    assert config.target == "out/x.md"
+    assert config.profile == "python/code-clean"
+
+
+# ---------------------------------------------------------------- accepted values
+
+@pytest.mark.parametrize("source", ["src", Path("src"), "../up", "~/project"])
+def test_accepts_source_as_text_or_path(source) -> None:
+    assert ExtractionConfig(source=source).source == source
+
+
+@pytest.mark.parametrize("target", [None, "out.md", Path("out/out.md")])
+def test_accepts_target(target) -> None:
+    assert ExtractionConfig(source="src", target=target).target == target
+
+
+def test_accepts_profile_as_key_object_or_none() -> None:
+    profile = Profile("python", "code")
+    assert ExtractionConfig(source="src", profile="python/code").profile == "python/code"
+    assert ExtractionConfig(source="src", profile=profile).profile is profile
+    assert ExtractionConfig(source="src", profile=None).profile is None
+
+
+def test_accepts_rules_for_include_and_exclude() -> None:
+    rule = IsTyping(str)
+    config = ExtractionConfig(source="src", include=rule, exclude=rule)
+    assert config.include is rule
+    assert config.exclude is rule
+
+
+@pytest.mark.parametrize("names", [frozenset({"node_modules"}), frozenset()])
+def test_accepts_ignore_names_as_frozenset(names) -> None:
+    """An empty frozenset is a real choice ('ignore nothing'), different from None ('use the default')."""
+    assert ExtractionConfig(source="src", ignore_names=names).ignore_names == names
+
+
+@pytest.mark.parametrize("policy", ["overwrite", "unique", "backup", "error"])
+def test_accepts_every_overwrite_policy(policy) -> None:
+    assert ExtractionConfig(source="src", overwrite=policy).overwrite == policy
+
+
+@pytest.mark.parametrize("value", [None, 1, 5_000_000])
+def test_accepts_max_file_size(value) -> None:
+    """None switches the limit off."""
+    assert ExtractionConfig(source="src", max_file_size=value).max_file_size == value
+
+
+def test_accepts_skip_paths_as_tuple_of_paths_and_texts() -> None:
+    config = ExtractionConfig(source="src", skip_paths=("a.py", Path("b.py")))
+    assert config.skip_paths == ("a.py", Path("b.py"))
+
+
+def test_accepts_format_title_and_flags() -> None:
+    config = ExtractionConfig(
+        source="src", format="plain", title="My code", recursive=False, dry_run=True, add_tree=False
+    )
+    assert (config.format, config.title) == ("plain", "My code")
+    assert (config.recursive, config.dry_run, config.add_tree) == (False, True, False)
+
+
+# ---------------------------------------------------------------- rejected values
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"source": None},
+        {"source": 5},
+        {"source": ""},
+        {"source": "   "},
+        {"source": "src", "target": 5},
+        {"source": "src", "target": ""},
+        {"source": "src", "profile": 5},
+        {"source": "src", "include": "txt"},
+        {"source": "src", "include": 5},
+        {"source": "src", "exclude": "txt"},
+        {"source": "src", "ignore_names": ["node_modules"]},
+        {"source": "src", "ignore_names": frozenset({1})},
+        {"source": "src", "recursive": "yes"},
+        {"source": "src", "format": "Markdown"},
+        {"source": "src", "format": "two words"},
+        {"source": "src", "overwrite": "force"},
+        {"source": "src", "dry_run": "no"},
+        {"source": "src", "max_file_size": -1},
+        {"source": "src", "max_file_size": "big"},
+        {"source": "src", "add_tree": 1},
+        {"source": "src", "title": 5},
+        {"source": "src", "skip_paths": ("",)},
+        {"source": "src", "skip_paths": (5,)},
+    ],
+)
+def test_rejects_invalid_values(kwargs) -> None:
+    """A config is user input: a wrong type or shape fails when it is built, not during the run."""
+    with pytest.raises(ValidationError):
+        ExtractionConfig(**kwargs)
+
+
+def test_source_is_required() -> None:
+    with pytest.raises(TypeError):
+        ExtractionConfig()  # type: ignore[call-arg]
+
+
+# ---------------------------------------------------------------- frozen, slots, replace
+
+def test_config_is_frozen() -> None:
+    config = ExtractionConfig(source="src")
+    with pytest.raises(FrozenInstanceError):
+        config.dry_run = True  # type: ignore[misc]
+
+
+def test_config_uses_slots() -> None:
+    assert not hasattr(ExtractionConfig(source="src"), "__dict__")
+
+
+def test_replace_makes_a_changed_copy() -> None:
+    """`extract(**overrides)` relies on this: one change, the rest stays."""
+    config = ExtractionConfig(source="src", title="T")
+    changed = replace(config, dry_run=True)
+    assert changed.dry_run is True
+    assert changed.title == "T"
+    assert config.dry_run is False
+
+
+def test_replace_validates_the_new_value() -> None:
+    """A bad override is rejected just like a bad constructor argument."""
+    with pytest.raises(ValidationError):
+        replace(ExtractionConfig(source="src"), overwrite="force")
+
+
+def test_configs_with_the_same_values_are_equal() -> None:
+    assert ExtractionConfig(source="src") == ExtractionConfig(source="src")
+    assert ExtractionConfig(source="src") != ExtractionConfig(source="other")
+
+
+# >>> tests/definitions/test_Profile.py
+
+from dataclasses import FrozenInstanceError, replace
+import pytest
+from simplibs.exception import ParamError, ValidationError
+from simplibs.exception.testing import assert_exception_function
+from simplibs.rules import IsTyping
+from simplibs.extractor.constants import DEFAULT_OUTPUT_NAME
+from simplibs.extractor.definitions import Profile
+
+
+# ---------------------------------------------------------------- defaults and key
+
+def test_defaults() -> None:
+    """Only `system` and `name` are required."""
+    profile = Profile("python", "code-clean")
+    assert profile.description == ""
+    assert profile.include is None
+    assert profile.exclude is None
+    assert profile.steps is None
+    assert profile.output_name == DEFAULT_OUTPUT_NAME
+    assert profile.format == "markdown"
+
+
+@pytest.mark.parametrize(
+    "system, name, key",
+    [
+        ("python", "code-clean", "python/code-clean"),
+        ("generic", "all", "generic/all"),
+        ("web", "css3", "web/css3"),
+    ],
+)
+def test_key_is_system_slash_name(system, name, key) -> None:
+    assert Profile(system, name).key == key
+
+
+def test_accepts_every_field(dummy_action) -> None:
+    rule = IsTyping(str)
+    profile = Profile(
+        system="python",
+        name="code-clean",
+        description="Python without comments",
+        include=rule,
+        exclude=rule,
+        steps={".py": dummy_action, "*": dummy_action},
+        output_name="code.txt",
+        format="plain",
+    )
+    assert profile.include is rule and profile.exclude is rule
+    assert profile.output_name == "code.txt"
+    assert profile.format == "plain"
+
+
+@pytest.mark.parametrize("steps_kind", ["none", "single", "mapping", "fallback_only", "empty_mapping"])
+def test_accepts_every_shape_of_steps(dummy_action, steps_kind) -> None:
+    steps = {
+        "none": None,
+        "single": dummy_action,
+        "mapping": {".py": dummy_action},
+        "fallback_only": {"*": dummy_action},
+        "empty_mapping": {},
+    }[steps_kind]
+    assert Profile("python", "x", steps=steps).steps == steps
+
+
+@pytest.mark.parametrize("output_name", ["out.md", "extraction.txt", "report (1).md", "výstup.md", "no_suffix"])
+def test_accepts_portable_output_names(output_name) -> None:
+    assert Profile("python", "x", output_name=output_name).output_name == output_name
+
+
+# ---------------------------------------------------------------- the key parts (card)
+
+def _build_with(field: str, value: str) -> Profile:
+    parts = {"system": "python", "name": "code-clean", field: value}
+    return Profile(**parts)
+
+
+@pytest.mark.parametrize("field", ["system", "name"])
+@pytest.mark.parametrize("value", ["", "   ", "a/b", "a,b", "a b", " a", "a "])
+def test_unusable_key_part_gives_a_profile_invalid_card(subtests, field, value) -> None:
+    """A key part with a separator, whitespace or nothing at all fails when the profile is built."""
+    expected = f"a non-blank {field} without '/', ',' or whitespace"
+    assert_exception_function(
+        subtests,
+        _build_with,
+        invalid_params=(field, value),
+        valid_params=(field, "python"),
+        exception_type=ParamError,
+        error_name="EXTRACTOR_PROFILE_INVALID",
+        label=f"profile {field}",
+        value=value,
+        problem=f"The {field} {value!r} cannot be a part of a profile key.",
+        expected=expected,
+        verbose=False,
+    )
+
+
+@pytest.mark.parametrize("field", ["system", "name"])
+@pytest.mark.parametrize("value", [None, 5, b"python", ["python"]])
+def test_non_string_key_part_is_rejected_by_the_type_layer(field, value) -> None:
+    """A wrong type never reaches the character check - validation catches it first."""
+    with pytest.raises(ValidationError):
+        _build_with(field, value)
+
+
+# ---------------------------------------------------------------- output name (card)
+
+@pytest.mark.parametrize("output_name", ["a/b.md", "../x.md", "sub/extraction.md", ""])
+def test_unusable_output_name_gives_a_profile_invalid_card(subtests, output_name) -> None:
+    """An output name must be a plain file name, never a path."""
+    assert_exception_function(
+        subtests,
+        lambda value: Profile("python", "x", output_name=value),
+        invalid_params=(output_name,),
+        valid_params=("ok.md",),
+        exception_type=ParamError,
+        error_name="EXTRACTOR_PROFILE_INVALID",
+        label="profile output_name",
+        value=output_name,
+        problem=f"The output name {output_name!r} is not a usable file name.",
+        expected="a portable file name (no path separators or forbidden characters)",
+        verbose=False,
+    )
+
+
+@pytest.mark.parametrize("output_name", [None, 5, b"a.md"])
+def test_non_string_output_name_is_rejected_by_the_type_layer(output_name) -> None:
+    with pytest.raises(ValidationError):
+        Profile("python", "x", output_name=output_name)
+
+
+# ---------------------------------------------------------------- steps mapping keys (card)
+
+@pytest.mark.parametrize("key", ["py", ".PY", ".Py", ".", "", "*.py", " .py"])
+def test_unusable_steps_key_gives_a_profile_invalid_card(subtests, dummy_action, key) -> None:
+    """A key that can never match a file suffix is rejected at build time, not silently ignored on every run."""
+    assert_exception_function(
+        subtests,
+        lambda value: Profile("python", "x", steps={value: dummy_action}),
+        invalid_params=(key,),
+        valid_params=(".py",),
+        exception_type=ParamError,
+        error_name="EXTRACTOR_PROFILE_INVALID",
+        label="profile steps key",
+        value=key,
+        problem=f"The steps key {key!r} can never match a file.",
+        expected="'*' or a lowercase suffix such as '.py'",
+        verbose=False,
+    )
+
+
+def test_a_single_action_needs_no_key_check(dummy_action) -> None:
+    """Only a mapping has keys to check."""
+    assert Profile("python", "x", steps=dummy_action).steps is dummy_action
+
+
+@pytest.mark.parametrize("steps", ["not-an-action", 5, ["x"], {123: "x"}, {".py": "not-an-action"}])
+def test_wrong_steps_type_is_rejected_by_the_type_layer(steps) -> None:
+    with pytest.raises(ValidationError):
+        Profile("python", "x", steps=steps)
+
+
+# ---------------------------------------------------------------- the other fields
+
+@pytest.mark.parametrize("format_name", ["Markdown", "two words", "", "-x", "1x", "a.b"])
+def test_wrong_format_shape_is_rejected_by_the_type_layer(format_name) -> None:
+    """The shape of a format name is part of the `OutputFormat` type, so validation rejects it."""
+    with pytest.raises(ValidationError):
+        Profile("python", "x", format=format_name)
+
+
+@pytest.mark.parametrize("field", ["include", "exclude"])
+@pytest.mark.parametrize("value", ["txt", 5, ["rule"]])
+def test_include_and_exclude_must_be_rules(field, value) -> None:
+    with pytest.raises(ValidationError):
+        Profile("python", "x", **{field: value})
+
+
+@pytest.mark.parametrize("description", [None, 5])
+def test_description_must_be_text(description) -> None:
+    with pytest.raises(ValidationError):
+        Profile("python", "x", description=description)
+
+
+# ---------------------------------------------------------------- frozen, slots, replace, equality
+
+def test_profile_is_frozen() -> None:
+    """A registered profile is shared by every run, so nobody may change it."""
+    profile = Profile("python", "x")
+    with pytest.raises(FrozenInstanceError):
+        profile.name = "y"  # type: ignore[misc]
+
+
+def test_profile_uses_slots() -> None:
+    assert not hasattr(Profile("python", "x"), "__dict__")
+
+
+def test_replace_makes_a_changed_copy() -> None:
+    profile = Profile("python", "x", description="d")
+    changed = replace(profile, name="y")
+    assert changed.key == "python/y"
+    assert changed.description == "d"
+    assert profile.key == "python/x"
+
+
+def test_replace_checks_the_new_value_again() -> None:
+    """A copy with a bad name fails the same way as a new profile with a bad name."""
+    with pytest.raises(ParamError):
+        replace(Profile("python", "x"), name="a/b")
+
+
+def test_profiles_with_the_same_values_are_equal() -> None:
+    assert Profile("python", "x") == Profile("python", "x")
+    assert Profile("python", "x") != Profile("python", "y")

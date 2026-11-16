@@ -1,0 +1,665 @@
+# TEXT TESTY / BATCH 4 — logic/keep a logic/replace
+# Cesty zrcadlí src/simplibs/text/logic/... pod tests/.
+
+
+# >>> tests/logic/keep/_validations/test_raise_invalid_line_range_error.py
+
+import pytest
+from simplibs.exception.testing import assert_exception_function
+from simplibs.exception import ParamError
+from simplibs.text.logic.keep._validations import raise_invalid_line_range_error
+
+
+@pytest.mark.parametrize("start, end", [(5, 3), (2, 1), (10, 9), (1000, 1)])
+def test_raise_invalid_line_range_error_contract(subtests, start, end) -> None:
+    """Verify raise_invalid_line_range_error produces a well-formed ParamError card."""
+
+    def raising_wrapper(rejected_end):
+        raise_invalid_line_range_error(start, rejected_end)
+
+    exc = assert_exception_function(
+        subtests,
+        raising_wrapper,
+        invalid_params=(end,),
+        exception_type=ParamError,
+        error_name="TEXT_LINE_RANGE_INVALID",
+        label="end",
+        value=end,
+        problem=(
+            f"The range ends at line {end} but starts at line {start}.",
+            "Both ends are counted from 1 and both are included.",
+        ),
+        expected=f"end >= start ({start}), or None for 'to the last line'.",
+        how_to_fix=(
+            "Swap the values if they were passed the other way round.",
+            "Use end=None to keep everything from the start line on.",
+        ),
+        exception=ValueError,
+        verbose=False,
+    )
+
+    # A caller can catch the wrapped standard type
+    assert isinstance(exc, ValueError)
+
+
+# >>> tests/logic/keep/test_keep_matches.py
+
+import re
+import pytest
+from simplibs.exception import ParamError
+from simplibs.regex import DIGIT, ONE_OR_MORE, RegexPattern
+from simplibs.text.logic.keep import keep_matches
+
+
+# ----------------------------------------------------------------------
+# The four forms of a pattern
+# ----------------------------------------------------------------------
+
+def test_keep_matches_a_str_is_a_literal() -> None:
+    """`a.b` is kept where it stands, not "a, any character, b"."""
+    assert keep_matches("a.b axb a.b", "a.b") == "a.b\na.b"
+
+
+def test_keep_matches_a_compiled_pattern() -> None:
+    """A `re.Pattern` is a regex."""
+    assert keep_matches("a1b22c333", re.compile(r"\d+")) == "1\n22\n333"
+
+
+def test_keep_matches_a_regex_tree() -> None:
+    """A tree from simplibs-regex."""
+    assert keep_matches("a1b22c333", ONE_OR_MORE(DIGIT)) == "1\n22\n333"
+
+
+def test_keep_matches_a_regex_pattern() -> None:
+    """The compiled wrapper from simplibs-regex."""
+    assert keep_matches("a1b22c333", RegexPattern(ONE_OR_MORE(DIGIT))) == "1\n22\n333"
+
+
+# ----------------------------------------------------------------------
+# Separator and flags
+# ----------------------------------------------------------------------
+
+@pytest.mark.parametrize(
+    "separator, expected",
+    [("\n", "1\n22\n333"), (",", "1,22,333"), (" | ", "1 | 22 | 333"), ("", "122333")],
+)
+def test_keep_matches_joins_the_matches_with_the_separator(separator, expected) -> None:
+    """The default newline keeps the matches apart; any other text will do."""
+    assert keep_matches("a1b22c333", re.compile(r"\d+"), separator=separator) == expected
+
+
+def test_keep_matches_flags_apply_to_a_str() -> None:
+    """`re.IGNORECASE` finds every spelling."""
+    assert keep_matches("Ab aB ab", "ab", flags=re.IGNORECASE) == "Ab\naB\nab"
+    assert keep_matches("Ab aB ab", "ab") == "ab"
+
+
+def test_keep_matches_flags_with_a_compiled_pattern_are_refused() -> None:
+    """A compiled pattern has its flags; more would be ignored, so a card is raised."""
+    with pytest.raises(ParamError):
+        keep_matches("abc", re.compile("a"), flags=re.IGNORECASE)
+
+
+# ----------------------------------------------------------------------
+# What does and does not match
+# ----------------------------------------------------------------------
+
+@pytest.mark.parametrize("text", ["", "abc", "123"])
+def test_keep_matches_nothing_matched_gives_an_empty_text(text) -> None:
+    """No match, nothing to keep."""
+    assert keep_matches(text, "x") == ""
+
+
+def test_keep_matches_empty_matches_carry_nothing() -> None:
+    """A pattern that matches the empty string everywhere keeps nothing."""
+    assert keep_matches("abc", re.compile("x*")) == ""
+
+
+def test_keep_matches_matches_do_not_overlap() -> None:
+    """Matches are found left to right, as `re` does."""
+    assert keep_matches("aaaa", "aa") == "aa\naa"
+    assert keep_matches("aaaaa", "aa") == "aa\naa"
+
+
+def test_keep_matches_a_match_may_span_lines() -> None:
+    """The text is searched as a whole, so a match can include a newline."""
+    assert keep_matches("xa\nby", re.compile(r"a\nb")) == "a\nb"
+
+
+def test_keep_matches_works_with_non_ascii_text() -> None:
+    """Any script."""
+    assert keep_matches("čaj č", "č") == "č\nč"
+
+
+# >>> tests/logic/keep/test_keep_between.py
+
+import re
+import pytest
+from simplibs.exception import ParamError
+from simplibs.regex import Literal, RegexPattern
+from simplibs.text.logic.keep import keep_between
+
+
+# ----------------------------------------------------------------------
+# The basic use
+# ----------------------------------------------------------------------
+
+def test_keep_between_keeps_the_markers_by_default() -> None:
+    """Each part from the start marker to the end marker, markers included."""
+    assert keep_between("[a] x [b] y", "[", "]") == "[a]\n[b]"
+
+
+def test_keep_between_can_leave_the_markers_out() -> None:
+    """Only what stands between them."""
+    assert keep_between("[a] x [b] y", "[", "]", include_markers=False) == "a\nb"
+
+
+def test_keep_between_a_start_without_an_end_is_ignored() -> None:
+    """The unfinished part at the end of the text is not kept."""
+    assert keep_between("[a] x [b", "[", "]") == "[a]"
+    assert keep_between("[a", "[", "]") == ""
+
+
+def test_keep_between_an_end_before_the_start_is_not_a_part() -> None:
+    """The end marker is looked for AFTER the start marker."""
+    assert keep_between("] a [", "[", "]") == ""
+
+
+@pytest.mark.parametrize("text", ["", "abc", "no markers here"])
+def test_keep_between_no_markers_give_an_empty_text(text) -> None:
+    """Nothing to keep."""
+    assert keep_between(text, "[", "]") == ""
+
+
+@pytest.mark.parametrize("separator, expected", [("\n", "[a]\n[b]"), ("|", "[a]|[b]"), ("", "[a][b]")])
+def test_keep_between_joins_the_parts_with_the_separator(separator, expected) -> None:
+    """The default newline keeps the parts apart."""
+    assert keep_between("[a] x [b]", "[", "]", separator=separator) == expected
+
+
+def test_keep_between_an_empty_part_is_still_a_part() -> None:
+    """`[]` between the markers keeps the empty text, and the separator shows it."""
+    assert keep_between("[][]", "[", "]", include_markers=False, separator="|") == "|"
+
+
+# ----------------------------------------------------------------------
+# Nesting and equal markers
+# ----------------------------------------------------------------------
+
+def test_keep_between_does_not_nest() -> None:
+    """The first end marker closes the part, whatever was opened inside it."""
+    assert keep_between("[a[b]c]", "[", "]") == "[a[b]"
+
+
+def test_keep_between_the_same_marker_opens_and_closes() -> None:
+    """With one marker, the parts are the pairs."""
+    assert keep_between("xAyAz", "A", "A") == "AyA"
+    assert keep_between("xAyAz", "A", "A", include_markers=False) == "y"
+    assert keep_between("AaAbA", "A", "A") == "AaA"
+
+
+# ----------------------------------------------------------------------
+# The four forms of a marker, and flags
+# ----------------------------------------------------------------------
+
+def test_keep_between_markers_may_be_regex_patterns() -> None:
+    """A compiled pattern for each marker."""
+    result = keep_between("a<b>c<d>e", re.compile("<"), re.compile(">"), include_markers=False)
+    assert result == "b\nd"
+
+
+def test_keep_between_markers_may_be_a_regex_tree_and_a_regex_pattern() -> None:
+    """The other two forms."""
+    assert keep_between("a<b>c", Literal("<"), RegexPattern(Literal(">")), include_markers=False) == "b"
+
+
+def test_keep_between_flags_apply_to_both_markers() -> None:
+    """`re.IGNORECASE` finds `<A` and `>` alike."""
+    assert keep_between("x <A> y", "<a", ">", flags=re.IGNORECASE) == "<A>"
+
+
+@pytest.mark.parametrize("which", ["start", "end"])
+def test_keep_between_flags_with_a_compiled_marker_are_refused(which) -> None:
+    """A compiled pattern has its flags; more would be ignored, so a card is raised."""
+    markers = {"start": "[", "end": "]"}
+    markers[which] = re.compile(re.escape(markers[which]), re.IGNORECASE)
+    with pytest.raises(ParamError):
+        keep_between("[a]", markers["start"], markers["end"], flags=re.IGNORECASE)
+
+
+def test_keep_between_the_end_marker_sees_the_text_before_the_start() -> None:
+    """A lookbehind in a marker looks at the whole text, not at the part from the search position."""
+    end = re.compile(r"(?<=x)\]")
+    assert keep_between("[a] [bx]", "[", end) == "[a] [bx]"
+
+
+# ----------------------------------------------------------------------
+# Markers that can match nothing
+# ----------------------------------------------------------------------
+
+def test_keep_between_empty_markers_per_line() -> None:
+    """`^` and `$` in multiline mode keep the lines, and the search moves on."""
+    result = keep_between("a\nb", re.compile("^", re.MULTILINE), re.compile("$", re.MULTILINE))
+    assert result == "a\nb"
+
+
+def test_keep_between_markers_that_match_nothing_always_finish() -> None:
+    """Two empty markers give empty parts, but never an endless loop."""
+    assert isinstance(keep_between("abc", re.compile(""), re.compile("")), str)
+
+
+# >>> tests/logic/keep/test_keep_lines_matching.py
+
+import re
+import pytest
+from simplibs.exception import ParamError
+from simplibs.regex import Literal, RegexPattern
+from simplibs.text.logic.keep import keep_lines_matching
+from simplibs.text.logic.remove import remove_lines_matching
+from simplibs.text.logic._common.helpers import split_lines
+
+
+def test_keep_lines_matching_keeps_the_whole_line() -> None:
+    """The match may be only a part of the line."""
+    assert keep_lines_matching("a\nx TODO y\nb\n", "TODO") == "x TODO y\n"
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [("a\nTODO", "TODO"), ("a\nTODO\n", "TODO\n"), ("TODO\na", "TODO"), ("TODO\na\n", "TODO\n")],
+)
+def test_keep_lines_matching_keeps_the_final_newline_status(text, expected) -> None:
+    """The text ends with a newline exactly when it did before."""
+    assert keep_lines_matching(text, "TODO") == expected
+
+
+def test_keep_lines_matching_a_str_is_a_literal() -> None:
+    """`a.b` does not match `axb`."""
+    assert keep_lines_matching("a.b\naxb\n", "a.b") == "a.b\n"
+
+
+def test_keep_lines_matching_a_compiled_pattern_works_line_by_line() -> None:
+    """`^` is the start of each line, without `re.MULTILINE`."""
+    assert keep_lines_matching("# a\nb # c\n#d\n", re.compile("^#")) == "# a\n#d\n"
+
+
+def test_keep_lines_matching_a_regex_tree_and_a_regex_pattern() -> None:
+    """The other two forms of a pattern."""
+    assert keep_lines_matching("a\nb\n", Literal("a")) == "a\n"
+    assert keep_lines_matching("a\nb\n", RegexPattern(Literal("b"))) == "b\n"
+
+
+def test_keep_lines_matching_flags_apply_to_a_str() -> None:
+    """`re.IGNORECASE` finds `Todo`."""
+    assert keep_lines_matching("a\nTodo\n", "todo", flags=re.IGNORECASE) == "Todo\n"
+
+
+def test_keep_lines_matching_flags_with_a_compiled_pattern_are_refused() -> None:
+    """A compiled pattern has its flags."""
+    with pytest.raises(ParamError):
+        keep_lines_matching("a", re.compile("a"), flags=re.IGNORECASE)
+
+
+def test_keep_lines_matching_a_match_cannot_span_lines() -> None:
+    """The pattern is searched in each line separately."""
+    assert keep_lines_matching("a\nb\n", re.compile("a\nb")) == ""
+
+
+def test_keep_lines_matching_an_empty_line_can_match() -> None:
+    """`^$` is an empty line."""
+    assert keep_lines_matching("a\n\nb\n", re.compile("^$")) == "\n"
+
+
+def test_keep_lines_matching_every_line_kept_gives_the_very_same_text() -> None:
+    """The same object comes back."""
+    text = "".join(["a", "\n", "a"])
+    assert keep_lines_matching(text, "a") is text
+
+
+@pytest.mark.parametrize("text", ["", "abc", "a\nb\n"])
+def test_keep_lines_matching_no_line_matching_gives_an_empty_text(text) -> None:
+    """Nothing is kept."""
+    assert keep_lines_matching(text, "x") == ""
+
+
+@pytest.mark.parametrize("text", ["a\nab\nb\n", "ab\nab", "x\ny\n", "\n\nab\n"])
+def test_keep_lines_matching_and_remove_lines_matching_split_the_lines(text) -> None:
+    """Every line goes to exactly one of the two."""
+    kept, _ = split_lines(keep_lines_matching(text, "a"))
+    removed, _ = split_lines(remove_lines_matching(text, "a"))
+    assert len(kept) + len(removed) == len(split_lines(text)[0])
+
+
+# >>> tests/logic/keep/test_keep_line_range.py
+
+import pytest
+from simplibs.exception import ParamError
+from simplibs.text.logic.keep import keep_line_range
+
+TEXT = "a\nb\nc\nd\n"
+
+
+@pytest.mark.parametrize(
+    "start, end, expected",
+    [
+        (2, 3, "b\nc\n"),
+        (1, 1, "a\n"),
+        (4, 4, "d\n"),
+        (3, None, "c\nd\n"),
+        (1, None, "a\nb\nc\nd\n"),
+        (1, 4, "a\nb\nc\nd\n"),
+    ],
+)
+def test_keep_line_range_keeps_both_ends(start, end, expected) -> None:
+    """Lines are counted from 1 and both ends are included."""
+    assert keep_line_range(TEXT, start, end) == expected
+
+
+def test_keep_line_range_default_keeps_everything() -> None:
+    """From line 1 to the last one."""
+    assert keep_line_range(TEXT) == TEXT
+
+
+@pytest.mark.parametrize("start, end", [(5, None), (9, 12), (5, 5)])
+def test_keep_line_range_a_range_past_the_end_gives_an_empty_text(start, end) -> None:
+    """Not an error: there is simply nothing there."""
+    assert keep_line_range(TEXT, start, end) == ""
+
+
+def test_keep_line_range_an_end_past_the_text_is_cut_at_the_text() -> None:
+    """The text just ends sooner."""
+    assert keep_line_range(TEXT, 3, 99) == "c\nd\n"
+
+
+@pytest.mark.parametrize(
+    "text, start, end, expected",
+    [
+        ("a\nb\nc", 2, 3, "b\nc"),
+        ("a\nb\nc", 1, 2, "a\nb"),
+        ("a\nb\nc\n", 3, 3, "c\n"),
+        ("a\nb", 1, 1, "a"),
+    ],
+)
+def test_keep_line_range_keeps_the_final_newline_status(text, start, end, expected) -> None:
+    """The final newline stays with the last line, and only when the last line is kept."""
+    assert keep_line_range(text, start, end) == expected
+
+
+def test_keep_line_range_blank_lines_are_lines() -> None:
+    """They count and they are kept."""
+    assert keep_line_range("a\n\nb", 2, 3) == "\nb"
+    assert keep_line_range("a\n\nb", 2, 2) == ""
+
+
+@pytest.mark.parametrize("start, end", [(3, 2), (2, 1), (10, 9)])
+def test_keep_line_range_a_backwards_range_is_refused(start, end) -> None:
+    """A mistake, not an empty selection."""
+    with pytest.raises(ParamError):
+        keep_line_range(TEXT, start, end)
+
+
+def test_keep_line_range_a_range_of_one_line_is_not_backwards() -> None:
+    """`end == start` is the shortest valid range."""
+    assert keep_line_range(TEXT, 2, 2) == "b\n"
+
+
+def test_keep_line_range_empty_text() -> None:
+    """Nothing to keep."""
+    assert keep_line_range("", 1, 5) == ""
+
+
+# >>> tests/logic/replace/test_replace_matches.py
+
+import re
+import pytest
+from simplibs.exception import ParamError
+from simplibs.regex import DIGIT, ONE_OR_MORE, RegexPattern
+from simplibs.text.logic.replace import replace_matches
+
+
+# ----------------------------------------------------------------------
+# The four forms of a pattern
+# ----------------------------------------------------------------------
+
+def test_replace_matches_a_str_pattern_is_a_literal() -> None:
+    """`a.b` is replaced where it stands, not "a, any character, b"."""
+    assert replace_matches("a.b axb", "a.b", "X") == "X axb"
+
+
+def test_replace_matches_a_compiled_pattern() -> None:
+    """A `re.Pattern` is a regex."""
+    assert replace_matches("a1b22", re.compile(r"\d+"), "#") == "a#b#"
+
+
+def test_replace_matches_a_regex_tree() -> None:
+    """A tree from simplibs-regex."""
+    assert replace_matches("a1b22", ONE_OR_MORE(DIGIT), "#") == "a#b#"
+
+
+def test_replace_matches_a_regex_pattern() -> None:
+    """The compiled wrapper from simplibs-regex."""
+    assert replace_matches("a1b22", RegexPattern(ONE_OR_MORE(DIGIT)), "#") == "a#b#"
+
+
+# ----------------------------------------------------------------------
+# A str replacement is literal
+# ----------------------------------------------------------------------
+
+@pytest.mark.parametrize("replacement", ["\\1", "\\g<0>", "\\n", "\\\\", "$1", "%s"])
+def test_replace_matches_a_str_replacement_is_put_in_as_it_is(replacement) -> None:
+    """No `\\1`, no `\\g<name>`, no escapes: what you write is what you get."""
+    assert replace_matches("x", "x", replacement) == replacement
+
+
+def test_replace_matches_an_empty_replacement_removes_the_match() -> None:
+    """But the line stays, even when it is now empty (use `remove_matches` to drop it)."""
+    assert replace_matches("a\nb\n", "a", "") == "\nb\n"
+
+
+def test_replace_matches_a_replacement_may_hold_a_newline() -> None:
+    """Any text is a replacement."""
+    assert replace_matches("a,b", ",", "\n") == "a\nb"
+
+
+# ----------------------------------------------------------------------
+# A function as the replacement
+# ----------------------------------------------------------------------
+
+def test_replace_matches_a_function_gets_the_match() -> None:
+    """Whatever it returns goes in."""
+    assert replace_matches("a1b22", re.compile(r"\d+"), lambda match: f"<{match.group(0)}>") == "a<1>b<22>"
+
+
+def test_replace_matches_a_function_can_use_groups() -> None:
+    """The way to use a group: ask the match."""
+    result = replace_matches("x=1 y=2", re.compile(r"(\w)=(\d)"), lambda match: f"{match.group(2)}={match.group(1)}")
+    assert result == "1=x 2=y"
+
+
+def test_replace_matches_a_function_is_called_for_every_match_in_order() -> None:
+    """With the match positions as `re` reports them."""
+    positions: list[int] = []
+
+    def remember(match: re.Match) -> str:
+        positions.append(match.start())
+        return match.group(0)
+
+    replace_matches("a1b22", re.compile(r"\d+"), remember)
+
+    assert positions == [1, 3]
+
+
+def test_replace_matches_a_function_may_return_the_empty_text() -> None:
+    """Empty is a valid text."""
+    assert replace_matches("a1b", re.compile(r"\d"), lambda match: "") == "ab"
+
+
+@pytest.mark.parametrize("bad_result", [None, 5, ["x"], b"x"])
+def test_replace_matches_a_function_returning_no_text_is_refused(bad_result) -> None:
+    """The usual cause is a forgotten `return`."""
+    with pytest.raises(ParamError):
+        replace_matches("a1", re.compile(r"\d"), lambda match: bad_result)
+
+
+def test_replace_matches_an_error_in_the_function_is_not_hidden() -> None:
+    """Whatever the caller's function raises comes out unchanged."""
+    def boom(match: re.Match) -> str:
+        raise KeyError("boom")
+
+    with pytest.raises(KeyError):
+        replace_matches("a1", re.compile(r"\d"), boom)
+
+
+# ----------------------------------------------------------------------
+# Count and flags
+# ----------------------------------------------------------------------
+
+@pytest.mark.parametrize(
+    "count, expected",
+    [(0, "bbbb"), (1, "baaa"), (2, "bbaa"), (4, "bbbb"), (10, "bbbb")],
+)
+def test_replace_matches_count_limits_the_replacements_from_the_start(count, expected) -> None:
+    """`0` means all of them."""
+    assert replace_matches("aaaa", "a", "b", count=count) == expected
+
+
+def test_replace_matches_flags_apply_to_a_str() -> None:
+    """`re.IGNORECASE` finds every spelling."""
+    assert replace_matches("Ab aB", "ab", "-", flags=re.IGNORECASE) == "- -"
+    assert replace_matches("Ab aB", "ab", "-") == "Ab aB"
+
+
+def test_replace_matches_flags_with_a_compiled_pattern_are_refused() -> None:
+    """A compiled pattern has its flags; more would be ignored, so a card is raised."""
+    with pytest.raises(ParamError):
+        replace_matches("abc", re.compile("a"), "x", flags=re.IGNORECASE)
+
+
+# ----------------------------------------------------------------------
+# What does and does not match
+# ----------------------------------------------------------------------
+
+def test_replace_matches_nothing_matched_gives_the_very_same_text() -> None:
+    """The same object comes back."""
+    text = "".join(["a", "b", "c"])
+    assert replace_matches(text, "x", "y") is text
+
+
+def test_replace_matches_replacing_a_match_with_itself_gives_the_very_same_text() -> None:
+    """Nothing changed, so the same object comes back."""
+    text = "".join(["a", "b", "c"])
+    assert replace_matches(text, "b", "b") is text
+
+
+def test_replace_matches_an_empty_match_is_a_place_to_insert() -> None:
+    """A pattern that matches nothing matches everywhere, and each of those places is replaced."""
+    assert replace_matches("abc", re.compile("x*"), "-") == "-a-b-c-"
+
+
+def test_replace_matches_a_prefix_on_every_line() -> None:
+    """`^` in multiline mode also matches after the final newline, so a closed text gets one more prefix."""
+    assert replace_matches("a\nb", re.compile("^", re.MULTILINE), "> ") == "> a\n> b"
+    assert replace_matches("a\nb\n", re.compile("^", re.MULTILINE), "> ") == "> a\n> b\n> "
+
+
+def test_replace_matches_works_with_a_nul_character_in_the_text() -> None:
+    """Any character may be in the text."""
+    assert replace_matches("a\x00b", "\x00", "-") == "a-b"
+
+
+def test_replace_matches_works_with_non_ascii_text() -> None:
+    """Any script."""
+    assert replace_matches("čaj č", "č", "c") == "caj c"
+
+
+def test_replace_matches_empty_text() -> None:
+    """Nothing to replace in nothing."""
+    assert replace_matches("", "a", "b") == ""
+
+
+# >>> tests/logic/replace/test_map_lines.py
+
+import pytest
+from simplibs.exception import ParamError
+from simplibs.text.logic.replace import map_lines
+
+
+def test_map_lines_applies_the_function_to_every_line() -> None:
+    """Every line, the final newline kept."""
+    assert map_lines("a\nb\n", str.upper) == "A\nB\n"
+
+
+@pytest.mark.parametrize("text, expected", [("a\nb", "A\nB"), ("a\nb\n", "A\nB\n"), ("a", "A"), ("a\n", "A\n")])
+def test_map_lines_keeps_the_final_newline_status(text, expected) -> None:
+    """The text ends with a newline exactly when it did before."""
+    assert map_lines(text, str.upper) == expected
+
+
+def test_map_lines_the_function_gets_lines_without_their_newline() -> None:
+    """Blank lines are lines too, in order."""
+    seen: list[str] = []
+
+    def remember(line: str) -> str:
+        seen.append(line)
+        return line
+
+    map_lines("a\n\nb\n", remember)
+
+    assert seen == ["a", "", "b"]
+
+
+def test_map_lines_a_carriage_return_stays_on_the_line() -> None:
+    """A text with `\\r\\n` is not normalized here; the function sees `a\\r`."""
+    seen: list[str] = []
+
+    def remember(line: str) -> str:
+        seen.append(line)
+        return line
+
+    map_lines("a\r\nb\r\n", remember)
+
+    assert seen == ["a\r", "b\r"]
+
+
+def test_map_lines_the_empty_text_calls_the_function_never() -> None:
+    """No lines, no calls."""
+    calls: list[str] = []
+    assert map_lines("", calls.append) == ""
+    assert calls == []
+
+
+def test_map_lines_a_single_newline_is_one_empty_line() -> None:
+    """The function is called once, with the empty line."""
+    assert map_lines("\n", lambda line: "x") == "x\n"
+
+
+def test_map_lines_returning_the_empty_text_leaves_an_empty_line() -> None:
+    """The line is not deleted; `remove_lines_matching` does that."""
+    assert map_lines("a\nb\n", lambda line: "" if line == "a" else line) == "\nb\n"
+
+
+def test_map_lines_a_result_with_a_newline_becomes_more_lines() -> None:
+    """The function decides what the new line looks like, newline included."""
+    assert map_lines("a\n", lambda line: line + "\nX") == "a\nX\n"
+
+
+def test_map_lines_nothing_changed_gives_the_very_same_text() -> None:
+    """The same object comes back."""
+    text = "".join(["a", "\n", "b"])
+    assert map_lines(text, lambda line: line) is text
+
+
+@pytest.mark.parametrize("bad_result", [None, 5, ["x"], b"x"])
+def test_map_lines_a_function_returning_no_text_is_refused(bad_result) -> None:
+    """The usual cause is a forgotten `return`."""
+    with pytest.raises(ParamError):
+        map_lines("a\nb\n", lambda line: bad_result)
+
+
+def test_map_lines_an_error_in_the_function_is_not_hidden() -> None:
+    """Whatever the caller's function raises comes out unchanged."""
+    def boom(line: str) -> str:
+        raise KeyError("boom")
+
+    with pytest.raises(KeyError):
+        map_lines("a", boom)

@@ -1,0 +1,876 @@
+# >>> tests/logic/test_python_comment_spans.py
+import pytest
+from simplibs.exception import ParamError, ValidationError
+from simplibs.extractor_python.logic import python_comment_spans
+
+
+def _found(text: str) -> list[str]:
+    """The text of every span the function finds (the blanks in front of the comment included)."""
+    return [text[start:end] for start, end in python_comment_spans(text)]
+
+
+def test_a_text_without_comments_has_no_spans() -> None:
+    assert python_comment_spans("x = 1\ndef f(): ...\n") == []
+    assert python_comment_spans("") == []
+
+
+def test_returns_a_list_of_pairs_of_ints() -> None:
+    spans = python_comment_spans("x = 1  # a\n# b\n")
+    assert isinstance(spans, list)
+    for span in spans:
+        assert isinstance(span, tuple) and len(span) == 2
+        assert all(isinstance(offset, int) for offset in span)
+
+
+def test_a_comment_after_code_is_taken_with_the_blanks_in_front_of_it() -> None:
+    assert _found("x = 1  # note\n") == ["  # note"]
+
+
+def test_a_comment_on_its_own_line_is_taken_with_its_indentation() -> None:
+    assert _found("def f():\n    # c\n    return 1\n") == ["    # c"]
+
+
+def test_a_tab_in_front_is_a_blank_too() -> None:
+    assert _found("x = 1\t# c\n") == ["\t# c"]
+
+
+def test_a_comment_at_the_end_of_a_text_without_a_final_newline() -> None:
+    assert _found("x = 1  # c") == ["  # c"]
+
+
+def test_the_comments_come_in_the_order_of_the_text() -> None:
+    assert _found("# a\nx = 1  # b\n# c\n") == ["# a", "  # b", "# c"]
+
+
+def test_a_comment_inside_a_bracket() -> None:
+    assert _found("x = [\n    1,  # one\n    2,\n]\n") == ["  # one"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    ['x = "a # b"\n', "x = 'a # b'\n", "x = '''# not\n# a comment'''\n", 'x = """\n# no\n"""\n', "x = r'#'\n", "x = b'#'\n"],
+    ids=["double", "single", "triple-single", "triple-double", "raw", "bytes"],
+)
+def test_a_hash_inside_a_string_is_not_a_comment(text) -> None:
+    assert python_comment_spans(text) == []
+
+
+def test_a_string_and_a_comment_on_one_line() -> None:
+    assert _found('x = "a # b"  # real\n') == ["  # real"]
+
+
+def test_the_shebang_and_the_coding_line_are_comments() -> None:
+    assert _found("#!/usr/bin/env python\n# -*- coding: utf-8 -*-\nx = 1\n") == [
+        "#!/usr/bin/env python",
+        "# -*- coding: utf-8 -*-",
+    ]
+
+
+def test_wide_characters_before_the_comment() -> None:
+    assert _found('x = "č€😀"  # c\ny = 2  # d\n') == ["  # c", "  # d"]
+
+
+def test_wide_characters_in_the_comment() -> None:
+    assert _found("x = 1  # čau 😀\n") == ["  # čau 😀"]
+
+
+@pytest.mark.parametrize("text", ["x = = 1  # c\n", "print 'old'  # c\n", "def f(a b):  # c\n    pass\n"])
+def test_it_needs_only_a_text_that_can_be_tokenized_not_valid_python(text) -> None:
+    assert _found(text) == ["  # c"]
+
+
+# ---------------------------------------------------------------- a text that cannot be tokenized
+
+def test_an_unclosed_bracket_is_a_card() -> None:
+    with pytest.raises(ParamError):
+        python_comment_spans("x = (\n# c\n")
+
+
+def test_an_unclosed_bracket_with_keep_gives_no_spans() -> None:
+    assert python_comment_spans("x = (\n# c\n", on_error="keep") == []
+
+
+@pytest.mark.parametrize("text", ["x = 1  # c\r\n", "x = 1  # c\r"])
+def test_other_line_endings_are_a_card(text) -> None:
+    with pytest.raises(ParamError):
+        python_comment_spans(text)
+    assert python_comment_spans(text, on_error="keep") == []
+
+
+def test_the_default_of_on_error_is_raise() -> None:
+    with pytest.raises(ParamError):
+        python_comment_spans("x = (\n")
+
+
+# ---------------------------------------------------------------- the arguments
+
+@pytest.mark.parametrize("value", [None, 5, b"x = 1", ["x = 1"]])
+def test_the_text_must_be_a_str(value) -> None:
+    with pytest.raises(ValidationError):
+        python_comment_spans(value)
+
+
+@pytest.mark.parametrize("value", ["ignore", "RAISE", "", None, True])
+def test_on_error_accepts_only_the_two_agreed_words(value) -> None:
+    with pytest.raises(ValidationError):
+        python_comment_spans("x = 1\n", on_error=value)
+
+
+def test_on_error_is_keyword_only() -> None:
+    with pytest.raises(TypeError):
+        python_comment_spans("x = 1\n", "keep")  # type: ignore[misc]
+
+
+# >>> tests/logic/test_remove_python_comments.py
+import ast
+import pytest
+from simplibs.exception import ParamError, ValidationError
+from simplibs.extractor_python.logic import remove_python_comments
+
+SAMPLES = [
+    "x = 1  # note\n",
+    "# only\nx = 1\n",
+    "def f():\n    # c\n    return 1\n",
+    "#!/usr/bin/env python\n# -*- coding: utf-8 -*-\nx = 1\n",
+    'x = "a # b"  # real\n',
+    "x = [\n    1,  # one\n    2,\n]\n",
+    "class A:\n    # about x\n    x = 1  # the x\n\n    def m(self):  # method\n        return self.x\n",
+    "x = 1\n\n# c\n\ny = 2\n",
+]
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("x = 1  # note\n", "x = 1\n"),
+        ("# only\nx = 1\n", "x = 1\n"),
+        ("x = 1\n# between\ny = 2\n", "x = 1\ny = 2\n"),
+        ("def f():\n    # c\n    return 1\n", "def f():\n    return 1\n"),
+        ("#!/usr/bin/env python\n# -*- coding: utf-8 -*-\nx = 1\n", "x = 1\n"),
+        ("x = [\n    1,  # one\n    2,\n]\n", "x = [\n    1,\n    2,\n]\n"),
+        ("x = 1  # c", "x = 1"),
+        ('x = "č€😀"  # c\ny = 2\n', 'x = "č€😀"\ny = 2\n'),
+    ],
+    ids=["after-code", "own-line", "between", "indented", "shebang", "in-bracket", "no-final-newline", "wide-characters"],
+)
+def test_the_comments_go_and_the_code_stays(text, expected) -> None:
+    assert remove_python_comments(text) == expected
+
+
+def test_a_text_that_holds_only_comments_becomes_empty() -> None:
+    assert remove_python_comments("# a\n# b\n") == ""
+
+
+def test_an_empty_text_stays_empty() -> None:
+    assert remove_python_comments("") == ""
+
+
+def test_a_text_without_comments_stays_as_it_is() -> None:
+    text = "def f(a,b):\n    return  a+b\n"
+    assert remove_python_comments(text) == text
+
+
+@pytest.mark.parametrize(
+    "text",
+    ['x = "a # b"\n', "x = '''# not\n# a comment'''\n", 'x = """\n# no\n"""\n', "x = r'#'\n"],
+    ids=["double", "triple-single", "triple-double", "raw"],
+)
+def test_a_hash_inside_a_string_is_never_touched(text) -> None:
+    assert remove_python_comments(text) == text
+
+
+def test_the_empty_lines_around_a_comment_stay() -> None:
+    assert remove_python_comments("x = 1\n\n# c\n\ny = 2\n") == "x = 1\n\n\ny = 2\n"
+
+
+# ---------------------------------------------------------------- the guarantees of the design notes
+
+@pytest.mark.parametrize("text", SAMPLES)
+def test_the_syntax_tree_does_not_change(text) -> None:
+    assert ast.dump(ast.parse(remove_python_comments(text))) == ast.dump(ast.parse(text))
+
+
+@pytest.mark.parametrize("text", SAMPLES)
+def test_a_second_run_changes_nothing(text) -> None:
+    once = remove_python_comments(text)
+    assert remove_python_comments(once) == once
+
+
+@pytest.mark.parametrize("text", SAMPLES)
+def test_no_comment_is_left(text) -> None:
+    assert "#" not in remove_python_comments(text).replace('"a # b"', "")
+
+
+def test_a_text_that_ast_refuses_but_the_tokenizer_reads_still_loses_its_comments() -> None:
+    assert remove_python_comments("x = = 1  # c\n") == "x = = 1\n"
+
+
+# ---------------------------------------------------------------- a text that cannot be read
+
+def test_an_unclosed_bracket_is_a_card() -> None:
+    with pytest.raises(ParamError):
+        remove_python_comments("x = (\n# c\n")
+
+
+def test_an_unclosed_bracket_with_keep_gives_the_text_back() -> None:
+    text = "x = (\n# c\n"
+    assert remove_python_comments(text, on_error="keep") == text
+
+
+@pytest.mark.parametrize("text", ["x = 1  # c\r\n", "x = 1  # c\r"])
+def test_other_line_endings_are_a_card_or_the_same_text(text) -> None:
+    with pytest.raises(ParamError):
+        remove_python_comments(text)
+    assert remove_python_comments(text, on_error="keep") == text
+
+
+def test_the_default_of_on_error_is_raise() -> None:
+    with pytest.raises(ParamError):
+        remove_python_comments("x = (\n")
+
+
+# ---------------------------------------------------------------- the arguments
+
+@pytest.mark.parametrize("value", [None, 5, b"x = 1", ["x = 1"]])
+def test_the_text_must_be_a_str(value) -> None:
+    with pytest.raises(ValidationError):
+        remove_python_comments(value)
+
+
+@pytest.mark.parametrize("value", ["ignore", "RAISE", "", None, True])
+def test_on_error_accepts_only_the_two_agreed_words(value) -> None:
+    with pytest.raises(ValidationError):
+        remove_python_comments("x = 1\n", on_error=value)
+
+
+def test_on_error_is_keyword_only() -> None:
+    with pytest.raises(TypeError):
+        remove_python_comments("x = 1\n", "keep")  # type: ignore[misc]
+
+
+# >>> tests/logic/test_remove_python_decorators.py
+import ast
+import pytest
+from simplibs.exception import ParamError, ValidationError
+from simplibs.extractor_python.logic import remove_python_decorators
+
+SAMPLES = [
+    "@dec\ndef f(): ...\n",
+    "@a\n@b(1)\n@c.d\ndef f(): ...\n",
+    "@(factory)\ndef f(): ...\n",
+    "@dec(\n    1,\n    2,\n)\nclass A: ...\n",
+    "class A:\n    @property\n    def p(self): ...\n    @staticmethod\n    def s(): ...\n",
+    "def f():\n    @inner\n    def g(): ...\n    return g\n",
+    "@dec\nasync def f(): ...\n",
+    'x = "č€😀"\n@dec\ndef f(): ...\n',
+    "x = a @ b\n@dec\ndef f(): ...\n",
+]
+
+
+def _without_decorators(tree: ast.Module) -> str:
+    for node in ast.walk(tree):
+        if hasattr(node, "decorator_list"):
+            node.decorator_list = []
+    return ast.dump(tree)
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("@dec\ndef f(): ...\n", "def f(): ...\n"),
+        ("@a\n@b(1)\n@c.d\ndef f(): ...\n", "def f(): ...\n"),
+        ("@dec\nclass A: ...\n", "class A: ...\n"),
+        ("@dec\nasync def f(): ...\n", "async def f(): ...\n"),
+        ("@(factory)\ndef f(): ...\n", "def f(): ...\n"),
+        ("@dec(\n    1,\n    2,\n)\ndef f(): ...\n", "def f(): ...\n"),
+        ("class A:\n    @property\n    def p(self): ...\n", "class A:\n    def p(self): ...\n"),
+        ("def f():\n    @inner\n    def g(): ...\n    return g\n", "def f():\n    def g(): ...\n    return g\n"),
+        ('x = "č€😀"\n@dec\ndef f(): ...\n', 'x = "č€😀"\ndef f(): ...\n'),
+    ],
+    ids=["one", "three", "class", "async", "brackets", "several-lines", "method", "nested", "wide-characters"],
+)
+def test_the_decorators_go_with_their_lines(text, expected) -> None:
+    assert remove_python_decorators(text) == expected
+
+
+def test_a_text_without_decorators_stays_as_it_is() -> None:
+    text = "def f(a,b):\n    return  a+b\n"
+    assert remove_python_decorators(text) == text
+
+
+def test_an_empty_text_stays_empty() -> None:
+    assert remove_python_decorators("") == ""
+
+
+@pytest.mark.parametrize(
+    "text",
+    ['x = "@dec"\n', "x = a @ b\n", "# @dec\ndef f(): ...\n", "def f(a):\n    return a @ a\n"],
+    ids=["string", "matmul", "comment", "matmul-in-function"],
+)
+def test_an_at_sign_that_is_not_a_decorator_is_never_touched(text) -> None:
+    assert remove_python_decorators(text) == text
+
+
+# ---------------------------------------------------------------- the guarantees of the design notes
+
+@pytest.mark.parametrize("text", SAMPLES)
+def test_the_tree_is_the_original_with_every_decorator_list_emptied(text) -> None:
+    result = remove_python_decorators(text)
+    assert ast.dump(ast.parse(result)) == _without_decorators(ast.parse(text))
+
+
+@pytest.mark.parametrize("text", SAMPLES)
+def test_a_second_run_changes_nothing(text) -> None:
+    once = remove_python_decorators(text)
+    assert remove_python_decorators(once) == once
+
+
+def test_a_comment_on_the_line_of_a_decorator_does_not_break_the_result() -> None:
+    text = "@dec  # note\ndef f(): ...\n"
+    assert ast.dump(ast.parse(remove_python_decorators(text))) == _without_decorators(ast.parse(text))
+
+
+# ---------------------------------------------------------------- a text that cannot be read
+
+def test_a_text_that_does_not_parse_is_a_card() -> None:
+    with pytest.raises(ParamError):
+        remove_python_decorators("@dec\ndef f(:\n")
+
+
+def test_a_text_that_does_not_parse_with_keep_gives_the_text_back() -> None:
+    text = "@dec\ndef f(:\n"
+    assert remove_python_decorators(text, on_error="keep") == text
+
+
+@pytest.mark.parametrize("text", ["@dec\r\ndef f(): ...\r\n", "@dec\rdef f(): ...\r"])
+def test_other_line_endings_are_a_card_or_the_same_text(text) -> None:
+    with pytest.raises(ParamError):
+        remove_python_decorators(text)
+    assert remove_python_decorators(text, on_error="keep") == text
+
+
+def test_the_default_of_on_error_is_raise() -> None:
+    with pytest.raises(ParamError):
+        remove_python_decorators("def f(:\n")
+
+
+# ---------------------------------------------------------------- the arguments
+
+@pytest.mark.parametrize("value", [None, 5, b"x = 1", ["x = 1"]])
+def test_the_text_must_be_a_str(value) -> None:
+    with pytest.raises(ValidationError):
+        remove_python_decorators(value)
+
+
+@pytest.mark.parametrize("value", ["ignore", "RAISE", "", None, True])
+def test_on_error_accepts_only_the_two_agreed_words(value) -> None:
+    with pytest.raises(ValidationError):
+        remove_python_decorators("x = 1\n", on_error=value)
+
+
+def test_on_error_is_keyword_only() -> None:
+    with pytest.raises(TypeError):
+        remove_python_decorators("x = 1\n", "keep")  # type: ignore[misc]
+
+
+# >>> tests/logic/test_remove_python_docstrings.py
+import ast
+import pytest
+from simplibs.exception import ParamError, ValidationError
+from simplibs.extractor_python.logic import remove_python_docstrings
+
+SAMPLES = [
+    '"""Module."""\nx = 1\n',
+    'def f():\n    """Doc."""\n    return 1\n',
+    'def f():\n    """Only a docstring."""\n',
+    'class A:\n    """The class."""\n    def m(self):\n        """The method."""\n        return 1\n',
+    'class A:\n    """Only a docstring."""\n',
+    'async def f():\n    """Doc."""\n',
+    'def f():\n    """First.\n\n    Second.\n    """\n    return 1\n',
+    "def f():\n    'one'\n    'two'\n    return 1\n",
+    'def f(): "doc"; return 1\n',
+    'def outer():\n    """O."""\n    def inner():\n        """I."""\n    return inner\n',
+    'x = "č€😀"\ndef f():\n    """Doc."""\n',
+]
+
+
+def _without_docstrings(tree: ast.Module) -> str:
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
+            first = node.body[0]
+            if (
+                isinstance(first, ast.Expr)
+                and isinstance(first.value, ast.Constant)
+                and isinstance(first.value.value, str)
+            ):
+                node.body = node.body[1:] or ([] if isinstance(node, ast.Module) else [ast.Pass()])
+    return ast.dump(tree)
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ('"""Module."""\nx = 1\n', "x = 1\n"),
+        ('def f():\n    """Doc."""\n    return 1\n', "def f():\n    return 1\n"),
+        ('class A:\n    """Doc."""\n    x = 1\n', "class A:\n    x = 1\n"),
+        ('async def f():\n    """Doc."""\n    return 1\n', "async def f():\n    return 1\n"),
+        ('def f():\n    """First.\n\n    Second.\n    """\n    return 1\n', "def f():\n    return 1\n"),
+        ('def f(): "doc"; return 1\n', "def f(): return 1\n"),
+        ("def f():\n    'one'\n    'two'\n    return 1\n", "def f():\n    'two'\n    return 1\n"),
+        ('x = "č€😀"\ndef f():\n    """Doc."""\n    return 1\n', 'x = "č€😀"\ndef f():\n    return 1\n'),
+    ],
+    ids=["module", "function", "class", "async", "several-lines", "semicolon", "only-the-first-string", "wide-characters"],
+)
+def test_the_docstring_goes_and_the_rest_stays(text, expected) -> None:
+    assert remove_python_docstrings(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ('def f():\n    """Only a docstring."""\n', "def f():\n    pass\n"),
+        ('class A:\n    """Only a docstring."""\n', "class A:\n    pass\n"),
+        ('async def f():\n    """Only a docstring."""\n', "async def f():\n    pass\n"),
+        ('class A:\n    def m(self):\n        """Doc."""\n', "class A:\n    def m(self):\n        pass\n"),
+    ],
+    ids=["function", "class", "async", "method"],
+)
+def test_a_body_left_empty_gets_a_pass(text, expected) -> None:
+    assert remove_python_docstrings(text) == expected
+
+
+def test_a_module_may_end_up_empty() -> None:
+    assert remove_python_docstrings('"""Only a docstring."""\n') == ""
+
+
+def test_the_docstrings_of_every_level_go_together() -> None:
+    text = 'def outer():\n    """O."""\n    def inner():\n        """I."""\n    return inner\n'
+    assert remove_python_docstrings(text) == "def outer():\n    def inner():\n        pass\n    return inner\n"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "x = 1\n'after a statement'\n",
+        "def f():\n    x = 1\n    'not first'\n",
+        "def f():\n    f'{1}'\n",
+        "def f():\n    b'bytes'\n",
+        "def f():\n    1\n",
+        "if x:\n    'in a block'\n",
+    ],
+    ids=["module-not-first", "function-not-first", "f-string", "bytes", "number", "in-if"],
+)
+def test_a_string_that_is_not_a_docstring_is_left(text) -> None:
+    assert remove_python_docstrings(text) == text
+
+
+def test_a_text_without_docstrings_stays_as_it_is() -> None:
+    text = "def f(a,b):\n    return  a+b\n"
+    assert remove_python_docstrings(text) == text
+
+
+def test_an_empty_text_stays_empty() -> None:
+    assert remove_python_docstrings("") == ""
+
+
+# ---------------------------------------------------------------- the guarantees of the design notes
+
+@pytest.mark.parametrize("text", SAMPLES)
+def test_the_tree_is_the_original_without_the_docstrings_and_with_a_pass_where_a_body_would_be_empty(text) -> None:
+    result = remove_python_docstrings(text)
+    assert ast.dump(ast.parse(result)) == _without_docstrings(ast.parse(text))
+
+
+@pytest.mark.parametrize("text", SAMPLES)
+def test_a_second_run_removes_nothing_that_the_first_left(text) -> None:
+    """A string that became the first statement is a docstring now; the tree rule is applied once more."""
+    once = remove_python_docstrings(text)
+    twice = remove_python_docstrings(once)
+    assert ast.dump(ast.parse(twice)) == _without_docstrings(ast.parse(once))
+
+
+# ---------------------------------------------------------------- a text that cannot be read
+
+def test_a_text_that_does_not_parse_is_a_card() -> None:
+    with pytest.raises(ParamError):
+        remove_python_docstrings('def f(:\n    """Doc."""\n')
+
+
+def test_a_text_that_does_not_parse_with_keep_gives_the_text_back() -> None:
+    text = 'def f(:\n    """Doc."""\n'
+    assert remove_python_docstrings(text, on_error="keep") == text
+
+
+@pytest.mark.parametrize("text", ['def f():\r\n    """Doc."""\r\n', 'def f():\r    """Doc."""\r'])
+def test_other_line_endings_are_a_card_or_the_same_text(text) -> None:
+    with pytest.raises(ParamError):
+        remove_python_docstrings(text)
+    assert remove_python_docstrings(text, on_error="keep") == text
+
+
+def test_the_default_of_on_error_is_raise() -> None:
+    with pytest.raises(ParamError):
+        remove_python_docstrings("def f(:\n")
+
+
+# ---------------------------------------------------------------- the arguments
+
+@pytest.mark.parametrize("value", [None, 5, b"x = 1", ["x = 1"]])
+def test_the_text_must_be_a_str(value) -> None:
+    with pytest.raises(ValidationError):
+        remove_python_docstrings(value)
+
+
+@pytest.mark.parametrize("value", ["ignore", "RAISE", "", None, True])
+def test_on_error_accepts_only_the_two_agreed_words(value) -> None:
+    with pytest.raises(ValidationError):
+        remove_python_docstrings("x = 1\n", on_error=value)
+
+
+def test_on_error_is_keyword_only() -> None:
+    with pytest.raises(TypeError):
+        remove_python_docstrings("x = 1\n", "keep")  # type: ignore[misc]
+
+
+# >>> tests/logic/test_remove_python_imports.py
+import ast
+import pytest
+from simplibs.exception import ParamError, ValidationError
+from simplibs.extractor_python.logic import remove_python_imports
+
+SAMPLES = [
+    "import os\nx = 1\n",
+    "import os\n",
+    "from a import b\nfrom . import c\nfrom ..d import e as f\nx = 1\n",
+    "from __future__ import annotations\nx = 1\n",
+    "from a import (\n    b,\n    c,\n)\nx = 1\n",
+    "import a; x = 1\n",
+    "x = 1; import a\n",
+    "def f():\n    import os\n    return os.name\n",
+    "def f():\n    import os\n",
+    "class A:\n    import os\n",
+    "try:\n    import a\nexcept ImportError:\n    import b\n",
+    "if TYPE_CHECKING:\n    from a import B\nx = 1\n",
+    "def f(): import os; import sys\n",
+    'x = "č€😀"\nimport os\n',
+]
+
+
+def _without_imports(tree: ast.Module) -> str:
+    for node in ast.walk(tree):
+        for field in ("body", "orelse", "finalbody"):
+            statements = getattr(node, field, None)
+            if not isinstance(statements, list) or not statements:
+                continue
+            kept = [s for s in statements if not isinstance(s, (ast.Import, ast.ImportFrom))]
+            if len(kept) != len(statements):
+                setattr(node, field, kept or ([] if isinstance(node, ast.Module) else [ast.Pass()]))
+    return ast.dump(tree)
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("import os\nx = 1\n", "x = 1\n"),
+        ("from a import b\nx = 1\n", "x = 1\n"),
+        ("from . import c\nfrom ..d import e as f\nx = 1\n", "x = 1\n"),
+        ("from __future__ import annotations\nx = 1\n", "x = 1\n"),
+        ("from a import (\n    b,\n    c,\n)\nx = 1\n", "x = 1\n"),
+        ("import a; x = 1\n", "x = 1\n"),
+        ("x = 1; import a\n", "x = 1\n"),
+        ("x = 1; import a; y = 2\n", "x = 1; y = 2\n"),
+        ("def f():\n    import os\n    return os.name\n", "def f():\n    return os.name\n"),
+        ("if TYPE_CHECKING:\n    from a import B\nx = 1\n", "if TYPE_CHECKING:\n    pass\nx = 1\n"),
+        ('x = "č€😀"\nimport os\ny = 2\n', 'x = "č€😀"\ny = 2\n'),
+    ],
+    ids=[
+        "import", "from", "relative", "future", "several-lines", "semicolon-first", "semicolon-last", "semicolon-middle",
+        "in-function", "type-checking", "wide-characters",
+    ],
+)
+def test_the_imports_go_and_the_rest_stays(text, expected) -> None:
+    assert remove_python_imports(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("def f():\n    import os\n", "def f():\n    pass\n"),
+        ("class A:\n    import os\n", "class A:\n    pass\n"),
+        ("try:\n    import a\nexcept ImportError:\n    import b\n", "try:\n    pass\nexcept ImportError:\n    pass\n"),
+        ("def f(): import os; import sys\n", "def f(): pass\n"),
+    ],
+    ids=["function", "class", "try-except", "one-line"],
+)
+def test_a_body_left_empty_gets_a_pass(text, expected) -> None:
+    assert remove_python_imports(text) == expected
+
+
+def test_a_module_of_imports_becomes_empty() -> None:
+    assert remove_python_imports("import os\nfrom a import b\n") == ""
+
+
+def test_the_names_that_were_imported_are_still_used_below() -> None:
+    result = remove_python_imports("from pathlib import Path\n\nx = Path('.')\n")
+    assert "Path('.')" in result
+    assert "import" not in result
+
+
+def test_a_text_without_imports_stays_as_it_is() -> None:
+    text = "def f(a,b):\n    return  a+b\n"
+    assert remove_python_imports(text) == text
+
+
+def test_an_empty_text_stays_empty() -> None:
+    assert remove_python_imports("") == ""
+
+
+@pytest.mark.parametrize("text", ["importlib = 1\n", "x = __import__('os')\n", "x = 'import os'\n", "# import os\n"])
+def test_something_that_only_looks_like_an_import_is_never_touched(text) -> None:
+    assert remove_python_imports(text) == text
+
+
+# ---------------------------------------------------------------- the guarantees of the design notes
+
+@pytest.mark.parametrize("text", SAMPLES)
+def test_the_tree_is_the_original_without_the_imports_and_with_a_pass_where_a_body_would_be_empty(text) -> None:
+    result = remove_python_imports(text)
+    assert ast.dump(ast.parse(result)) == _without_imports(ast.parse(text))
+
+
+@pytest.mark.parametrize("text", SAMPLES)
+def test_a_second_run_changes_nothing(text) -> None:
+    once = remove_python_imports(text)
+    assert remove_python_imports(once) == once
+
+
+@pytest.mark.parametrize("text", SAMPLES)
+def test_no_import_is_left(text) -> None:
+    tree = ast.parse(remove_python_imports(text))
+    assert not any(isinstance(node, (ast.Import, ast.ImportFrom)) for node in ast.walk(tree))
+
+
+# ---------------------------------------------------------------- a text that cannot be read
+
+def test_a_text_that_does_not_parse_is_a_card() -> None:
+    with pytest.raises(ParamError):
+        remove_python_imports("import os\nx = (\n")
+
+
+def test_a_text_that_does_not_parse_with_keep_gives_the_text_back() -> None:
+    text = "import os\nx = (\n"
+    assert remove_python_imports(text, on_error="keep") == text
+
+
+@pytest.mark.parametrize("text", ["import os\r\nx = 1\r\n", "import os\rx = 1\r"])
+def test_other_line_endings_are_a_card_or_the_same_text(text) -> None:
+    with pytest.raises(ParamError):
+        remove_python_imports(text)
+    assert remove_python_imports(text, on_error="keep") == text
+
+
+def test_the_default_of_on_error_is_raise() -> None:
+    with pytest.raises(ParamError):
+        remove_python_imports("x = (\n")
+
+
+# ---------------------------------------------------------------- the arguments
+
+@pytest.mark.parametrize("value", [None, 5, b"import os", ["import os"]])
+def test_the_text_must_be_a_str(value) -> None:
+    with pytest.raises(ValidationError):
+        remove_python_imports(value)
+
+
+@pytest.mark.parametrize("value", ["ignore", "RAISE", "", None, True])
+def test_on_error_accepts_only_the_two_agreed_words(value) -> None:
+    with pytest.raises(ValidationError):
+        remove_python_imports("x = 1\n", on_error=value)
+
+
+def test_on_error_is_keyword_only() -> None:
+    with pytest.raises(TypeError):
+        remove_python_imports("x = 1\n", "keep")  # type: ignore[misc]
+
+
+# >>> tests/logic/test_python_outline.py
+import ast
+import pytest
+from simplibs.exception import ParamError, ValidationError
+from simplibs.extractor_python.logic import python_outline
+
+
+def test_the_example_of_the_docstring() -> None:
+    text = "@dec\nclass A(B):\n    def m(self, a: int = 1) -> str:\n        return ''\n"
+    assert python_outline(text) == "@dec\nclass A(B):\n    def m(self, a: int=1) -> str: ...\n"
+
+
+def test_definitions_follow_each_other_without_blank_lines() -> None:
+    assert python_outline("def a(): ...\n\n\nclass B: ...\n\n\nasync def c(): ...\n") == (
+        "def a(): ...\nclass B: ...\nasync def c(): ...\n"
+    )
+
+
+def test_the_outline_ends_with_one_newline() -> None:
+    result = python_outline("def a(): ...\n")
+    assert result.endswith("\n") and not result.endswith("\n\n")
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["", "x = 1\n", "import os\nx = 1\n", "# only a comment\n", '"""Only a docstring."""\n'],
+    ids=["empty", "assignment", "import", "comment", "docstring"],
+)
+def test_a_file_that_defines_nothing_gives_an_empty_string(text) -> None:
+    assert python_outline(text) == ""
+
+
+def test_the_bodies_are_gone() -> None:
+    result = python_outline("def f(a):\n    secret = a * 2\n    return secret\n")
+    assert "secret" not in result
+    assert result == "def f(a): ...\n"
+
+
+def test_the_imports_and_the_assignments_between_the_definitions_are_gone() -> None:
+    assert python_outline("import os\nX = 1\ndef f(): ...\nY = 2\n") == "def f(): ...\n"
+
+
+# ---------------------------------------------------------------- the first line of the docstring
+
+def test_the_first_line_of_a_docstring_is_a_comment() -> None:
+    text = 'def f():\n    """Do it.\n\n    More.\n    """\n'
+    assert python_outline(text) == "def f(): ...  # Do it.\n"
+
+
+def test_the_docstrings_are_on_by_default() -> None:
+    assert python_outline('def f():\n    """Do it."""\n') == python_outline('def f():\n    """Do it."""\n', docstrings=True)
+
+
+def test_the_docstrings_can_be_switched_off() -> None:
+    assert python_outline('def f():\n    """Do it."""\n', docstrings=False) == "def f(): ...\n"
+
+
+def test_a_class_and_its_methods_with_docstrings() -> None:
+    text = 'class A:\n    """The class."""\n    def m(self):\n        """Do it."""\n'
+    assert python_outline(text) == "class A:  # The class.\n    def m(self): ...  # Do it.\n"
+    assert python_outline(text, docstrings=False) == "class A:\n    def m(self): ...\n"
+
+
+def test_the_module_docstring_is_not_part_of_the_outline() -> None:
+    assert python_outline('"""Module."""\ndef f(): ...\n') == "def f(): ...\n"
+
+
+# ---------------------------------------------------------------- what is listed
+
+def test_methods_and_nested_classes_are_listed_under_their_class() -> None:
+    text = "class A:\n    class B:\n        def m(self): ...\n    def n(self): ...\n"
+    assert python_outline(text) == "class A:\n    class B:\n        def m(self): ...\n    def n(self): ...\n"
+
+
+def test_a_function_inside_a_function_is_not_listed() -> None:
+    assert python_outline("def f():\n    def g(): ...\n") == "def f(): ...\n"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "if x:\n    def f(): ...\n",
+        "try:\n    def f(): ...\nexcept E:\n    pass\n",
+        "with a:\n    def f(): ...\n",
+        "for i in x:\n    def f(): ...\n",
+    ],
+    ids=["if", "try", "with", "for"],
+)
+def test_a_definition_inside_a_block_is_listed(text) -> None:
+    assert python_outline(text) == "def f(): ...\n"
+
+
+def test_the_decorators_are_kept() -> None:
+    text = "@dataclass(frozen=True)\nclass A:\n    @property\n    def p(self) -> int: ...\n"
+    assert python_outline(text) == "@dataclass(frozen=True)\nclass A:\n    @property\n    def p(self) -> int: ...\n"
+
+
+# ---------------------------------------------------------------- written from the tree
+
+def test_the_spacing_and_the_line_breaks_are_normalized() -> None:
+    assert python_outline("def f(\n    a,\n    b = 2,\n):\n    ...\n") == "def f(a, b=2): ...\n"
+
+
+def test_strings_are_written_the_way_unparse_writes_them() -> None:
+    assert python_outline('def f(a="č"): ...\n') == "def f(a='č'): ...\n"
+
+
+def test_wide_characters_in_names_and_defaults() -> None:
+    assert python_outline("def čau(a='😀'): ...\n") == "def čau(a='😀'): ...\n"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "def f(a, b=1): ...\n",
+        'class A(B, metaclass=M):\n    """Doc."""\n    @property\n    def p(self) -> int: ...\n    class N:\n        def x(self): ...\n',
+        "@dec\nasync def f(a: int = 1) -> str: ...\n",
+        "if x:\n    def f(): ...\n",
+    ],
+)
+@pytest.mark.parametrize("docstrings", [True, False])
+def test_the_outline_is_valid_python(text, docstrings) -> None:
+    ast.parse(python_outline(text, docstrings=docstrings))
+
+
+def test_the_outline_of_an_outline_is_itself() -> None:
+    text = "@dec\nclass A(B):\n    def m(self, a: int = 1) -> str:\n        return ''\n\ndef f(x): ...\n"
+    once = python_outline(text, docstrings=False)
+    assert python_outline(once, docstrings=False) == once
+
+
+# ---------------------------------------------------------------- a text that cannot be read
+
+def test_a_text_that_does_not_parse_is_a_card() -> None:
+    with pytest.raises(ParamError):
+        python_outline("def f(:\n")
+
+
+def test_a_text_that_does_not_parse_with_keep_gives_the_whole_text_back() -> None:
+    """The text, not an outline: nothing is guessed about a file that cannot be read."""
+    text = "def f(:\n    pass\n"
+    assert python_outline(text, on_error="keep") == text
+
+
+@pytest.mark.parametrize("text", ["def f(): ...\r\n", "def f(): ...\r"])
+def test_other_line_endings_are_a_card_or_the_same_text(text) -> None:
+    with pytest.raises(ParamError):
+        python_outline(text)
+    assert python_outline(text, on_error="keep") == text
+
+
+def test_the_default_of_on_error_is_raise() -> None:
+    with pytest.raises(ParamError):
+        python_outline("x = (\n")
+
+
+# ---------------------------------------------------------------- the arguments
+
+@pytest.mark.parametrize("value", [None, 5, b"def f(): ...", ["def f(): ..."]])
+def test_the_text_must_be_a_str(value) -> None:
+    with pytest.raises(ValidationError):
+        python_outline(value)
+
+
+@pytest.mark.parametrize("value", ["yes", None, 1, "False"])
+def test_docstrings_must_be_a_bool(value) -> None:
+    with pytest.raises(ValidationError):
+        python_outline("def f(): ...\n", docstrings=value)
+
+
+@pytest.mark.parametrize("value", ["ignore", "RAISE", "", None, True])
+def test_on_error_accepts_only_the_two_agreed_words(value) -> None:
+    with pytest.raises(ValidationError):
+        python_outline("x = 1\n", on_error=value)
+
+
+def test_the_options_are_keyword_only() -> None:
+    with pytest.raises(TypeError):
+        python_outline("x = 1\n", False)  # type: ignore[misc]
+    with pytest.raises(TypeError):
+        python_outline("x = 1\n", True, "keep")  # type: ignore[misc]

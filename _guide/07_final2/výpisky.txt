@@ -1,0 +1,11 @@
+Na co jsem narazil a nechal na tobě
+conftest.py.tmpl je jen zaregistrovaný jako pending. Má pět míst # <- … a prosté NAME místo tokenu. Podle pravidla 4 by tam měly být TODO(simplibs). Je to samostatná úprava 216 řádků, zatím jsem na něj nesahal.
+STRUCTURE nemá sekci o test_architecture.py. Je popsaný jen v guide testů.
+Kap. 14.2 guide kódu pořád říká, že šablony mají <PLACEHOLDER> a komentář nahoře. To už neplatí a vyřeší se při přepisu guide kódu.
+Řádek o složce templates/ v guide testů jsem přepsal obsahově, protože šablony teď leží na dvou místech. Stojí za rychlý pohled.
+---
+Co jsem nechal být
+Tón (never, always a tučné věty ve Workflow) zůstává pro závěrečný průchod, jak je v plánu.
+Přibyl guide, který nemá úvodník ani šablonu první zprávy. Je to uvedené v jeho Open questions.
+Tabulka „balíčky pro vlákno“ (6.6) a odkazy na staré složky (60 rozbitých) zůstávají na později.
+---

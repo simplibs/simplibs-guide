@@ -1,0 +1,672 @@
+# EXTRACTOR TESTY / BATCH 2 — registry (+ izolace globálních registrů v tests/conftest.py)
+# Cesty zrcadlí src/simplibs/extractor/... pod tests/.
+
+
+# >>> tests/conftest.py
+
+import pytest
+from simplibs.actions import Action
+from simplibs.style import styles_disabled
+
+
+@pytest.fixture(autouse=True)
+def plain_text():
+    """Keep every printed line free of escape codes, whatever NO_COLOR / FORCE_COLOR say."""
+    with styles_disabled():
+        yield
+
+
+@pytest.fixture(autouse=True)
+def isolated_registries():
+    """Give every test the registries as they were at import, and put them back afterwards.
+
+    Both registries are module-level dictionaries, so whatever one test registers
+    would otherwise stay visible to every later test.
+    """
+    from simplibs.extractor.registry._helpers import PROFILE_REGISTRY, RENDERER_REGISTRY
+
+    profiles = dict(PROFILE_REGISTRY)
+    renderers = dict(RENDERER_REGISTRY)
+    try:
+        yield
+    finally:
+        PROFILE_REGISTRY.clear()
+        PROFILE_REGISTRY.update(profiles)
+        RENDERER_REGISTRY.clear()
+        RENDERER_REGISTRY.update(renderers)
+
+
+@pytest.fixture
+def dummy_action():
+    """A minimal real Action (text in, text out) for tests that need some action instance."""
+
+    class DummyAction(Action):
+        def __call__(self, text: str) -> str:
+            return text
+
+        def run(self, text: str) -> str:
+            return text
+
+    return DummyAction()
+
+
+# >>> tests/registry/_helpers/test_GENERIC_ALL.py
+
+from dataclasses import FrozenInstanceError
+import pytest
+from simplibs.extractor.constants import DEFAULT_OUTPUT_NAME, DEFAULT_PROFILE_KEY
+from simplibs.extractor.definitions import Profile
+from simplibs.extractor.registry._helpers import GENERIC_ALL
+
+
+def test_is_a_profile_with_the_default_key() -> None:
+    """The built-in profile lives under the key the rest of the library uses as its default."""
+    assert isinstance(GENERIC_ALL, Profile)
+    assert GENERIC_ALL.key == DEFAULT_PROFILE_KEY
+    assert (GENERIC_ALL.system, GENERIC_ALL.name) == ("generic", "all")
+
+
+def test_selects_everything_and_changes_nothing() -> None:
+    """No rules, no steps: every text file, unchanged."""
+    assert GENERIC_ALL.include is None
+    assert GENERIC_ALL.exclude is None
+    assert GENERIC_ALL.steps is None
+
+
+def test_uses_the_default_output() -> None:
+    assert GENERIC_ALL.output_name == DEFAULT_OUTPUT_NAME
+    assert GENERIC_ALL.format == "markdown"
+
+
+def test_has_a_description_for_the_listing() -> None:
+    assert GENERIC_ALL.description.strip()
+
+
+def test_is_frozen() -> None:
+    """It is shared by every run."""
+    with pytest.raises(FrozenInstanceError):
+        GENERIC_ALL.name = "other"  # type: ignore[misc]
+
+
+# >>> tests/registry/_helpers/test_PROFILE_REGISTRY.py
+
+from simplibs.extractor.constants import DEFAULT_PROFILE_KEY
+from simplibs.extractor.registry._helpers import GENERIC_ALL, PROFILE_REGISTRY
+
+
+def test_is_a_dict_keyed_by_profile_key() -> None:
+    assert isinstance(PROFILE_REGISTRY, dict)
+    for key, profile in PROFILE_REGISTRY.items():
+        assert key == profile.key
+
+
+def test_built_in_profile_is_registered_at_import() -> None:
+    """`generic/all` exists as soon as the registry is imported."""
+    assert PROFILE_REGISTRY[DEFAULT_PROFILE_KEY] is GENERIC_ALL
+
+
+# >>> tests/registry/_helpers/test_RENDERER_REGISTRY.py
+
+from simplibs.extractor.registry._helpers import RENDERER_REGISTRY
+
+
+def test_is_a_dict_of_callables_by_format_name() -> None:
+    assert isinstance(RENDERER_REGISTRY, dict)
+    for name, renderer in RENDERER_REGISTRY.items():
+        assert isinstance(name, str)
+        assert callable(renderer)
+
+
+def test_built_in_formats_are_registered_after_import() -> None:
+    """Importing the package registers `markdown` and `plain`."""
+    assert {"markdown", "plain"} <= set(RENDERER_REGISTRY)
+
+
+# >>> tests/registry/test_register_profile.py
+
+import pytest
+from simplibs.exception import AlreadyExistsError, ValidationError
+from simplibs.exception.testing import assert_exception_function
+from simplibs.extractor.constants import DEFAULT_PROFILE_KEY
+from simplibs.extractor.definitions import Profile
+from simplibs.extractor.registry import get_profile, register_profile
+from simplibs.extractor.registry._helpers import GENERIC_ALL, PROFILE_REGISTRY
+
+
+def test_registers_a_profile_under_its_key() -> None:
+    profile = Profile("python", "code")
+    register_profile(profile)
+    assert PROFILE_REGISTRY["python/code"] is profile
+    assert get_profile("python/code") is profile
+
+
+def test_returns_the_registered_profile() -> None:
+    """So the call can be used as an expression."""
+    profile = Profile("python", "code")
+    assert register_profile(profile) is profile
+
+
+def test_two_profiles_of_one_system_live_side_by_side() -> None:
+    first, second = Profile("python", "a"), Profile("python", "b")
+    register_profile(first)
+    register_profile(second)
+    assert get_profile("python/a") is first
+    assert get_profile("python/b") is second
+
+
+def test_taken_key_gives_an_already_exists_card(subtests) -> None:
+    """A second profile under a taken key is refused (the built-in key is taken from the start)."""
+    assert_exception_function(
+        subtests,
+        lambda profile: register_profile(profile),
+        invalid_params=(GENERIC_ALL,),
+        valid_params=(Profile("python", "new"),),
+        exception_type=AlreadyExistsError,
+        error_name="EXTRACTOR_PROFILE_EXISTS",
+        label=f"profile '{DEFAULT_PROFILE_KEY}'",
+        value=DEFAULT_PROFILE_KEY,
+        verbose=False,
+    )
+
+
+def test_refused_registration_keeps_the_original() -> None:
+    original = Profile("python", "code", description="original")
+    register_profile(original)
+    with pytest.raises(AlreadyExistsError):
+        register_profile(Profile("python", "code", description="newcomer"))
+    assert get_profile("python/code") is original
+
+
+def test_replace_existing_replaces() -> None:
+    original = Profile("python", "code", description="original")
+    newcomer = Profile("python", "code", description="newcomer")
+    register_profile(original)
+    assert register_profile(newcomer, replace_existing=True) is newcomer
+    assert get_profile("python/code") is newcomer
+
+
+def test_replace_existing_on_a_free_key_just_registers() -> None:
+    profile = Profile("python", "fresh")
+    register_profile(profile, replace_existing=True)
+    assert get_profile("python/fresh") is profile
+
+
+@pytest.mark.parametrize("value", ["python/code", None, 5, {"system": "python"}])
+def test_only_a_profile_is_accepted(value) -> None:
+    with pytest.raises(ValidationError):
+        register_profile(value)
+
+
+def test_replace_existing_must_be_a_bool() -> None:
+    with pytest.raises(ValidationError):
+        register_profile(Profile("python", "x"), replace_existing="yes")
+
+
+def test_replace_existing_is_keyword_only() -> None:
+    with pytest.raises(TypeError):
+        register_profile(Profile("python", "x"), True)  # type: ignore[misc]
+
+
+# >>> tests/registry/test_get_profile.py
+
+import pytest
+from simplibs.exception import NotFoundError, ValidationError
+from simplibs.exception.testing import assert_exception_function
+from simplibs.extractor.constants import DEFAULT_PROFILE_KEY
+from simplibs.extractor.definitions import Profile
+from simplibs.extractor.registry import get_profile, register_profile
+from simplibs.extractor.registry._helpers import GENERIC_ALL, PROFILE_REGISTRY
+
+
+def test_built_in_profile_is_always_there() -> None:
+    assert get_profile(DEFAULT_PROFILE_KEY) is GENERIC_ALL
+
+
+def test_returns_a_registered_profile() -> None:
+    profile = register_profile(Profile("python", "code"))
+    assert get_profile("python/code") is profile
+
+
+def test_unknown_key_gives_a_not_found_card_listing_the_registered_keys(subtests) -> None:
+    """The card names what exists, sorted, so a typo can be spotted at once."""
+    PROFILE_REGISTRY.clear()
+    register_profile(Profile("b", "x"))
+    register_profile(Profile("a", "y"))
+    register_profile(GENERIC_ALL)
+    assert_exception_function(
+        subtests,
+        get_profile,
+        invalid_params=("python/missing",),
+        valid_params=("a/y",),
+        exception_type=NotFoundError,
+        error_name="EXTRACTOR_PROFILE_NOT_FOUND",
+        label="profile 'python/missing'",
+        value="python/missing",
+        problem="No profile is registered under 'python/missing'.",
+        expected="One of the registered profiles: a/y, b/x, generic/all.",
+        exception=LookupError,
+        verbose=False,
+    )
+
+
+def test_empty_registry_says_so(subtests) -> None:
+    PROFILE_REGISTRY.clear()
+    assert_exception_function(
+        subtests,
+        get_profile,
+        invalid_params=("python/code",),
+        exception_type=NotFoundError,
+        error_name="EXTRACTOR_PROFILE_NOT_FOUND",
+        expected="One of the registered profiles: (none registered).",
+        verbose=False,
+    )
+
+
+@pytest.mark.parametrize("key", ["Generic/All", "generic/ALL", " generic/all", "generic/all ", "generic", ""])
+def test_the_key_must_match_exactly(key) -> None:
+    """No case folding, no trimming, no partial keys."""
+    with pytest.raises(NotFoundError):
+        get_profile(key)
+
+
+@pytest.mark.parametrize("key", [None, 5, b"generic/all", ["generic/all"]])
+def test_the_key_must_be_text(key) -> None:
+    with pytest.raises(ValidationError):
+        get_profile(key)
+
+
+# >>> tests/registry/test_list_profiles.py
+
+import pytest
+from simplibs.exception import ValidationError
+from simplibs.extractor.constants import DEFAULT_PROFILE_KEY
+from simplibs.extractor.definitions import Profile
+from simplibs.extractor.registry import list_profiles, register_profile
+from simplibs.extractor.registry._helpers import GENERIC_ALL, PROFILE_REGISTRY
+
+
+def _fill() -> None:
+    PROFILE_REGISTRY.clear()
+    for system, name in [("python", "b"), ("web", "a"), ("python", "a"), ("generic", "all")]:
+        register_profile(Profile(system, name))
+
+
+def test_lists_every_profile_sorted_by_key() -> None:
+    _fill()
+    assert [profile.key for profile in list_profiles()] == ["generic/all", "python/a", "python/b", "web/a"]
+
+
+def test_built_in_profile_is_in_the_listing() -> None:
+    assert GENERIC_ALL in list_profiles()
+    assert DEFAULT_PROFILE_KEY in [profile.key for profile in list_profiles()]
+
+
+def test_narrows_to_one_system() -> None:
+    _fill()
+    assert [profile.key for profile in list_profiles("python")] == ["python/a", "python/b"]
+    assert [profile.key for profile in list_profiles(system="web")] == ["web/a"]
+
+
+def test_unknown_system_gives_an_empty_list() -> None:
+    _fill()
+    assert list_profiles("nothing") == []
+
+
+def test_none_means_all() -> None:
+    _fill()
+    assert list_profiles(None) == list_profiles()
+
+
+def test_system_match_is_exact() -> None:
+    _fill()
+    assert list_profiles("Python") == []
+    assert list_profiles("pyth") == []
+
+
+def test_returns_a_new_list_every_time() -> None:
+    """Changing the result does not touch the registry."""
+    first = list_profiles()
+    first.clear()
+    assert list_profiles() != []
+    assert list_profiles() is not list_profiles()
+
+
+def test_a_newly_registered_profile_appears() -> None:
+    register_profile(Profile("python", "code"))
+    assert "python/code" in [profile.key for profile in list_profiles()]
+
+
+@pytest.mark.parametrize("system", [5, b"python", ["python"]])
+def test_system_must_be_text_or_none(system) -> None:
+    with pytest.raises(ValidationError):
+        list_profiles(system)
+
+
+# >>> tests/registry/test_list_systems.py
+
+from simplibs.extractor.definitions import Profile
+from simplibs.extractor.registry import list_systems, register_profile
+from simplibs.extractor.registry._helpers import PROFILE_REGISTRY
+
+
+def test_lists_the_built_in_system() -> None:
+    assert "generic" in list_systems()
+
+
+def test_every_system_once_sorted() -> None:
+    PROFILE_REGISTRY.clear()
+    for system, name in [("web", "a"), ("python", "a"), ("python", "b"), ("generic", "all")]:
+        register_profile(Profile(system, name))
+    assert list_systems() == ["generic", "python", "web"]
+
+
+def test_empty_registry_has_no_systems() -> None:
+    PROFILE_REGISTRY.clear()
+    assert list_systems() == []
+
+
+def test_returns_a_new_list_every_time() -> None:
+    systems = list_systems()
+    systems.append("invented")
+    assert "invented" not in list_systems()
+
+
+# >>> tests/registry/test_expand_profile_keys.py
+
+import pytest
+from simplibs.exception import ParamError, ValidationError
+from simplibs.exception.testing import assert_exception_function
+from simplibs.extractor.registry import expand_profile_keys
+
+
+@pytest.mark.parametrize(
+    "system, names, expected",
+    [
+        ("python", "a", ["python/a"]),
+        ("python", "a,b", ["python/a", "python/b"]),
+        ("python", "a, b ,c", ["python/a", "python/b", "python/c"]),     # spaces around names are dropped
+        ("python", " a ", ["python/a"]),
+        ("python", "a,,b", ["python/a", "python/b"]),                    # empty items are skipped
+        ("python", "a,", ["python/a"]),
+        ("python", ["a", "b"], ["python/a", "python/b"]),                # a sequence works like one text
+        ("python", ("a", "b"), ["python/a", "python/b"]),
+        ("python", ["a,b", "c"], ["python/a", "python/b", "python/c"]),  # items are split on commas too
+        ("python", "z,a,m", ["python/z", "python/a", "python/m"]),       # the order given is kept
+    ],
+)
+def test_names_get_the_default_system(system, names, expected) -> None:
+    assert expand_profile_keys(system, names) == expected
+
+
+@pytest.mark.parametrize(
+    "system, names, expected",
+    [
+        ("python", "generic/all", ["generic/all"]),                      # a full key wins over the default system
+        ("python", "a,generic/all,b", ["python/a", "generic/all", "python/b"]),
+        ("python", ["web/css", "b"], ["web/css", "python/b"]),
+        (None, "python/a", ["python/a"]),                                # no default system is needed for full keys
+        (None, "python/a,web/b", ["python/a", "web/b"]),
+        (None, ["python/a", "web/b"], ["python/a", "web/b"]),
+    ],
+)
+def test_full_keys_are_kept_as_they_are(system, names, expected) -> None:
+    assert expand_profile_keys(system, names) == expected
+
+
+def test_a_name_without_a_system_gives_a_profile_invalid_card(subtests) -> None:
+    assert_exception_function(
+        subtests,
+        expand_profile_keys,
+        invalid_params=(None, "a"),
+        valid_params=(None, "python/a"),
+        exception_type=ParamError,
+        error_name="EXTRACTOR_PROFILE_INVALID",
+        label="profile keys",
+        value="a",
+        problem="The profile 'a' has no system.",
+        expected="a full key 'system/name', or a system given separately",
+        verbose=False,
+    )
+
+
+def test_the_first_name_without_a_system_is_reported(subtests) -> None:
+    assert_exception_function(
+        subtests,
+        expand_profile_keys,
+        invalid_params=(None, "python/a,b,c"),
+        exception_type=ParamError,
+        error_name="EXTRACTOR_PROFILE_INVALID",
+        value="b",
+        problem="The profile 'b' has no system.",
+        verbose=False,
+    )
+
+
+def test_an_empty_system_counts_as_no_system() -> None:
+    with pytest.raises(ParamError):
+        expand_profile_keys("", "a")
+
+
+@pytest.mark.parametrize("names", ["", "   ", ",", " , ,, ", [], [""], ["", " "], ()])
+def test_nothing_given_gives_a_profile_invalid_card(subtests, names) -> None:
+    assert_exception_function(
+        subtests,
+        expand_profile_keys,
+        invalid_params=("python", names),
+        exception_type=ParamError,
+        error_name="EXTRACTOR_PROFILE_INVALID",
+        label="profile keys",
+        value=names,
+        problem="No profile was given.",
+        expected="at least one profile name",
+        verbose=False,
+    )
+
+
+@pytest.mark.parametrize(
+    "system, names",
+    [
+        (5, "a"),
+        (["python"], "a"),
+        ("python", None),
+        ("python", 5),
+        ("python", ["a", 5]),
+        ("python", {"a": 1}),
+    ],
+)
+def test_wrong_types_are_rejected_by_the_type_layer(system, names) -> None:
+    with pytest.raises(ValidationError):
+        expand_profile_keys(system, names)
+
+
+# >>> tests/registry/test_register_renderer.py
+
+import pytest
+from simplibs.exception import ParamError, ValidationError
+from simplibs.exception.testing import assert_exception_function
+from simplibs.extractor.registry import get_renderer, list_formats, register_renderer
+from simplibs.extractor.registry._helpers import RENDERER_REGISTRY
+
+
+def fake_renderer(entries, context) -> str:
+    return "rendered"
+
+
+def other_renderer(entries, context) -> str:
+    return "other"
+
+
+def test_registers_a_renderer_under_its_name() -> None:
+    register_renderer("custom", fake_renderer)
+    assert RENDERER_REGISTRY["custom"] is fake_renderer
+    assert get_renderer("custom") is fake_renderer
+    assert "custom" in list_formats()
+
+
+def test_returns_none() -> None:
+    assert register_renderer("custom", fake_renderer) is None
+
+
+@pytest.mark.parametrize("name", ["custom", "json-manifest", "html5", "snake_case"])
+def test_accepts_every_valid_format_name(name) -> None:
+    register_renderer(name, fake_renderer)
+    assert get_renderer(name) is fake_renderer
+
+
+def test_taken_name_gives_a_config_invalid_card(subtests) -> None:
+    """A second renderer under a taken name is refused (the built-in names are taken from the start)."""
+    assert_exception_function(
+        subtests,
+        lambda name: register_renderer(name, fake_renderer),
+        invalid_params=("markdown",),
+        valid_params=("fresh",),
+        exception_type=ParamError,
+        error_name="EXTRACTOR_CONFIG_INVALID",
+        label="renderer 'markdown'",
+        value="markdown",
+        problem="A renderer is already registered for the format 'markdown'.",
+        expected="A format name that is not registered yet, or replace_existing=True.",
+        how_to_fix="Pass replace_existing=True, or choose a different format name.",
+        verbose=False,
+    )
+
+
+def test_refused_registration_keeps_the_original() -> None:
+    register_renderer("custom", fake_renderer)
+    with pytest.raises(ParamError):
+        register_renderer("custom", other_renderer)
+    assert get_renderer("custom") is fake_renderer
+
+
+def test_replace_existing_replaces() -> None:
+    register_renderer("custom", fake_renderer)
+    register_renderer("custom", other_renderer, replace_existing=True)
+    assert get_renderer("custom") is other_renderer
+
+
+def test_built_in_format_can_be_replaced_on_request() -> None:
+    register_renderer("markdown", other_renderer, replace_existing=True)
+    assert get_renderer("markdown") is other_renderer
+
+
+@pytest.mark.parametrize("name", ["Custom", "two words", "", "-x", "1x", "a.b", None, 5])
+def test_name_must_have_the_shape_of_a_format(name) -> None:
+    with pytest.raises(ValidationError):
+        register_renderer(name, fake_renderer)
+
+
+@pytest.mark.parametrize("func", ["not callable", None, 5, ["x"]])
+def test_renderer_must_be_callable(func) -> None:
+    with pytest.raises(ValidationError):
+        register_renderer("custom", func)
+
+
+def test_replace_existing_is_keyword_only() -> None:
+    with pytest.raises(TypeError):
+        register_renderer("custom", fake_renderer, True)  # type: ignore[misc]
+
+
+# >>> tests/registry/test_get_renderer.py
+
+import pytest
+from simplibs.exception import ParamError, ValidationError
+from simplibs.exception.testing import assert_exception_function
+from simplibs.extractor.registry import get_renderer, register_renderer
+from simplibs.extractor.registry._helpers import RENDERER_REGISTRY
+
+
+def fake_renderer(entries, context) -> str:
+    return "rendered"
+
+
+@pytest.mark.parametrize("name", ["markdown", "plain"])
+def test_built_in_formats_are_available(name) -> None:
+    assert callable(get_renderer(name))
+
+
+def test_returns_the_registered_function() -> None:
+    register_renderer("custom", fake_renderer)
+    assert get_renderer("custom") is fake_renderer
+
+
+def test_unknown_format_gives_a_config_invalid_card_listing_the_formats(subtests) -> None:
+    """The card names what exists, sorted."""
+    RENDERER_REGISTRY.clear()
+    register_renderer("zeta", fake_renderer)
+    register_renderer("alpha", fake_renderer)
+    assert_exception_function(
+        subtests,
+        get_renderer,
+        invalid_params=("pdf",),
+        valid_params=("alpha",),
+        exception_type=ParamError,
+        error_name="EXTRACTOR_CONFIG_INVALID",
+        label="parameter 'format'",
+        value="pdf",
+        problem="No renderer is registered for the format 'pdf'.",
+        expected="One of the registered formats: alpha, zeta.",
+        how_to_fix="Choose a registered format, or add one with register_renderer().",
+        verbose=False,
+    )
+
+
+def test_empty_registry_says_so(subtests) -> None:
+    RENDERER_REGISTRY.clear()
+    assert_exception_function(
+        subtests,
+        get_renderer,
+        invalid_params=("markdown",),
+        exception_type=ParamError,
+        error_name="EXTRACTOR_CONFIG_INVALID",
+        expected="One of the registered formats: (none registered).",
+        verbose=False,
+    )
+
+
+@pytest.mark.parametrize("name", ["Markdown", " markdown", "markdown ", ""])
+def test_the_name_must_match_exactly(name) -> None:
+    with pytest.raises(ParamError):
+        get_renderer(name)
+
+
+@pytest.mark.parametrize("name", [None, 5, b"markdown", ["markdown"]])
+def test_the_name_must_be_text(name) -> None:
+    with pytest.raises(ValidationError):
+        get_renderer(name)
+
+
+# >>> tests/registry/test_list_formats.py
+
+from simplibs.extractor.registry import list_formats, register_renderer
+from simplibs.extractor.registry._helpers import RENDERER_REGISTRY
+
+
+def fake_renderer(entries, context) -> str:
+    return "rendered"
+
+
+def test_lists_the_built_in_formats() -> None:
+    assert {"markdown", "plain"} <= set(list_formats())
+
+
+def test_sorted_alphabetically() -> None:
+    RENDERER_REGISTRY.clear()
+    for name in ["zeta", "alpha", "mid"]:
+        register_renderer(name, fake_renderer)
+    assert list_formats() == ["alpha", "mid", "zeta"]
+
+
+def test_a_newly_registered_format_appears() -> None:
+    register_renderer("custom", fake_renderer)
+    assert "custom" in list_formats()
+
+
+def test_empty_registry_has_no_formats() -> None:
+    RENDERER_REGISTRY.clear()
+    assert list_formats() == []
+
+
+def test_returns_a_new_list_every_time() -> None:
+    formats = list_formats()
+    formats.append("invented")
+    assert "invented" not in list_formats()

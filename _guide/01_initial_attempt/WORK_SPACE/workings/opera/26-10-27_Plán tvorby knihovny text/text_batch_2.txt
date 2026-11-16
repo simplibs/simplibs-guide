@@ -1,0 +1,669 @@
+# >>> src/simplibs/text/logic/remove/__init__.py
+from .dedent import dedent
+from .remove_empty_lines import remove_empty_lines
+from .remove_lines_matching import remove_lines_matching
+from .remove_matches import remove_matches
+from .remove_spans import remove_spans
+from .squeeze_blank_lines import squeeze_blank_lines
+from .strip_trailing_spaces import strip_trailing_spaces
+from .trim_blank_edges import trim_blank_edges
+
+
+_DESIGN_NOTES = """
+# Remove Logic Sub-Package
+
+## Purpose
+Functions that take something away from a text: matches, lines, blank lines,
+trailing spaces, common indentation.
+
+## Internal Components Registry
+
+| Component               | Type     | Description                                                          |
+| :---------------------- | :------- | :------------------------------------------------------------------- |
+| `dedent`                | Function | Removes the indentation common to all non-blank lines.               |
+| `remove_empty_lines`    | Function | Removes blank lines.                                                 |
+| `remove_lines_matching` | Function | Removes whole lines that contain a match.                            |
+| `remove_matches`        | Function | Removes the matches of a pattern; emptied lines disappear.           |
+| `remove_spans`          | Function | Removes given character ranges (for parsers and tokenizers).         |
+| `squeeze_blank_lines`   | Function | Shortens runs of blank lines.                                        |
+| `strip_trailing_spaces` | Function | Removes spaces and tabs at the ends of lines.                        |
+| `trim_blank_edges`      | Function | Removes blank lines at the start and at the end.                     |
+
+## Layering & Design
+- Every function returns the very same text (equal and unchanged) if there is nothing to do.
+- `remove_matches` and `remove_spans` share `cut_spans` (in `_helpers`).
+"""
+
+
+# >>> src/simplibs/text/logic/remove/_validations/__init__.py
+from .raise_invalid_span_error import raise_invalid_span_error
+
+
+_DESIGN_NOTES = """
+# Remove Diagnostic Helpers Sub-Package
+
+## Purpose
+Internal diagnostic helpers raising structured exceptions for the remove functions.
+
+## Internal Components Registry
+
+| Component                 | Type     | Description                                          |
+| :------------------------ | :------- | :--------------------------------------------------- |
+| `raise_invalid_span_error`| Function | Raises `ParamError` when a span does not fit the text. |
+"""
+
+
+# >>> src/simplibs/text/logic/remove/_validations/raise_invalid_span_error.py
+from typing import NoReturn
+from simplibs.exception import ParamError
+
+
+def raise_invalid_span_error(
+    span: tuple[int, int],
+    index: int,
+    text_length: int,
+) -> NoReturn:
+    """Raise ParamError when a span does not fit into the text.
+
+    Args:
+        span: The offending `(start, end)` pair.
+        index: Its position in the `spans` sequence.
+        text_length: Length of the text the spans refer to.
+    """
+
+    # 1. Raise structured ParamError wrapping a ValueError
+    raise ParamError(
+        error_name="TEXT_SPAN_INVALID",
+        label=f"spans[{index}]",
+        value=span,
+        problem=(
+            f"The span {span!r} does not fit into a text of {text_length} characters.",
+            "A span is a half-open range: start is included, end is not.",
+        ),
+        expected=f"0 <= start <= end <= {text_length}",
+        how_to_fix=(
+            "Make sure the spans were measured on exactly this text.",
+            "If the text was changed after measuring (e.g. stripped), measure again.",
+        ),
+        exception=ValueError,
+    )
+
+
+_DESIGN_NOTES = """
+# raise_invalid_span_error — a Range From Another Text
+
+## Purpose
+Spans usually come from a parser or a tokenizer. A span that is out of range
+almost always means it was measured on a different text (before a strip or a
+newline normalization). Cutting with it would silently remove the wrong part,
+so it is refused with the index of the offending span.
+"""
+
+
+# >>> src/simplibs/text/logic/remove/_helpers/__init__.py
+from .cut_spans import cut_spans
+from .normalize_spans import normalize_spans
+
+
+_DESIGN_NOTES = """
+# Remove Internal Helpers Sub-Package
+
+## Purpose
+Shared helper functions used internally by the remove functions.
+
+## Internal Components Registry
+
+| Component         | Type     | Description                                                           |
+| :---------------- | :------- | :-------------------------------------------------------------------- |
+| `cut_spans`       | Function | Removes normalized spans, optionally dropping lines emptied by it.    |
+| `normalize_spans` | Function | Validates spans and turns them into sorted, separate, non-empty ranges. |
+"""
+
+
+# >>> src/simplibs/text/logic/remove/_helpers/normalize_spans.py
+from collections.abc import Sequence
+# Inners
+from .._validations import raise_invalid_span_error
+
+
+def normalize_spans(
+    spans: Sequence[tuple[int, int]],
+    text_length: int,
+) -> list[tuple[int, int]]:
+    """Check spans against the text length and turn them into sorted, separate ranges.
+
+    Args:
+        spans: `(start, end)` pairs in any order; they may overlap or touch.
+        text_length: Length of the text the spans refer to.
+
+    Returns:
+        Sorted spans that neither overlap nor touch. Empty spans are dropped.
+
+    Raises:
+        ParamError: If a span does not satisfy `0 <= start <= end <= text_length`.
+    """
+
+    # 1. Check every span and drop the empty ones (nothing to remove, nothing emptied)
+    valid: list[tuple[int, int]] = []
+    for index, span in enumerate(spans):
+        start, end = span
+        if not 0 <= start <= end <= text_length:
+            raise_invalid_span_error(span, index, text_length)
+        if end > start:
+            valid.append((start, end))
+
+    # 2. Sort, then merge spans that overlap or touch
+    merged: list[tuple[int, int]] = []
+    for start, end in sorted(valid):
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+
+    return merged
+
+
+_DESIGN_NOTES = """
+# normalize_spans — Ranges That Cannot Disagree
+
+## Purpose
+Cutting needs spans that are sorted and separate. Callers should not have to
+guarantee that: a tokenizer may report a decorator inside a class, a regex may
+match a comment twice through two alternatives.
+
+## Touching Spans
+`(0, 3)` and `(3, 5)` become `(0, 5)`. Nothing is lost by merging them, and one
+continuous removal marks its line as emptied once, not twice.
+
+## Empty Spans
+`(4, 4)` removes nothing, so it is dropped. Otherwise a zero-length regex match
+(for example `^`) would flag lines as "emptied" without changing them, and
+`drop_emptied_lines` would delete original blank lines.
+"""
+
+
+# >>> src/simplibs/text/logic/remove/_helpers/cut_spans.py
+# Outers
+from ..._common.helpers import is_blank
+
+
+def cut_spans(
+    text: str,
+    spans: list[tuple[int, int]],
+    drop_emptied_lines: bool,
+) -> str:
+    """Remove normalized spans from a text.
+
+    Args:
+        text: The text.
+        spans: Sorted, separate, non-empty `(start, end)` ranges (see `normalize_spans`).
+        drop_emptied_lines: If True, a line that is blank only BECAUSE of the removal disappears whole.
+
+    Returns:
+        The text without the spans.
+    """
+
+    # 1. What stays between the spans; consecutive pieces were separated by one removal
+    pieces: list[str] = []
+    position = 0
+    for start, end in spans:
+        pieces.append(text[position:start])
+        position = end
+    pieces.append(text[position:])
+
+    # 2. A plain cut — lines are not looked at
+    if not drop_emptied_lines:
+        return "".join(pieces)
+
+    # 3. Rebuild line by line; `emptied` says that the current line lost something
+    lines: list[str] = []
+    buffer = ""
+    emptied = False
+    for index, piece in enumerate(pieces):
+        if index > 0:
+            emptied = True
+        first, *rest = piece.split("\n")
+        buffer += first
+        for part in rest:
+            if not (emptied and is_blank(buffer)):
+                lines.append(buffer)
+            buffer, emptied = part, False
+
+    # 4. The last, not yet closed line
+    if not (emptied and is_blank(buffer)):
+        lines.append(buffer)
+
+    return "\n".join(lines)
+
+
+_DESIGN_NOTES = """
+# cut_spans — Removal That Knows About Lines
+
+## Purpose
+The one place where text is actually cut. `remove_matches` and `remove_spans`
+both end here, so a comment cut out by a regex and a docstring cut out by a
+parser behave identically.
+
+## Why Not a Marker Character
+The first draft replaced each match with `\\x00`, then dropped lines that held
+only the marker. That fails on a text that contains `\\x00` itself. Working
+with positions needs no reserved character and no restriction on the input.
+
+## Which Lines Disappear
+Only a line that became blank BECAUSE of a removal. A blank line that was in
+the text from the start stays. A removed span may contain newlines (a docstring
+over five lines): what is left before and after it joins into one line, and that
+one line is judged as a whole.
+
+## The End of the Text
+A text that ended with `"\\n"` still ends with it, and one that did not still
+does not. If the last line itself is emptied, it goes and the text then ends
+after the previous line. The result is joined with `"\\n"` directly: the part
+after the last newline is always there as the final, possibly empty, element.
+"""
+
+
+# >>> src/simplibs/text/logic/remove/dedent.py
+import textwrap
+from simplibs.validate import validate_call
+
+
+@validate_call
+def dedent(text: str) -> str:
+    """Remove the indentation that every non-blank line has in common.
+
+    Args:
+        text: The text.
+
+    Returns:
+        The text moved to the left. Whitespace-only lines become empty lines.
+    """
+
+    # 1. The standard library already does exactly this
+    return textwrap.dedent(text)
+
+
+_DESIGN_NOTES = """
+# dedent — Move a Block to the Left
+
+## Purpose
+A function body cut out of a class is indented by four spaces; after this it
+starts in the first column.
+
+## Whitespace-Only Lines
+`textwrap.dedent` turns them into empty lines and ignores them when looking for
+the common indentation. That is wanted here and it is not hidden: the result
+of `dedent` on an already flush-left text with such lines is not byte-identical.
+
+## Tabs and Spaces
+They are different characters: a line with a tab and a line with spaces have
+no common indentation, and nothing is removed.
+"""
+
+
+# >>> src/simplibs/text/logic/remove/remove_empty_lines.py
+from simplibs.validate import validate_call
+# Outers
+from .._common.helpers import is_blank, join_lines, split_lines
+
+
+@validate_call
+def remove_empty_lines(text: str) -> str:
+    """Remove every line that is empty or holds only whitespace.
+
+    Args:
+        text: The text.
+
+    Returns:
+        The text without blank lines. Running it twice gives the same result.
+    """
+
+    # 1. Keep the lines that have something on them
+    lines, has_end = split_lines(text)
+    kept = [line for line in lines if not is_blank(line)]
+
+    # 2. Nothing removed — the very same text back
+    if len(kept) == len(lines):
+        return text
+
+    return join_lines(kept, has_end)
+
+
+_DESIGN_NOTES = """
+# remove_empty_lines — No Blank Lines at All
+
+## Purpose
+The compact form of a text. For a gentler cleanup (one blank line between
+blocks) use `squeeze_blank_lines`.
+
+## Whitespace-Only Lines
+A line with spaces or tabs counts as blank (see `is_blank`).
+"""
+
+
+# >>> src/simplibs/text/logic/remove/remove_lines_matching.py
+from simplibs.validate import validate_call
+# Outers
+from ...annotations import Pattern
+from .._common.helpers import compile_pattern, join_lines, split_lines
+
+
+@validate_call
+def remove_lines_matching(
+    text: str,
+    pattern: Pattern,
+    *,
+    flags: int = 0,
+) -> str:
+    """Remove every line that contains a match of a pattern.
+
+    Args:
+        text: The text.
+        pattern: A literal `str`, a compiled `re.Pattern` or a `Regex` tree.
+        flags: `re` flags; not allowed with a compiled `re.Pattern`.
+
+    Returns:
+        The text without the matching lines.
+
+    Raises:
+        ParamError: If the pattern cannot be compiled, or flags come with a compiled pattern.
+    """
+
+    # 1. One compiled pattern whatever form came in
+    compiled = compile_pattern(pattern, flags)
+
+    # 2. Keep the lines without a match
+    lines, has_end = split_lines(text)
+    kept = [line for line in lines if not compiled.search(line)]
+
+    # 3. Nothing matched — the very same text back
+    if len(kept) == len(lines):
+        return text
+
+    return join_lines(kept, has_end)
+
+
+_DESIGN_NOTES = """
+# remove_lines_matching — the Whole Line Goes
+
+## Purpose
+Remove lines like `import x`, `# TODO ...` or `print(...)` entirely.
+
+## Difference From `remove_matches`
+`remove_matches` cuts out the match and leaves the rest of the line;
+this function removes the line even if the match is only part of it.
+
+## Line by Line
+The pattern is searched in each line separately, so `^` and `$` mean the start
+and the end of a line without any `re.MULTILINE`, and a match can never span
+lines.
+"""
+
+
+# >>> src/simplibs/text/logic/remove/remove_matches.py
+from simplibs.validate import validate_call
+# Outers
+from ...annotations import Pattern
+from .._common.helpers import compile_pattern
+# Inners
+from ._helpers import cut_spans, normalize_spans
+
+
+@validate_call
+def remove_matches(
+    text: str,
+    pattern: Pattern,
+    *,
+    flags: int = 0,
+    drop_emptied_lines: bool = True,
+) -> str:
+    """Remove every match of a pattern from a text.
+
+    Args:
+        text: The text.
+        pattern: A literal `str`, a compiled `re.Pattern` or a `Regex` tree.
+        flags: `re` flags; not allowed with a compiled `re.Pattern`.
+        drop_emptied_lines: A line that is blank only because of the removal
+            disappears whole (a full-line comment leaves no hole). Blank lines
+            that were there before stay.
+
+    Returns:
+        The text without the matches; the same text if nothing matched.
+
+    Raises:
+        ParamError: If the pattern cannot be compiled, or flags come with a compiled pattern.
+    """
+
+    # 1. One compiled pattern whatever form came in
+    compiled = compile_pattern(pattern, flags)
+
+    # 2. Where the matches are; empty matches are dropped by normalize_spans
+    spans = normalize_spans([match.span() for match in compiled.finditer(text)], len(text))
+
+    # 3. Nothing matched — the very same text back
+    if not spans:
+        return text
+
+    # 4. Cut
+    return cut_spans(text, spans, drop_emptied_lines)
+
+
+_DESIGN_NOTES = """
+# remove_matches — Delete What Matches
+
+## Purpose
+The basic "remove" step: strip comments, markers, noise.
+
+## Literal by Default
+A `str` pattern is a literal (see `Pattern`). `remove_matches(text, "# TODO")`
+does what it says; a regex needs `re.compile(...)` or a `Regex` tree.
+
+## Known Limit
+A pattern knows nothing about the language. A regex for `#` comments removes
+the `#` inside the string `"a # b"` as well. Correct removal in source code is
+the job of the code extractor, which finds the spans with a real parser and
+hands them to `remove_spans`.
+
+## Empty Matches
+A pattern that can match nothing (`a*`) produces zero-length matches. They are
+ignored: they remove nothing and must not flag a line as emptied.
+"""
+
+
+# >>> src/simplibs/text/logic/remove/remove_spans.py
+from collections.abc import Sequence
+from simplibs.validate import validate_call
+# Inners
+from ._helpers import cut_spans, normalize_spans
+
+
+@validate_call
+def remove_spans(
+    text: str,
+    spans: Sequence[tuple[int, int]],
+    *,
+    drop_emptied_lines: bool = True,
+) -> str:
+    """Remove given character ranges from a text.
+
+    The shared primitive for everything that FINDS what to remove in its own way
+    (a regex, a parser, a tokenizer) and wants the cutting done the same way.
+
+    Args:
+        text: The text.
+        spans: `(start, end)` pairs, half-open (`text[start:end]` is removed).
+            Any order; overlapping and touching spans are merged.
+        drop_emptied_lines: A line that is blank only because of the removal
+            disappears whole. Blank lines that were there before stay.
+
+    Returns:
+        The text without the spans; the same text if there is nothing to remove.
+
+    Raises:
+        ParamError: If a span does not satisfy `0 <= start <= end <= len(text)`.
+    """
+
+    # 1. Check, sort and merge the spans
+    merged = normalize_spans(spans, len(text))
+
+    # 2. Nothing to remove — the very same text back
+    if not merged:
+        return text
+
+    # 3. Cut
+    return cut_spans(text, merged, drop_emptied_lines)
+
+
+_DESIGN_NOTES = """
+# remove_spans — Cut Where You Are Told
+
+## Purpose
+`remove_matches` finds spans with a regex. The code extractor finds them with
+`ast`, `tokenize` and a JavaScript scanner. This function is what they share.
+
+## Why Half-Open Spans
+`(start, end)` with `end` excluded is how `re.Match.span()`, `ast` offsets and
+slices all work, so values can be passed straight through.
+
+## Cost of Validation
+`@validate_call` checks every pair. For thousands of spans in one file that is
+still cheap next to parsing the file.
+"""
+
+
+# >>> src/simplibs/text/logic/remove/squeeze_blank_lines.py
+from simplibs.types import int_non_negative
+from simplibs.validate import validate_call
+# Outers
+from .._common.helpers import is_blank, join_lines, split_lines
+
+
+@validate_call
+def squeeze_blank_lines(
+    text: str,
+    max_consecutive: int_non_negative = 1,
+) -> str:
+    """Shorten every run of blank lines to at most `max_consecutive` lines.
+
+    Args:
+        text: The text.
+        max_consecutive: How many blank lines in a row may stay. `0` removes them all.
+
+    Returns:
+        The text with shorter runs of blank lines. Running it twice gives the same result.
+    """
+
+    # 1. Count the blank lines in a row and keep only as many as allowed
+    lines, has_end = split_lines(text)
+    kept: list[str] = []
+    run = 0
+    for line in lines:
+        run = run + 1 if is_blank(line) else 0
+        if run <= max_consecutive:
+            kept.append(line)
+
+    # 2. Nothing removed — the very same text back
+    if len(kept) == len(lines):
+        return text
+
+    return join_lines(kept, has_end)
+
+
+_DESIGN_NOTES = """
+# squeeze_blank_lines — Breathing Room, Not Gaps
+
+## Purpose
+Code with three blank lines between functions becomes code with one.
+
+## Which Line of a Run Stays
+The first ones; the rest of the run is dropped. Their content does not matter
+(they are blank), but a whitespace-only line may stay and an empty one go,
+so combine with `strip_trailing_spaces` when the exact result matters.
+
+## `max_consecutive=0`
+Same as `remove_empty_lines`, so the two never disagree.
+"""
+
+
+# >>> src/simplibs/text/logic/remove/strip_trailing_spaces.py
+from simplibs.validate import validate_call
+# Outers
+from .._common.helpers import join_lines, split_lines
+
+
+@validate_call
+def strip_trailing_spaces(text: str) -> str:
+    """Remove spaces and tabs from the end of every line.
+
+    Args:
+        text: The text.
+
+    Returns:
+        The text with clean line ends. Running it twice gives the same result.
+    """
+
+    # 1. Strip each line; only spaces and tabs, so other characters stay as they are
+    lines, has_end = split_lines(text)
+    stripped = [line.rstrip(" \t") for line in lines]
+
+    # 2. Nothing changed — the very same text back
+    if stripped == lines:
+        return text
+
+    return join_lines(stripped, has_end)
+
+
+_DESIGN_NOTES = """
+# strip_trailing_spaces — Invisible Noise at Line Ends
+
+## Why Only Spaces and Tabs
+`str.rstrip()` also removes `\\x0b`, `\\x0c`, `\\u00a0` and other characters
+that are real content in some files. Trailing whitespace in the editor sense is
+a space or a tab.
+"""
+
+
+# >>> src/simplibs/text/logic/remove/trim_blank_edges.py
+from simplibs.validate import validate_call
+# Outers
+from .._common.helpers import is_blank, join_lines, split_lines
+
+
+@validate_call
+def trim_blank_edges(text: str) -> str:
+    """Remove blank lines from the start and from the end of a text.
+
+    Args:
+        text: The text.
+
+    Returns:
+        The text without leading and trailing blank lines. Running it twice gives the same result.
+    """
+
+    # 1. Find the first and the last line with something on it
+    lines, has_end = split_lines(text)
+    first = 0
+    while first < len(lines) and is_blank(lines[first]):
+        first += 1
+    last = len(lines)
+    while last > first and is_blank(lines[last - 1]):
+        last -= 1
+
+    # 2. Nothing trimmed — the very same text back
+    if first == 0 and last == len(lines):
+        return text
+
+    return join_lines(lines[first:last], has_end)
+
+
+_DESIGN_NOTES = """
+# trim_blank_edges — a Clean Start and a Clean End
+
+## Purpose
+After other steps removed content, a text may begin or end with an empty
+stretch. This leaves the inside of the text alone.
+
+## Final Newline
+Kept if the text had one, as in every line operation (see `split_lines`).
+A text made only of blank lines becomes the empty text.
+"""

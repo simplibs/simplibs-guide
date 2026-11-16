@@ -1,0 +1,437 @@
+# >>> src/simplibs/text/logic/__init__.py
+_DESIGN_NOTES = """
+# Text Logic Package
+
+## Purpose
+The functional core of `simplibs-text`: plain functions `str -> str`, grouped by
+what they do to the text. No `Rule` and no `Action` is known here; those are
+thin layers built on top.
+
+This package groups; it does not export. It has no imports of its own, so
+importing it costs nothing and creates no import cycles.
+
+## Internal Components Registry
+
+| Sub-package | Kind                  | What it holds                                                                |
+| :---------- | :-------------------- | :--------------------------------------------------------------------------- |
+| `_common`   | Shared internal logic | Line splitting and joining, pattern compiling and their error cards.         |
+| `decorate`  | Public functions      | `add_line_numbers`, `indent`, `truncate`, `wrap`.                            |
+| `keep`      | Public functions      | `keep_matches`, `keep_lines_matching`, `keep_line_range`, `keep_between`.    |
+| `remove`    | Public functions      | `remove_matches`, `remove_spans`, whitespace and blank-line cleanups, `dedent`. |
+| `replace`   | Public functions      | `replace_matches`, `map_lines`.                                              |
+
+## Layering & Design
+- Domain sub-packages never import each other, only `_common`.
+- Every function is pure: the same text in, the same text out, nothing on disk.
+- Every function returns the very same text (equal and unchanged) if there is nothing to do.
+"""
+
+
+# >>> src/simplibs/text/logic/decorate/__init__.py
+from .add_line_numbers import add_line_numbers
+from .indent import indent
+from .truncate import truncate
+from .wrap import wrap
+
+
+_DESIGN_NOTES = """
+# Decorate Logic Sub-Package
+
+## Purpose
+Functions that add something to a text or reshape it without removing content:
+line numbers, indentation, a cut with a marker, wrapped lines.
+
+## Internal Components Registry
+
+| Component          | Type     | Description                                                       |
+| :----------------- | :------- | :---------------------------------------------------------------- |
+| `add_line_numbers` | Function | Puts a number in front of every line.                             |
+| `indent`           | Function | Puts a prefix in front of every non-blank line.                   |
+| `truncate`         | Function | Shortens a text to a number of lines and / or characters.         |
+| `wrap`             | Function | Wraps lines longer than a width, keeping indentation.             |
+"""
+
+
+# >>> src/simplibs/text/logic/decorate/_validations/__init__.py
+from .raise_invalid_template_error import raise_invalid_template_error
+from .raise_missing_limit_error import raise_missing_limit_error
+
+
+_DESIGN_NOTES = """
+# Decorate Diagnostic Helpers Sub-Package
+
+## Purpose
+Internal diagnostic helpers raising structured exceptions for the decorate functions.
+
+## Internal Components Registry
+
+| Component                      | Type     | Description                                                  |
+| :----------------------------- | :------- | :----------------------------------------------------------- |
+| `raise_invalid_template_error` | Function | Raises `ParamError` when a line template cannot be filled in. |
+| `raise_missing_limit_error`    | Function | Raises `ParamError` when `truncate` gets no limit.            |
+"""
+
+
+# >>> src/simplibs/text/logic/decorate/_validations/raise_invalid_template_error.py
+from typing import NoReturn
+from simplibs.exception import ParamError
+
+
+def raise_invalid_template_error(
+    template: str,
+    caught_exc: Exception,
+) -> NoReturn:
+    """Raise ParamError when a line template cannot be filled in.
+
+    Args:
+        template: The template that was passed.
+        caught_exc: The `KeyError`, `IndexError`, `ValueError` or `AttributeError` raised by `str.format`.
+    """
+
+    # 1. Raise structured ParamError wrapping a ValueError
+    raise ParamError(
+        error_name="TEXT_TEMPLATE_INVALID",
+        label="template",
+        value=template,
+        problem=(
+            f"The template {template!r} cannot be filled in.",
+            f"{type(caught_exc).__name__}: {caught_exc}.",
+        ),
+        expected="A str.format template using only {number}, {line} and {width}.",
+        how_to_fix=(
+            "Use only the fields {number}, {line} and {width}, e.g. '{number:>{width}}: {line}'.",
+            "Write a literal brace as '{{' or '}}'.",
+        ),
+        exception=ValueError,
+    )
+
+
+_DESIGN_NOTES = """
+# raise_invalid_template_error — a Template That Does Not Fit
+
+## Purpose
+`str.format` reports a wrong field as a bare `KeyError: 'nubmer'`. The card
+names the template and the three fields that exist.
+"""
+
+
+# >>> src/simplibs/text/logic/decorate/_validations/raise_missing_limit_error.py
+from typing import NoReturn
+from simplibs.exception import ParamError
+
+
+def raise_missing_limit_error() -> NoReturn:
+    """Raise ParamError when truncate gets no limit at all."""
+
+    # 1. Raise structured ParamError wrapping a ValueError
+    raise ParamError(
+        error_name="TEXT_TRUNCATE_LIMIT_MISSING",
+        label="max_lines / max_chars",
+        value=None,
+        problem=(
+            "Neither max_lines nor max_chars was given.",
+            "Without a limit there is nothing to truncate to.",
+        ),
+        expected="max_lines, max_chars, or both.",
+        how_to_fix=(
+            "Pass max_lines=... to limit the number of lines.",
+            "Pass max_chars=... to limit the number of characters.",
+        ),
+        exception=ValueError,
+    )
+
+
+_DESIGN_NOTES = """
+# raise_missing_limit_error — Truncate to What?
+
+## Purpose
+The one check that relates two optional parameters: each may be missing, not
+both. Silently returning the text would hide a forgotten argument.
+"""
+
+
+# >>> src/simplibs/text/logic/decorate/add_line_numbers.py
+from simplibs.types import int_non_negative, int_positive
+from simplibs.validate import validate_call
+# Outers
+from .._common.helpers import join_lines, split_lines
+# Inners
+from ._validations import raise_invalid_template_error
+
+
+@validate_call
+def add_line_numbers(
+    text: str,
+    *,
+    start: int_non_negative = 1,
+    template: str = "{number:>{width}}: {line}",
+    width: int_positive | None = None,
+) -> str:
+    """Put a number in front of every line.
+
+    Args:
+        text: The text.
+        start: The number of the first line.
+        template: A `str.format` template with the fields `{number}`, `{line}` and `{width}`.
+        width: Width of the number field; `None` means as many digits as the last number has.
+
+    Returns:
+        The numbered lines. An empty text stays empty.
+
+    Raises:
+        ParamError: If the template cannot be filled in.
+    """
+
+    # 1. Try the template once, so a mistake is reported even for a short text
+    try:
+        template.format(number=start, line="", width=1)
+    except (KeyError, IndexError, ValueError, AttributeError) as caught_exc:
+        raise_invalid_template_error(template, caught_exc)
+
+    # 2. The width that fits the last number, unless the caller chose one
+    lines, has_end = split_lines(text)
+    field_width = width or len(str(start + max(len(lines) - 1, 0)))
+
+    # 3. Number every line, blank ones too
+    numbered = [
+        template.format(number=start + index, line=line, width=field_width)
+        for index, line in enumerate(lines)
+    ]
+
+    return join_lines(numbered, has_end)
+
+
+_DESIGN_NOTES = """
+# add_line_numbers — Numbers in the Margin
+
+## Purpose
+Show code or text with line numbers, so a reader (or a model) can say
+"line 42" and mean the same line.
+
+## Template
+Three fields: `{number}`, `{line}`, `{width}`. The default `"{number:>{width}}: {line}"`
+right-aligns the numbers so the text stays in one column. The line is a VALUE
+given to `format`, not part of the template, so braces inside the text are safe.
+
+## Blank Lines
+They are numbered too; numbers must match the lines of the original.
+
+## `start`
+`1` as editors count, `0` allowed for the programmer's count.
+"""
+
+
+# >>> src/simplibs/text/logic/decorate/indent.py
+from simplibs.types import int_non_negative
+from simplibs.validate import validate_call
+# Outers
+from .._common.helpers import is_blank, join_lines, split_lines
+
+
+@validate_call
+def indent(
+    text: str,
+    prefix: str | int_non_negative = "    ",
+) -> str:
+    """Put a prefix in front of every non-blank line.
+
+    Args:
+        text: The text.
+        prefix: The text to put in front, or a number of spaces.
+
+    Returns:
+        The indented text; blank lines are left as they are. The same text
+        if there is nothing to add.
+    """
+
+    # 1. A number means that many spaces
+    if isinstance(prefix, int):
+        prefix = " " * prefix
+
+    # 2. Nothing to add — the very same text back
+    if prefix == "":
+        return text
+
+    # 3. Prefix the lines that have something on them
+    lines, has_end = split_lines(text)
+    indented = [line if is_blank(line) else prefix + line for line in lines]
+
+    return join_lines(indented, has_end)
+
+
+_DESIGN_NOTES = """
+# indent — Move a Block to the Right
+
+## Purpose
+The opposite of `dedent`. Put a function body into a class, a snippet into a
+Markdown list, a quoted text behind `"> "`.
+
+## Blank Lines
+Left alone, so no line is made of spaces only. That also keeps the step
+reversible: `dedent(indent(text))` gives back the text for ordinary content.
+
+## Number or Text
+`indent(text, 2)` is two spaces, `indent(text, "> ")` is a quote mark.
+"""
+
+
+# >>> src/simplibs/text/logic/decorate/truncate.py
+from simplibs.types import int_positive
+from simplibs.validate import validate_call
+# Outers
+from .._common.helpers import split_lines
+# Inners
+from ._validations import raise_missing_limit_error
+
+
+@validate_call
+def truncate(
+    text: str,
+    *,
+    max_lines: int_positive | None = None,
+    max_chars: int_positive | None = None,
+    marker: str = "… (truncated)",
+) -> str:
+    """Shorten a text to a number of lines and / or characters and say so.
+
+    Args:
+        text: The text.
+        max_lines: The most lines to keep.
+        max_chars: The most characters to keep. Counted after `max_lines` was applied.
+        marker: A line added after a shortened text; `""` adds nothing.
+
+    Returns:
+        The shortened text followed by the marker on its own line; the same
+        text if it already fits.
+
+    Raises:
+        ParamError: If neither limit is given.
+    """
+
+    # 1. A limit is required
+    if max_lines is None and max_chars is None:
+        raise_missing_limit_error()
+
+    # 2. Lines first
+    shortened = text
+    was_cut = False
+    if max_lines is not None:
+        lines, _ = split_lines(text)
+        if len(lines) > max_lines:
+            shortened = "\n".join(lines[:max_lines])
+            was_cut = True
+
+    # 3. Then characters
+    if max_chars is not None and len(shortened) > max_chars:
+        shortened = shortened[:max_chars]
+        was_cut = True
+
+    # 4. Fits as it is — the very same text back
+    if not was_cut:
+        return text
+
+    return shortened + ("\n" + marker if marker else "")
+
+
+_DESIGN_NOTES = """
+# truncate — Short, and Honest About It
+
+## Purpose
+Keep a long file or a log from flooding a prompt or a report. The marker tells
+the reader that something is missing instead of letting the text just stop.
+
+## Order
+Lines are cut first, characters second, so `max_chars` is a hard ceiling
+on what remains. It may cut in the middle of a word or a line; for a clean cut
+use `max_lines` alone.
+
+## The Marker
+Not counted into `max_chars`. It stands on its own line, so a text that was cut
+in the middle of a line still ends with a clean line. `marker=""` cuts silently.
+
+## Final Newline
+A shortened text does not end with the original's newline: the marker (or the cut)
+is the end.
+"""
+
+
+# >>> src/simplibs/text/logic/decorate/wrap.py
+import textwrap
+from simplibs.types import int_positive
+from simplibs.validate import validate_call
+# Outers
+from .._common.helpers import is_blank, join_lines, split_lines
+
+
+@validate_call
+def wrap(
+    text: str,
+    width: int_positive = 80,
+    *,
+    break_long_words: bool = False,
+) -> str:
+    """Wrap lines that are longer than `width`, keeping each line's indentation.
+
+    Args:
+        text: The text.
+        width: The longest allowed line.
+        break_long_words: Split a single word that is longer than the line.
+            By default such a word stays whole on its own line.
+
+    Returns:
+        The text with long lines wrapped; lines that fit are untouched.
+    """
+
+    # 1. Wrap line by line; a line that fits (or is blank) is not touched at all
+    lines, has_end = split_lines(text)
+    wrapped: list[str] = []
+    for line in lines:
+        if len(line) <= width or is_blank(line):
+            wrapped.append(line)
+            continue
+
+        # 1.1 The continuation lines get the same indentation as the first
+        lead = line[:len(line) - len(line.lstrip())]
+        wrapped.append(
+            textwrap.fill(
+                line.strip(),
+                width=width,
+                initial_indent=lead,
+                subsequent_indent=lead,
+                break_long_words=break_long_words,
+                break_on_hyphens=False,
+                expand_tabs=False,
+                replace_whitespace=False,
+            )
+        )
+
+    # 2. Nothing wrapped — the very same text back
+    if wrapped == lines:
+        return text
+
+    return join_lines(wrapped, has_end)
+
+
+_DESIGN_NOTES = """
+# wrap — Long Lines, Short Lines
+
+## Purpose
+Make prose and comments fit a width without ruining indentation.
+
+## What It Does Not Touch
+A line that already fits keeps every character, tabs and inner spaces included.
+Only an overlong line is rebuilt, and then without changing tabs and whitespace
+inside it (`expand_tabs` and `replace_whitespace` are off).
+
+## No Breaking at Hyphens
+`textwrap` splits `kebab-case-name` at its hyphens by default. In code and
+identifiers that changes meaning, so words break only at whitespace.
+
+## Long Words
+A word longer than `width` (a URL) stays whole by default; `break_long_words=True`
+splits it. Better a long line than a broken link.
+
+## Width and Tabs
+A tab counts as one character, so a line indented with tabs is measured shorter
+than it looks.
+"""

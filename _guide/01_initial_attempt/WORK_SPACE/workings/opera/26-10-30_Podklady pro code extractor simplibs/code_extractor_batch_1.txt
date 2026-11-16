@@ -1,0 +1,1314 @@
+# >>> src/simplibs/code_extractor/py.typed
+
+# >>> src/simplibs/code_extractor/annotations/OnError.py
+from typing import Literal
+
+
+OnError = Literal["raise", "keep"]
+"""What a Python step does with a source it cannot read: raise a card, or return the text unchanged."""
+
+
+_DESIGN_NOTES = """
+# OnError — What to Do With a Source That Is Not Valid
+
+## Purpose
+The type of the `on_error` option of the Python steps: a file that is not valid
+Python (an old Python 2 file, a template with `{{ }}` in it, a half-written
+module) cannot be read by `ast` or `tokenize`.
+
+## The Two Answers
+* `"raise"` — the step raises a card. The extractor marks that file `error`,
+  names the reason in the report and goes on with the next file. The default:
+  nothing is hidden.
+* `"keep"` — the text comes back unchanged and nothing is said. For your own
+  profile, when "not cleaned" is better than "not there".
+
+## Why a Literal
+A typo (`"Raise"`, `"ignore"`) fails at the signature, not deep inside a step.
+"""
+
+
+# >>> src/simplibs/code_extractor/annotations/Span.py
+Span = tuple[int, int]
+"""A range of characters in a text: `(start, end)`, half-open — `text[start:end]` is the range."""
+
+
+_DESIGN_NOTES = """
+# Span — A Range of Characters
+
+## Purpose
+Everything that FINDS what to cut (`tokenize`, `ast`, the JavaScript scanner)
+answers with spans, and `simplibs.text.remove_spans` cuts them.
+
+## Why Half-Open
+`end` is excluded, exactly as in `re.Match.span()`, in `ast` offsets and in a
+slice, so a value can be passed on without adding or subtracting one.
+
+## Characters, Not Bytes
+`ast` reports columns in UTF-8 bytes; the steps convert them before they make
+a span. A span is always a range of characters of the text it was found in.
+"""
+
+
+# >>> src/simplibs/code_extractor/annotations/__init__.py
+from .OnError import OnError
+from .Span import Span
+
+
+_DESIGN_NOTES = """
+# annotations — Shared Types of simplibs-code-extractor
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component | Type    | Description                                                           |
+| :-------- | :------ | :-------------------------------------------------------------------- |
+| `OnError` | Literal | `"raise"` or `"keep"`: what a Python step does with an invalid source. |
+| `Span`    | Alias   | A half-open range of characters `(start, end)`.                       |
+"""
+
+
+# >>> src/simplibs/code_extractor/constants/PYTHON_SUFFIXES.py
+from typing import Final
+
+
+PYTHON_SUFFIXES: Final[tuple[str, ...]] = (".py",)
+"""The suffixes of Python source files."""
+
+
+_DESIGN_NOTES = """
+# PYTHON_SUFFIXES — What Counts as Python Source
+
+## Purpose
+One place for the suffixes the Python rules and profiles look for.
+
+## Only `.py`
+Stub files (`.pyi`) and Windows scripts (`.pyw`) are not source to read: a
+stub only repeats the signatures of a module that is in the output anyway.
+"""
+
+
+# >>> src/simplibs/code_extractor/constants/JS_SUFFIXES.py
+from typing import Final
+
+
+JS_SUFFIXES: Final[tuple[str, ...]] = (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs")
+"""The suffixes of JavaScript and TypeScript source files."""
+
+
+_DESIGN_NOTES = """
+# JS_SUFFIXES — What Counts as JavaScript or TypeScript
+
+## Purpose
+The React rules choose files by these suffixes and the React profiles choose
+the steps by them (the extractor gives a step the text only, never the path).
+
+## `.mjs` and `.cjs`
+ES modules and CommonJS files with an explicit module type. The old code did
+not know them.
+"""
+
+
+# >>> src/simplibs/code_extractor/constants/VCS_DIR_NAMES.py
+from typing import Final
+
+
+VCS_DIR_NAMES: Final[tuple[str, ...]] = (".git", ".svn", ".hg", "node_modules", "tmp")
+"""Names of folders that hold version-control data, installed packages or temporary files."""
+
+
+_DESIGN_NOTES = """
+# VCS_DIR_NAMES — Folders That Are Never the Project
+
+## Purpose
+The names behind `VCS_DIRS`, the second line of defence of the strict rules.
+
+## Why It Is Not Enough to Trust the Scan
+`simplibs-path` already skips `.git`, `node_modules` and the like while it
+walks a folder. The strict rules say it once more, so they are right on their
+own as well — for a path list that came from somewhere else, or a scan run
+with the default ignore names switched off.
+"""
+
+
+# >>> src/simplibs/code_extractor/constants/VENV_DIR_NAMES.py
+from typing import Final
+
+
+VENV_DIR_NAMES: Final[tuple[str, ...]] = ("venv", ".venv", "env", "virtualenv")
+"""Names under which a Python virtual environment usually lives."""
+
+
+_DESIGN_NOTES = """
+# VENV_DIR_NAMES — Where Installed Packages Hide
+
+## Purpose
+The names behind `VENV_DIRS`. A virtual environment holds thousands of files
+that are not the project.
+
+## Known Limit
+A folder called `env` that is something else (a settings package, say) is
+excluded by the strict rules. The base rules do not look at these names.
+"""
+
+
+# >>> src/simplibs/code_extractor/constants/OUTPUT_DIR_NAMES.py
+from typing import Final
+
+
+OUTPUT_DIR_NAMES: Final[tuple[str, ...]] = ("build", "dist", "out")
+"""Names of folders that hold generated build output."""
+
+
+_DESIGN_NOTES = """
+# OUTPUT_DIR_NAMES — Generated, Not Written
+
+## Purpose
+The names behind `OUTPUT_DIRS`. Build output repeats the source in another
+shape; reading it twice only costs tokens.
+"""
+
+
+# >>> src/simplibs/code_extractor/constants/PYTHON_TEST_DIR_NAMES.py
+from typing import Final
+
+
+PYTHON_TEST_DIR_NAMES: Final[tuple[str, ...]] = ("tests", "test")
+"""Names of folders that hold Python tests."""
+
+
+_DESIGN_NOTES = """
+# PYTHON_TEST_DIR_NAMES — Where Python Tests Live
+
+## Purpose
+Used by `PYTHON_TESTS`: every file in a folder with one of these names is a
+test, whatever the file is called.
+
+## Whole Names Only
+A folder is compared as a whole (`tests`), never as a part of a name, so
+`contest` or `latest` are not tests.
+"""
+
+
+# >>> src/simplibs/code_extractor/constants/PYTHON_CONFIG_NAMES.py
+from typing import Final
+
+
+PYTHON_CONFIG_NAMES: Final[tuple[str, ...]] = (
+    "setup.py",
+    "setup.cfg",
+    "pyproject.toml",
+    "Pipfile",
+    "Pipfile.lock",
+    "requirements.txt",
+    "tox.ini",
+    "pytest.ini",
+)
+"""File names of Python project configuration."""
+
+
+_DESIGN_NOTES = """
+# PYTHON_CONFIG_NAMES — Packaging, Not Logic
+
+## Purpose
+Used by `PYTHON_CONFIG`. These files describe how the project is built and
+tested; they are not what it does.
+
+## Case
+Names are compared exactly. `Pipfile` is written with a capital letter by the
+tool that owns it.
+"""
+
+
+# >>> src/simplibs/code_extractor/constants/REACT_TEST_DIR_NAMES.py
+from typing import Final
+
+
+REACT_TEST_DIR_NAMES: Final[tuple[str, ...]] = ("__tests__", "__mocks__", "e2e", "tests", "test", "coverage")
+"""Names of folders that hold JavaScript and TypeScript tests, mocks and coverage reports."""
+
+
+_DESIGN_NOTES = """
+# REACT_TEST_DIR_NAMES — Where JavaScript Tests Live
+
+## Purpose
+Used by `REACT_TESTS`. `coverage` is not a test, but it is generated from them
+and has no place in a reading of the source.
+"""
+
+
+# >>> src/simplibs/code_extractor/constants/REACT_CONFIG_NAMES.py
+from typing import Final
+
+
+REACT_CONFIG_NAMES: Final[tuple[str, ...]] = (
+    "package.json",
+    "package-lock.json",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    "tsconfig.json",
+    "next.config.js",
+    "next.config.ts",
+    "tailwind.config.js",
+    "tailwind.config.ts",
+    "postcss.config.js",
+    "vite.config.ts",
+    "webpack.config.js",
+    "babel.config.js",
+    "jest.config.js",
+    "jest.config.ts",
+    ".eslintrc.js",
+    ".prettierrc",
+)
+"""File names of JavaScript and TypeScript project configuration."""
+
+
+_DESIGN_NOTES = """
+# REACT_CONFIG_NAMES — Tooling, Not Components
+
+## Purpose
+Used by `REACT_CONFIG`. Build, lint and test tool settings.
+
+## The Dot Files
+`.eslintrc.js` and `.prettierrc` start with a dot, so `react_base()` already
+leaves them out; they are named here so the strict exclusion is complete for
+a profile with an own, wider `include`.
+"""
+
+
+# >>> src/simplibs/code_extractor/constants/REACT_ASSET_DIR_NAMES.py
+from typing import Final
+
+
+REACT_ASSET_DIR_NAMES: Final[tuple[str, ...]] = ("public", "static", "assets")
+"""Names of folders that hold files served as they are (images, fonts, static scripts)."""
+
+
+_DESIGN_NOTES = """
+# REACT_ASSET_DIR_NAMES — Served, Not Compiled
+
+## Purpose
+Used by `REACT_STRICT_EXCLUDE`. A script in `public/` is copied to the site
+untouched; it is not part of the application's source.
+"""
+
+
+# >>> src/simplibs/code_extractor/constants/__init__.py
+from .JS_SUFFIXES import JS_SUFFIXES
+from .OUTPUT_DIR_NAMES import OUTPUT_DIR_NAMES
+from .PYTHON_CONFIG_NAMES import PYTHON_CONFIG_NAMES
+from .PYTHON_SUFFIXES import PYTHON_SUFFIXES
+from .PYTHON_TEST_DIR_NAMES import PYTHON_TEST_DIR_NAMES
+from .REACT_ASSET_DIR_NAMES import REACT_ASSET_DIR_NAMES
+from .REACT_CONFIG_NAMES import REACT_CONFIG_NAMES
+from .REACT_TEST_DIR_NAMES import REACT_TEST_DIR_NAMES
+from .VCS_DIR_NAMES import VCS_DIR_NAMES
+from .VENV_DIR_NAMES import VENV_DIR_NAMES
+
+
+_DESIGN_NOTES = """
+# constants — Fixed Values of simplibs-code-extractor
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component               | Type     | Description                                                   |
+| :---------------------- | :------- | :------------------------------------------------------------ |
+| `JS_SUFFIXES`           | Constant | Suffixes of JavaScript and TypeScript files.                  |
+| `OUTPUT_DIR_NAMES`      | Constant | Folders of generated build output.                            |
+| `PYTHON_CONFIG_NAMES`   | Constant | File names of Python project configuration.                   |
+| `PYTHON_SUFFIXES`       | Constant | Suffixes of Python files.                                     |
+| `PYTHON_TEST_DIR_NAMES` | Constant | Folders that hold Python tests.                               |
+| `REACT_ASSET_DIR_NAMES` | Constant | Folders of files served as they are.                          |
+| `REACT_CONFIG_NAMES`    | Constant | File names of JavaScript tooling configuration.               |
+| `REACT_TEST_DIR_NAMES`  | Constant | Folders of JavaScript tests, mocks and coverage.              |
+| `VCS_DIR_NAMES`         | Constant | Folders of version control, installed packages and temp data. |
+| `VENV_DIR_NAMES`        | Constant | Folders of Python virtual environments.                       |
+
+## Layering & Design
+- Every value is a tuple of plain strings: the rules are built from them in `file_rules`.
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/_validations/raise_invalid_operand_error.py
+from typing import Any, NoReturn
+from simplibs.exception import ParamError
+
+
+def raise_invalid_operand_error(rule: Any) -> NoReturn:
+    """Raise ParamError when the operand of a folder-name rule is not a rule or a function.
+
+    Args:
+        rule: What was given instead of a rule.
+    """
+
+    # 1. Raise structured ParamError wrapping a TypeError
+    raise ParamError(
+        error_name="CODE_EXTRACTOR_ANY_PARENT_NAME_IS_OPERAND_INVALID",
+        label="rule",
+        value=rule,
+        problem=f"A rule or a function of one string was expected, got {type(rule).__name__}.",
+        expected="A Rule such as Equals('tests'), or a callable that takes a folder name and returns a bool.",
+        how_to_fix=(
+            "Pass a rule from simplibs-rules: AnyParentNameIs(Equals('tests')).",
+            "Or a function: AnyParentNameIs(lambda name: name.startswith('_')).",
+        ),
+        exception=TypeError,
+    )
+
+
+_DESIGN_NOTES = """
+# raise_invalid_operand_error — A Rule Needs Something to Judge By
+
+## Purpose
+`AnyParentNameIs(None)` or `AnyParentNameIs("tests")` can never work. The card
+is raised when the rule is built, so the mistake is seen at the line that made
+it, not at the first file that is judged.
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/_validations/raise_no_values_error.py
+from typing import NoReturn
+from simplibs.exception import ParamError
+
+
+def raise_no_values_error() -> NoReturn:
+    """Raise ParamError when `one_of` is called without a single value."""
+
+    # 1. Raise structured ParamError wrapping a ValueError
+    raise ParamError(
+        error_name="CODE_EXTRACTOR_ONE_OF_NO_VALUES",
+        label="values",
+        value=(),
+        problem="No value was given, so there is nothing a name could equal.",
+        expected="At least one value.",
+        how_to_fix=("Pass the values a name may have: one_of('tests', 'test').",),
+        exception=ValueError,
+    )
+
+
+_DESIGN_NOTES = """
+# raise_no_values_error — "One Of Nothing" Is a Mistake
+
+## Purpose
+A rule that accepts one of no values would silently reject everything. The
+rules of this library are built from constant tuples, so this card only shows
+when somebody empties one of them.
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/_validations/__init__.py
+from .raise_invalid_operand_error import raise_invalid_operand_error
+from .raise_no_values_error import raise_no_values_error
+
+
+_DESIGN_NOTES = """
+# _validations — Cards of the File Rules
+
+Private. Plain imports, no `__all__`.
+
+## Internal Components Registry
+
+| Component                      | Type     | Description                                                  |
+| :----------------------------- | :------- | :----------------------------------------------------------- |
+| `raise_invalid_operand_error`  | Function | The operand of `AnyParentNameIs` is neither a rule nor a callable. |
+| `raise_no_values_error`        | Function | `one_of` was called without a value.                          |
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/_helpers/one_of.py
+from functools import reduce
+from simplibs.rules import Equals, Rule
+# Outers
+from .._validations import raise_no_values_error
+
+
+def one_of(*values: str) -> Rule:
+    """Build a rule that accepts a string equal to any of the given values.
+
+    Args:
+        *values: The accepted strings.
+
+    Returns:
+        `Equals(a) | Equals(b) | ...`; it describes itself as `equal to 'a' | equal to 'b'`.
+
+    Raises:
+        ParamError: If no value is given.
+    """
+
+    # 1. Nothing to choose from is a mistake
+    if not values:
+        raise_no_values_error()
+
+    # 2. One equality per value, joined with `|`
+    return reduce(lambda left, right: left | right, (Equals(value) for value in values))
+
+
+_DESIGN_NOTES = """
+# one_of — A Set of Names as One Rule
+
+## Purpose
+`NameIs(one_of("setup.py", "tox.ini"))`: the names of a constant tuple become
+a rule that composes with `&`, `|` and `~` like any other.
+
+## Why Not a Plain `in`
+`NameIs(lambda name: name in NAMES)` works, but a function cannot describe
+itself: a failed validation would say "lambda". Built from `Equals`, the rule
+reads `name: (equal to 'setup.py' | equal to 'tox.ini')`.
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/_helpers/__init__.py
+from .one_of import one_of
+
+
+_DESIGN_NOTES = """
+# _helpers — Small Tools of the File Rules
+
+Private. Plain imports, no `__all__`.
+
+## Internal Components Registry
+
+| Component | Type     | Description                                          |
+| :-------- | :------- | :--------------------------------------------------- |
+| `one_of`  | Function | A rule accepting a string equal to any given value.  |
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/AnyParentNameIs.py
+import os
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+from simplibs.exception import ValidationError
+from simplibs.rules import Rule
+# Inners
+from ._validations import raise_invalid_operand_error
+
+
+class AnyParentNameIs(Rule):
+    """The name of at least one folder above the path must satisfy the given rule.
+
+    Rule:
+        any(rule(name) for name in the names of the folders above the path)
+
+    Example:
+        AnyParentNameIs(Equals("tests")).is_valid("src/tests/unit/a.py")   # True
+        AnyParentNameIs(Equals("tests")).is_valid("src/a_tests.py")        # False
+    """
+
+    __slots__ = ("rule",)
+
+    def __init__(self, rule: Rule | Callable[[str], bool]) -> None:
+
+        # 1. A rule, or a plain function of one string
+        if not callable(rule):
+            raise_invalid_operand_error(rule)
+
+        # 2. Keep it
+        self.rule = rule
+
+    @staticmethod
+    def _parent_names(value: Any) -> tuple[str, ...]:
+        """The names of the folders above `value`, nearest the root first; empty if it is not a path."""
+
+        # 1. Only a string or a path-like object can be a path
+        if not isinstance(value, (str, os.PathLike)):
+            return ()
+        try:
+            path = Path(value)
+        except (TypeError, ValueError):
+            return ()
+
+        # 2. Everything but the last part is a folder; the root or drive is not a folder name
+        names = path.parts[:-1]
+        if path.anchor:
+            names = names[1:]
+        return names
+
+    def is_valid(self, value: Any) -> bool:
+
+        # 1. The first folder that satisfies the rule decides
+        for name in self._parent_names(value):
+            try:
+                if self.rule(name):
+                    return True
+            except Exception:
+                # A rule that cannot judge a name has not accepted it
+                continue
+
+        return False
+
+    def build_exception(self, value: Any, value_name: str | None = None, context: str | None = None) -> Exception:
+
+        # 1. What is wrong: not a path at all, a path without folders, or no folder that fits
+        names = self._parent_names(value)
+        wanted = self._describe_rule()
+        if not isinstance(value, (str, os.PathLike)):
+            problem, exception = f"{value!r} is not a path.", TypeError
+        elif not names:
+            problem, exception = f"The path {str(value)!r} has no folder above it to judge.", ValueError
+        else:
+            problem, exception = f"No folder name in {list(names)!r} satisfies the rule.", ValueError
+
+        # 2. The card
+        return ValidationError(
+            error_name="CODE_EXTRACTOR_ANY_PARENT_NAME_IS_ERROR",
+            label=f"{value_name}.parent names" if value_name else "parent names",
+            value=value,
+            problem=problem,
+            expected=f"A path with a folder above it whose name is: {wanted}.",
+            how_to_fix=(
+                "Check the folder names in the path.",
+                "Judge the folder directly above the file with ParentNameIs, if only that one matters.",
+            ),
+            context=context,
+            exception=exception,
+        )
+
+    def _describe_rule(self) -> str:
+        """The wrapped rule in words; a compound one is put in parentheses."""
+
+        # 1. A rule describes itself; a function has only its name
+        try:
+            text = self.rule.describe() if isinstance(self.rule, Rule) else getattr(self.rule, "__name__", "function")
+        except Exception:
+            text = type(self.rule).__name__
+
+        # 2. `a | b` inside a longer text would read as a different sentence
+        if " | " in text or " & " in text:
+            return f"({text})"
+        return text
+
+    def describe(self) -> str:
+        return f"any parent name: {self._describe_rule()}"
+
+
+_DESIGN_NOTES = """
+# AnyParentNameIs — A Folder Anywhere in the Path
+
+## Purpose
+`simplibs-path` has `ParentNameIs`, which looks only at the folder DIRECTLY
+above a file. "Somewhere inside a `tests` folder" or "somewhere inside
+`node_modules`" needs every folder above it. This is the rule that does that;
+it takes the place of `.in_folders()` of the old code.
+
+## Folders Only, Never the File
+The last part of the path is the file, so `AnyParentNameIs(Equals("tests"))`
+is false for a file called `tests`. The root or the drive (`/`, `C:\\`) is not a
+folder name either and is skipped.
+
+## Judged on the Path It Is Given
+The extractor hands its rules a path RELATIVE to the source folder. A project
+that lives in `/home/me/tests/proj` is therefore not excluded as a whole:
+`tests` is above the source, not inside it.
+
+## Never Raises
+`is_valid` answers `False` for something that is not a path, and also for a
+folder name that makes the wrapped function raise: a rule that cannot judge
+has not accepted. The reason is in the card `build_exception` builds.
+
+## The Description
+`any parent name: equal to 'tests'` — a compound operand is put in
+parentheses, as `NameIs` and `ParentNameIs` do.
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/atomic/DOT_NAME.py
+from typing import Final
+from simplibs.path.rules import NameIs
+from simplibs.rules import Rule, StartsWith
+
+
+DOT_NAME: Final[Rule] = NameIs(StartsWith("."))
+"""The file name starts with a dot (`.env`, `.hidden.py`)."""
+
+
+_DESIGN_NOTES = """
+# DOT_NAME — Hidden by Convention
+
+## Purpose
+Dot files are settings and tool state, not source. Used by both base rules.
+
+## Name Only
+Only the name of the file is judged. A visible file inside a `.cache` folder
+is not hidden by this rule (the strict exclusions look at folders).
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/atomic/UNDERSCORE_NAME.py
+from typing import Final
+from simplibs.path.rules import NameIs
+from simplibs.rules import Rule, StartsWith
+
+
+UNDERSCORE_NAME: Final[Rule] = NameIs(StartsWith("_"))
+"""The file name starts with an underscore (`_app.tsx`, `_helpers.js`)."""
+
+
+_DESIGN_NOTES = """
+# UNDERSCORE_NAME — Private by Convention
+
+## Purpose
+In JavaScript projects a leading underscore marks a private helper, and in
+Next.js `_app.tsx` and `_document.tsx` are central. `react_base()` decides by
+its `include_underscore` option whether they are taken.
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/atomic/INDEX_NAME.py
+from typing import Final
+from simplibs.path.rules import NameIs
+from simplibs.rules import Rule, StartsWith
+
+
+INDEX_NAME: Final[Rule] = NameIs(StartsWith("index."))
+"""The file name is `index` with any suffix (`index.js`, `index.tsx`)."""
+
+
+_DESIGN_NOTES = """
+# INDEX_NAME — The Door of a Folder
+
+## Purpose
+`index.*` usually only re-exports, but a root `index.js` is often the entry
+of the whole application. `react_base()` decides by its `include_index` option.
+
+## The Dot Is Part of the Prefix
+`index.` and not `index`, so `indexer.js` and `index-utils.ts` are not index
+files.
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/atomic/INIT_NAME.py
+from typing import Final
+from simplibs.path.rules import NameIs
+from simplibs.rules import Equals, Rule
+
+
+INIT_NAME: Final[Rule] = NameIs(Equals("__init__.py"))
+"""The file is called `__init__.py`."""
+
+
+_DESIGN_NOTES = """
+# INIT_NAME — The Face of a Package
+
+## Purpose
+`__init__.py` holds the public names and `__all__` of a package, so it is
+usually the best single file for understanding one. `python_base()` takes it
+unless `include_init=False`.
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/atomic/MAIN_NAME.py
+from typing import Final
+from simplibs.path.rules import NameIs
+from simplibs.rules import Equals, Rule
+
+
+MAIN_NAME: Final[Rule] = NameIs(Equals("__main__.py"))
+"""The file is called `__main__.py`."""
+
+
+_DESIGN_NOTES = """
+# MAIN_NAME — What Runs With `python -m`
+
+## Purpose
+The entry point of a package. `python_base()` takes it unless
+`include_main=False`.
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/atomic/IN_DUNDER_DIR.py
+from typing import Final
+from simplibs.rules import Rule, StartsWith
+# Outers
+from ..AnyParentNameIs import AnyParentNameIs
+
+
+IN_DUNDER_DIR: Final[Rule] = AnyParentNameIs(StartsWith("__"))
+"""Some folder above the file has a name that starts with two underscores (`__pycache__`)."""
+
+
+_DESIGN_NOTES = """
+# IN_DUNDER_DIR — Folders Python Makes by Itself
+
+## Purpose
+`__pycache__` and `__pypackages__` hold what the interpreter produced, never
+source. Used by `python_base()`.
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/atomic/VCS_DIRS.py
+from typing import Final
+from simplibs.rules import Rule
+# Outers
+from ...constants import VCS_DIR_NAMES
+from .._helpers import one_of
+from ..AnyParentNameIs import AnyParentNameIs
+
+
+VCS_DIRS: Final[Rule] = AnyParentNameIs(one_of(*VCS_DIR_NAMES))
+"""The file lies inside a version-control, installed-packages or temporary folder."""
+
+
+_DESIGN_NOTES = """
+# VCS_DIRS — Not the Project's Own Files
+
+## Purpose
+Part of both strict exclusions. See `VCS_DIR_NAMES` for the names and for why
+it repeats what the scan already skips.
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/atomic/VENV_DIRS.py
+from typing import Final
+from simplibs.rules import Rule
+# Outers
+from ...constants import VENV_DIR_NAMES
+from .._helpers import one_of
+from ..AnyParentNameIs import AnyParentNameIs
+
+
+VENV_DIRS: Final[Rule] = AnyParentNameIs(one_of(*VENV_DIR_NAMES))
+"""The file lies inside a Python virtual environment folder."""
+
+
+_DESIGN_NOTES = """
+# VENV_DIRS — The Interpreter's Own Packages
+
+## Purpose
+Part of the strict Python exclusion. See `VENV_DIR_NAMES` for the names and
+the known limit.
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/atomic/OUTPUT_DIRS.py
+from typing import Final
+from simplibs.rules import Rule
+# Outers
+from ...constants import OUTPUT_DIR_NAMES
+from .._helpers import one_of
+from ..AnyParentNameIs import AnyParentNameIs
+
+
+OUTPUT_DIRS: Final[Rule] = AnyParentNameIs(one_of(*OUTPUT_DIR_NAMES))
+"""The file lies inside a build-output folder."""
+
+
+_DESIGN_NOTES = """
+# OUTPUT_DIRS — Generated Files
+
+## Purpose
+Part of both strict exclusions. See `OUTPUT_DIR_NAMES`.
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/atomic/__init__.py
+from .DOT_NAME import DOT_NAME
+from .INDEX_NAME import INDEX_NAME
+from .INIT_NAME import INIT_NAME
+from .IN_DUNDER_DIR import IN_DUNDER_DIR
+from .MAIN_NAME import MAIN_NAME
+from .OUTPUT_DIRS import OUTPUT_DIRS
+from .UNDERSCORE_NAME import UNDERSCORE_NAME
+from .VCS_DIRS import VCS_DIRS
+from .VENV_DIRS import VENV_DIRS
+
+
+_DESIGN_NOTES = """
+# atomic — The Shared Pieces of the File Rules
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component         | Type | Description                                                  |
+| :---------------- | :--- | :----------------------------------------------------------- |
+| `DOT_NAME`        | Rule | The name starts with a dot.                                  |
+| `INDEX_NAME`      | Rule | The name is `index.` plus a suffix.                          |
+| `INIT_NAME`       | Rule | The name is `__init__.py`.                                   |
+| `IN_DUNDER_DIR`   | Rule | A folder above the file starts with two underscores.         |
+| `MAIN_NAME`       | Rule | The name is `__main__.py`.                                   |
+| `OUTPUT_DIRS`     | Rule | A folder above the file is a build-output folder.            |
+| `UNDERSCORE_NAME` | Rule | The name starts with an underscore.                          |
+| `VCS_DIRS`        | Rule | A folder above the file is a VCS, packages or temp folder.   |
+| `VENV_DIRS`       | Rule | A folder above the file is a virtual environment.            |
+
+## Layering & Design
+- Every piece is one rule of one idea; the language folders only combine them.
+- Language-neutral: `python` and `react` both import from here, never from each other.
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/python/python_base.py
+from simplibs.path.rules import HasSuffix
+from simplibs.rules import Rule
+from simplibs.validate import validate_call
+# Outers
+from ...constants import PYTHON_SUFFIXES
+from ..atomic import DOT_NAME, IN_DUNDER_DIR, INIT_NAME, MAIN_NAME
+
+
+@validate_call
+def python_base(*, include_init: bool = True, include_main: bool = True) -> Rule:
+    """Build the rule that picks the Python files worth reading.
+
+    Python files, without dot files and without anything inside a folder such
+    as `__pycache__`.
+
+    Args:
+        include_init: Take `__init__.py`. Switch off to read only the modules.
+        include_main: Take `__main__.py`. Switch off to leave the entry point out.
+
+    Returns:
+        A rule on the path relative to the source folder.
+    """
+
+    # 1. The core: Python files that are not hidden and not interpreter products
+    rule = HasSuffix(*PYTHON_SUFFIXES) & ~DOT_NAME & ~IN_DUNDER_DIR
+
+    # 2. The two package files, unless asked to leave them out
+    if not include_init:
+        rule = rule & ~INIT_NAME
+    if not include_main:
+        rule = rule & ~MAIN_NAME
+
+    return rule
+
+
+_DESIGN_NOTES = """
+# python_base — Which Python Files Are Source
+
+## Purpose
+The `include` of every Python profile, with two switches for the files the old
+code always dropped.
+
+## What Changed From the Old `PythonBase`
+The old rule excluded every file whose name starts with two underscores.
+That took away `__init__.py`, which holds the public names of a package, and
+`__main__.py`, the entry point. Now both are taken by default; the switches
+bring back the old behaviour. Other names of that kind (`__version__.py`,
+`__about__.py`) are ordinary modules and are taken as well.
+
+## Folders
+A folder whose name starts with two underscores is still left out
+(`__pycache__`, `__pypackages__`): it holds what the interpreter made.
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/python/PYTHON_BASE.py
+from typing import Final
+from simplibs.rules import Rule
+# Inners
+from .python_base import python_base
+
+
+PYTHON_BASE: Final[Rule] = python_base()
+"""The default rule for Python files worth reading: `__init__.py` and `__main__.py` included."""
+
+
+_DESIGN_NOTES = """
+# PYTHON_BASE — The Default Choice of Python Files
+
+## Purpose
+`python_base()` with its defaults, built once. Every Python profile of this
+library uses it as `include`.
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/python/PYTHON_TESTS.py
+from typing import Final
+from simplibs.path.rules import NameIs
+from simplibs.rules import Regex, Rule
+# Outers
+from ...constants import PYTHON_TEST_DIR_NAMES
+from .._helpers import one_of
+from ..AnyParentNameIs import AnyParentNameIs
+
+
+PYTHON_TESTS: Final[Rule] = (
+    NameIs(Regex(r"^(test_.*|.*_tests?|tests?|conftest)\.py$"))
+    | AnyParentNameIs(one_of(*PYTHON_TEST_DIR_NAMES))
+)
+"""The file is a Python test: by its name (`test_a.py`, `a_test.py`, `tests.py`, `conftest.py`) or by its folder (`tests/`)."""
+
+
+_DESIGN_NOTES = """
+# PYTHON_TESTS — Recognising a Test by Its Name, Not by a Piece of It
+
+## Purpose
+Part of the strict Python exclusion.
+
+## Why a Pattern on the Whole Name
+The old rule asked whether the path CONTAINED `test`, and it threw away
+`latest_data.py`, `contest.py` and `attest.py`. The pattern is anchored at both
+ends: the name starts with `test_`, ends with `_test` or `_tests`, or is
+exactly `test`, `tests` or `conftest`, followed by `.py`.
+
+## Or Anywhere Inside a Tests Folder
+Every file in a folder called `tests` or `test` is a test helper at least.
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/python/PYTHON_CONFIG.py
+from typing import Final
+from simplibs.path.rules import NameIs
+from simplibs.rules import Rule
+# Outers
+from ...constants import PYTHON_CONFIG_NAMES
+from .._helpers import one_of
+
+
+PYTHON_CONFIG: Final[Rule] = NameIs(one_of(*PYTHON_CONFIG_NAMES))
+"""The file is Python project configuration (`setup.py`, `tox.ini`, `requirements.txt`...)."""
+
+
+_DESIGN_NOTES = """
+# PYTHON_CONFIG — How the Project Is Built
+
+## Purpose
+Part of the strict Python exclusion. `setup.py` is Python source, but it
+describes packaging; for reading what the project does, it is noise.
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/python/PYTHON_STRICT_EXCLUDE.py
+from typing import Final
+from simplibs.rules import Rule
+# Outers
+from ..atomic import OUTPUT_DIRS, VCS_DIRS, VENV_DIRS
+# Inners
+from .PYTHON_CONFIG import PYTHON_CONFIG
+from .PYTHON_TESTS import PYTHON_TESTS
+
+
+PYTHON_STRICT_EXCLUDE: Final[Rule] = PYTHON_TESTS | PYTHON_CONFIG | VENV_DIRS | OUTPUT_DIRS | VCS_DIRS
+"""Everything that is Python-looking but not the project's own logic: tests, configuration, environments, build output."""
+
+
+_DESIGN_NOTES = """
+# PYTHON_STRICT_EXCLUDE — Only What the Project Does
+
+## Purpose
+The `exclude` of the profile `python/src-clean`. The old code had a strict
+filter like this, but no profile ever used it.
+
+## How It Combines
+Used together with `PYTHON_BASE` as `include`: a file must be Python source
+and must not be any of these.
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/python/__init__.py
+from .PYTHON_BASE import PYTHON_BASE
+from .PYTHON_CONFIG import PYTHON_CONFIG
+from .PYTHON_STRICT_EXCLUDE import PYTHON_STRICT_EXCLUDE
+from .PYTHON_TESTS import PYTHON_TESTS
+from .python_base import python_base
+
+
+_DESIGN_NOTES = """
+# python — File Rules for Python Projects
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component               | Type     | Description                                                    |
+| :---------------------- | :------- | :------------------------------------------------------------- |
+| `PYTHON_BASE`           | Rule     | The default choice of Python files worth reading.              |
+| `PYTHON_CONFIG`         | Rule     | Project configuration files.                                   |
+| `PYTHON_STRICT_EXCLUDE` | Rule     | Tests, configuration, environments and build output.           |
+| `PYTHON_TESTS`          | Rule     | Test files, by name or by folder.                              |
+| `python_base`           | Function | Builds the base rule; switches for `__init__.py`, `__main__.py`. |
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/react/REACT_FILES.py
+from typing import Final
+from simplibs.path.rules import HasSuffix
+from simplibs.rules import Rule
+# Outers
+from ...constants import JS_SUFFIXES
+
+
+REACT_FILES: Final[Rule] = HasSuffix(*JS_SUFFIXES)
+"""The file is JavaScript or TypeScript (`.js .jsx .ts .tsx .mjs .cjs`)."""
+
+
+_DESIGN_NOTES = """
+# REACT_FILES — By Suffix Alone
+
+## Purpose
+The core of `react_base()`. HasSuffix compares case-insensitively and takes
+several suffixes at once.
+
+## Why "React" and Not "JavaScript"
+The system is called `react` (as in the old code), but the rule takes every
+JavaScript and TypeScript file: a Node project belongs here as well.
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/react/react_base.py
+from simplibs.rules import Rule
+from simplibs.validate import validate_call
+# Outers
+from ..atomic import DOT_NAME, INDEX_NAME, UNDERSCORE_NAME
+# Inners
+from .REACT_FILES import REACT_FILES
+
+
+@validate_call
+def react_base(*, include_index: bool = True, include_underscore: bool = True) -> Rule:
+    """Build the rule that picks the JavaScript and TypeScript files worth reading.
+
+    Args:
+        include_index: Take `index.*` files. Switch off to leave out the files that only re-export.
+        include_underscore: Take files whose name starts with `_` (`_app.tsx`). Switch off for private helpers only.
+
+    Returns:
+        A rule on the path relative to the source folder.
+    """
+
+    # 1. The core: JavaScript and TypeScript files that are not hidden
+    rule = REACT_FILES & ~DOT_NAME
+
+    # 2. The two kinds the old code always dropped, unless asked to leave them out
+    if not include_underscore:
+        rule = rule & ~UNDERSCORE_NAME
+    if not include_index:
+        rule = rule & ~INDEX_NAME
+
+    return rule
+
+
+_DESIGN_NOTES = """
+# react_base — Which JavaScript Files Are Source
+
+## Purpose
+The `include` of every React profile, with two switches.
+
+## What Changed From the Old `ReactBase`
+The old rule dropped every `index.*` and every `_*` file. In a real project
+that loses the root `index.js` (the entry of the application) and Next.js
+`pages/_app.tsx`. Both are taken by default now; the switches bring back the
+old behaviour.
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/react/REACT_BASE.py
+from typing import Final
+from simplibs.rules import Rule
+# Inners
+from .react_base import react_base
+
+
+REACT_BASE: Final[Rule] = react_base()
+"""The default rule for JavaScript and TypeScript files worth reading: `index.*` and `_*` included."""
+
+
+_DESIGN_NOTES = """
+# REACT_BASE — The Default Choice of JavaScript Files
+
+## Purpose
+`react_base()` with its defaults, built once. Every React profile of this
+library uses it as `include`.
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/react/REACT_TESTS.py
+from typing import Final
+from simplibs.path.rules import NameIs
+from simplibs.rules import Regex, Rule
+# Outers
+from ...constants import REACT_TEST_DIR_NAMES
+from .._helpers import one_of
+from ..AnyParentNameIs import AnyParentNameIs
+
+
+REACT_TESTS: Final[Rule] = (
+    NameIs(Regex(r"(^|[._-])(test|spec)s?([._-]|$)"))
+    | AnyParentNameIs(one_of(*REACT_TEST_DIR_NAMES))
+)
+"""The file is a JavaScript test: by its name (`a.test.js`, `a.spec.ts`) or by its folder (`__tests__/`)."""
+
+
+_DESIGN_NOTES = """
+# REACT_TESTS — A Test Is Named `test` or `spec` as a Whole Word
+
+## Purpose
+Part of the strict React exclusion.
+
+## Why a Pattern
+`test` or `spec` (with an optional `s`) must stand alone in the name:
+at the start, or after `.`, `-`, `_`, and followed by one of them or by the
+end. `App.test.tsx`, `a.spec.ts` and `test-utils.js` are tests; `latest.js`,
+`contest.tsx` and `inspector.ts` are not.
+
+## Or Inside a Test Folder
+`__tests__`, `__mocks__`, `e2e`, `tests`, `test` and `coverage`.
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/react/REACT_CONFIG.py
+from typing import Final
+from simplibs.path.rules import NameIs
+from simplibs.rules import Rule
+# Outers
+from ...constants import REACT_CONFIG_NAMES
+from .._helpers import one_of
+
+
+REACT_CONFIG: Final[Rule] = NameIs(one_of(*REACT_CONFIG_NAMES))
+"""The file is JavaScript tooling configuration (`package.json`, `tsconfig.json`, `vite.config.ts`...)."""
+
+
+_DESIGN_NOTES = """
+# REACT_CONFIG — Tooling, Not Components
+
+## Purpose
+Part of the strict React exclusion. See `REACT_CONFIG_NAMES`.
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/react/REACT_ASSET_DIRS.py
+from typing import Final
+from simplibs.rules import Rule
+# Outers
+from ...constants import REACT_ASSET_DIR_NAMES
+from .._helpers import one_of
+from ..AnyParentNameIs import AnyParentNameIs
+
+
+REACT_ASSET_DIRS: Final[Rule] = AnyParentNameIs(one_of(*REACT_ASSET_DIR_NAMES))
+"""The file lies inside a folder of files served as they are (`public`, `static`, `assets`)."""
+
+
+_DESIGN_NOTES = """
+# REACT_ASSET_DIRS — Copied, Not Compiled
+
+## Purpose
+Part of the strict React exclusion. See `REACT_ASSET_DIR_NAMES`.
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/react/REACT_STRICT_EXCLUDE.py
+from typing import Final
+from simplibs.path.rules import NameIs
+from simplibs.rules import EndsWith, Rule
+# Outers
+from ..atomic import OUTPUT_DIRS, VCS_DIRS
+# Inners
+from .REACT_ASSET_DIRS import REACT_ASSET_DIRS
+from .REACT_CONFIG import REACT_CONFIG
+from .REACT_TESTS import REACT_TESTS
+
+
+REACT_STRICT_EXCLUDE: Final[Rule] = (
+    REACT_TESTS
+    | REACT_CONFIG
+    | NameIs(EndsWith(".d.ts"))
+    | VCS_DIRS
+    | OUTPUT_DIRS
+    | REACT_ASSET_DIRS
+)
+"""Everything that is JavaScript-looking but not the application's own logic: tests, configuration, type declarations, assets, build output."""
+
+
+_DESIGN_NOTES = """
+# REACT_STRICT_EXCLUDE — Only What the Application Does
+
+## Purpose
+The `exclude` of the profile `react/src-clean`.
+
+## Type Declarations
+A `.d.ts` file only describes the types of code that exists elsewhere.
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/react/__init__.py
+from .REACT_ASSET_DIRS import REACT_ASSET_DIRS
+from .REACT_BASE import REACT_BASE
+from .REACT_CONFIG import REACT_CONFIG
+from .REACT_FILES import REACT_FILES
+from .REACT_STRICT_EXCLUDE import REACT_STRICT_EXCLUDE
+from .REACT_TESTS import REACT_TESTS
+from .react_base import react_base
+
+
+_DESIGN_NOTES = """
+# react — File Rules for JavaScript and TypeScript Projects
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component              | Type     | Description                                                      |
+| :--------------------- | :------- | :--------------------------------------------------------------- |
+| `REACT_ASSET_DIRS`     | Rule     | Inside a folder of files served as they are.                     |
+| `REACT_BASE`           | Rule     | The default choice of JavaScript and TypeScript files.           |
+| `REACT_CONFIG`         | Rule     | Tooling configuration files.                                     |
+| `REACT_FILES`          | Rule     | Files with a JavaScript or TypeScript suffix.                    |
+| `REACT_STRICT_EXCLUDE` | Rule     | Tests, configuration, type declarations, assets, build output.   |
+| `REACT_TESTS`          | Rule     | Test files, by name or by folder.                                |
+| `react_base`           | Function | Builds the base rule; switches for `index.*` and `_*` files.     |
+"""
+
+
+# >>> src/simplibs/code_extractor/file_rules/__init__.py
+from .AnyParentNameIs import AnyParentNameIs
+from .atomic import (
+    DOT_NAME,
+    INDEX_NAME,
+    INIT_NAME,
+    IN_DUNDER_DIR,
+    MAIN_NAME,
+    OUTPUT_DIRS,
+    UNDERSCORE_NAME,
+    VCS_DIRS,
+    VENV_DIRS,
+)
+from .python import (
+    PYTHON_BASE,
+    PYTHON_CONFIG,
+    PYTHON_STRICT_EXCLUDE,
+    PYTHON_TESTS,
+    python_base,
+)
+from .react import (
+    REACT_ASSET_DIRS,
+    REACT_BASE,
+    REACT_CONFIG,
+    REACT_FILES,
+    REACT_STRICT_EXCLUDE,
+    REACT_TESTS,
+    react_base,
+)
+
+
+_DESIGN_NOTES = """
+# file_rules — Which Files Are Worth Reading
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Purpose
+Rules on the path of a file, relative to the source folder. The profiles use
+them as `include` and `exclude`; they compose with `&`, `|` and `~`.
+
+## Internal Components Registry
+
+| Component         | Type       | Description                                                   |
+| :---------------- | :--------- | :------------------------------------------------------------ |
+| `AnyParentNameIs` | Rule class | A folder anywhere above the file satisfies a rule.            |
+| `atomic`          | Package    | The shared pieces: dot names, index, init, VCS folders...     |
+| `python`          | Package    | Rules for Python projects.                                    |
+| `react`           | Package    | Rules for JavaScript and TypeScript projects.                 |
+| `_helpers`        | Private    | `one_of`: a set of names as one rule.                         |
+| `_validations`    | Private    | The cards raised by the rules above.                          |
+
+## Layering & Design
+- `AnyParentNameIs` ← `atomic` ← `python` and `react`; the two language packages never import each other.
+- Every rule is built once, when the package is imported.
+"""

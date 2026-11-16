@@ -1,0 +1,977 @@
+# >>> src/simplibs/text/actions/__init__.py
+from .remove.RemoveSpans import RemoveSpans
+from .remove.RemoveMatches import RemoveMatches
+from .remove.RemoveLinesMatching import RemoveLinesMatching
+from .remove.RemoveEmptyLines import RemoveEmptyLines
+from .remove.StripTrailingSpaces import StripTrailingSpaces
+from .remove.SqueezeBlankLines import SqueezeBlankLines
+from .remove.TrimBlankEdges import TrimBlankEdges
+from .remove.Dedent import Dedent
+from .keep.KeepMatches import KeepMatches
+from .keep.KeepLinesMatching import KeepLinesMatching
+from .keep.KeepLineRange import KeepLineRange
+from .keep.KeepBetween import KeepBetween
+from .replace.ReplaceMatches import ReplaceMatches
+from .replace.MapLines import MapLines
+from .decorate.AddLineNumbers import AddLineNumbers
+from .decorate.Indent import Indent
+from .decorate.Truncate import Truncate
+from .decorate.Wrap import Wrap
+from .clean.NormalizeUnicode import NormalizeUnicode
+from .clean.RemoveDiacritics import RemoveDiacritics
+from .clean.KeepAscii import KeepAscii
+from .clean.RemovePunctuation import RemovePunctuation
+from .clean.ReplacePunctuation import ReplacePunctuation
+from .clean.RemoveSymbols import RemoveSymbols
+from .clean.RemoveNonAlphanumeric import RemoveNonAlphanumeric
+from .case.SplitWords import SplitWords
+from .case.ToSnakeCase import ToSnakeCase
+from .case.ToKebabCase import ToKebabCase
+from .case.ToCamelCase import ToCamelCase
+from .case.ToPascalCase import ToPascalCase
+
+
+__all__ = [
+    # remove — take something away
+    "RemoveSpans",
+    "RemoveMatches",
+    "RemoveLinesMatching",
+    "RemoveEmptyLines",
+    "StripTrailingSpaces",
+    "SqueezeBlankLines",
+    "TrimBlankEdges",
+    "Dedent",
+    # keep — keep only a chosen part
+    "KeepMatches",
+    "KeepLinesMatching",
+    "KeepLineRange",
+    "KeepBetween",
+    # replace — change parts of the text
+    "ReplaceMatches",
+    "MapLines",
+    # decorate — add to or reshape the text
+    "AddLineNumbers",
+    "Indent",
+    "Truncate",
+    "Wrap",
+    # clean — characters of the text
+    "NormalizeUnicode",
+    "RemoveDiacritics",
+    "KeepAscii",
+    "RemovePunctuation",
+    "ReplacePunctuation",
+    "RemoveSymbols",
+    "RemoveNonAlphanumeric",
+    # case — naming styles
+    "SplitWords",
+    "ToSnakeCase",
+    "ToKebabCase",
+    "ToCamelCase",
+    "ToPascalCase",
+]
+
+
+# >>> src/simplibs/text/actions/remove/__init__.py
+from .Dedent import Dedent
+from .RemoveEmptyLines import RemoveEmptyLines
+from .RemoveLinesMatching import RemoveLinesMatching
+from .RemoveMatches import RemoveMatches
+from .RemoveSpans import RemoveSpans
+from .SqueezeBlankLines import SqueezeBlankLines
+from .StripTrailingSpaces import StripTrailingSpaces
+from .TrimBlankEdges import TrimBlankEdges
+
+
+_DESIGN_NOTES = """
+# Text Actions Remove Sub-Package
+
+## Purpose
+Pipeline actions wrapping the remove functions: matches, lines, blank lines, trailing spaces, common indentation.
+
+## Internal Components Registry
+
+| Component             | Type   | Description |
+| :-------------------- | :----- | :---------- |
+| `Dedent`              | Action | Wraps `dedent`: removes the indentation common to all non-blank lines. |
+| `RemoveEmptyLines`    | Action | Wraps `remove_empty_lines`: removes blank lines. |
+| `RemoveLinesMatching` | Action | Wraps `remove_lines_matching`: removes the lines that contain a match. |
+| `RemoveMatches`       | Action | Wraps `remove_matches`: removes every match of a pattern from the text flowing in. |
+| `RemoveSpans`         | Action | Wraps `remove_spans`: cuts the given character ranges out of the text flowing in. |
+| `SqueezeBlankLines`   | Action | Wraps `squeeze_blank_lines`: shortens runs of blank lines. |
+| `StripTrailingSpaces` | Action | Wraps `strip_trailing_spaces`: removes spaces and tabs from the ends of lines. |
+| `TrimBlankEdges`      | Action | Wraps `trim_blank_edges`: removes blank lines at the start and at the end. |
+"""
+
+
+# >>> src/simplibs/text/actions/remove/RemoveSpans.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.remove import remove_spans
+
+
+RemoveSpans = create_action(
+    remove_spans,
+    main_param="text",
+    class_name="RemoveSpans",
+)
+"""Action wrapping `remove_spans` — cuts the given character ranges out of the text flowing in."""
+
+
+_DESIGN_NOTES = """
+# RemoveSpans — Action Over `remove_spans`
+
+## Purpose
+A tokenizer finds the spans, `RemoveSpans(spans=found)` cuts them: `Tokenize() >> RemoveSpans(spans=...)` style steps.
+
+## Shape
+Main input: `text`. Options: `spans` (required), `drop_emptied_lines`. Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/remove/RemoveMatches.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.remove import remove_matches
+
+
+RemoveMatches = create_action(
+    remove_matches,
+    main_param="text",
+    class_name="RemoveMatches",
+)
+"""Action wrapping `remove_matches` — removes every match of a pattern from the text flowing in."""
+
+
+_DESIGN_NOTES = """
+# RemoveMatches — Action Over `remove_matches`
+
+## Purpose
+`RemoveMatches(pattern="# TODO") >> RemoveEmptyLines()` — strip a marker, then close the gaps.
+
+## Shape
+Main input: `text`. Options: `pattern` (required), `flags`, `drop_emptied_lines`. Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/remove/RemoveLinesMatching.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.remove import remove_lines_matching
+
+
+RemoveLinesMatching = create_action(
+    remove_lines_matching,
+    main_param="text",
+    class_name="RemoveLinesMatching",
+)
+"""Action wrapping `remove_lines_matching` — removes the lines that contain a match."""
+
+
+_DESIGN_NOTES = """
+# RemoveLinesMatching — Action Over `remove_lines_matching`
+
+## Purpose
+`RemoveLinesMatching(pattern="print(")` — drop debugging lines.
+
+## Shape
+Main input: `text`. Options: `pattern` (required), `flags`. Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/remove/RemoveEmptyLines.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.remove import remove_empty_lines
+
+
+RemoveEmptyLines = create_action(
+    remove_empty_lines,
+    main_param="text",
+    class_name="RemoveEmptyLines",
+)
+"""Action wrapping `remove_empty_lines` — removes blank lines."""
+
+
+_DESIGN_NOTES = """
+# RemoveEmptyLines — Action Over `remove_empty_lines`
+
+## Purpose
+`RemoveMatches(pattern="#") >> RemoveEmptyLines()` — the compact form of a text.
+
+## Shape
+Main input: `text`. No options. Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/remove/StripTrailingSpaces.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.remove import strip_trailing_spaces
+
+
+StripTrailingSpaces = create_action(
+    strip_trailing_spaces,
+    main_param="text",
+    class_name="StripTrailingSpaces",
+)
+"""Action wrapping `strip_trailing_spaces` — removes spaces and tabs from the ends of lines."""
+
+
+_DESIGN_NOTES = """
+# StripTrailingSpaces — Action Over `strip_trailing_spaces`
+
+## Purpose
+`StripTrailingSpaces()` as the last step before a text is written.
+
+## Shape
+Main input: `text`. No options. Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/remove/SqueezeBlankLines.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.remove import squeeze_blank_lines
+
+
+SqueezeBlankLines = create_action(
+    squeeze_blank_lines,
+    main_param="text",
+    class_name="SqueezeBlankLines",
+)
+"""Action wrapping `squeeze_blank_lines` — shortens runs of blank lines."""
+
+
+_DESIGN_NOTES = """
+# SqueezeBlankLines — Action Over `squeeze_blank_lines`
+
+## Purpose
+`SqueezeBlankLines(max_consecutive=1)` — one blank line between blocks, never more.
+
+## Shape
+Main input: `text`. Options: `max_consecutive` (default `1`). Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/remove/TrimBlankEdges.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.remove import trim_blank_edges
+
+
+TrimBlankEdges = create_action(
+    trim_blank_edges,
+    main_param="text",
+    class_name="TrimBlankEdges",
+)
+"""Action wrapping `trim_blank_edges` — removes blank lines at the start and at the end."""
+
+
+_DESIGN_NOTES = """
+# TrimBlankEdges — Action Over `trim_blank_edges`
+
+## Purpose
+`TrimBlankEdges()` after steps that left empty stretches at the edges.
+
+## Shape
+Main input: `text`. No options. Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/remove/Dedent.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.remove import dedent
+
+
+Dedent = create_action(
+    dedent,
+    main_param="text",
+    class_name="Dedent",
+)
+"""Action wrapping `dedent` — removes the indentation common to all non-blank lines."""
+
+
+_DESIGN_NOTES = """
+# Dedent — Action Over `dedent`
+
+## Purpose
+`KeepLineRange(start=10, end=20) >> Dedent()` — a block lifted out of a class.
+
+## Shape
+Main input: `text`. No options. Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/keep/__init__.py
+from .KeepBetween import KeepBetween
+from .KeepLineRange import KeepLineRange
+from .KeepLinesMatching import KeepLinesMatching
+from .KeepMatches import KeepMatches
+
+
+_DESIGN_NOTES = """
+# Text Actions Keep Sub-Package
+
+## Purpose
+Pipeline actions wrapping the keep functions: matches, lines, a range of lines, the part between two markers.
+
+## Internal Components Registry
+
+| Component           | Type   | Description |
+| :------------------ | :----- | :---------- |
+| `KeepBetween`       | Action | Wraps `keep_between`: keeps the parts between a start marker and an end marker. |
+| `KeepLineRange`     | Action | Wraps `keep_line_range`: keeps the lines from `start` to `end`. |
+| `KeepLinesMatching` | Action | Wraps `keep_lines_matching`: keeps only the lines that contain a match. |
+| `KeepMatches`       | Action | Wraps `keep_matches`: keeps only the matches of a pattern, joined with a separator. |
+"""
+
+
+# >>> src/simplibs/text/actions/keep/KeepMatches.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.keep import keep_matches
+
+
+KeepMatches = create_action(
+    keep_matches,
+    main_param="text",
+    class_name="KeepMatches",
+)
+"""Action wrapping `keep_matches` — keeps only the matches of a pattern, joined with a separator."""
+
+
+_DESIGN_NOTES = """
+# KeepMatches — Action Over `keep_matches`
+
+## Purpose
+`KeepMatches(pattern=re.compile(r"\\d+"))` — all the numbers of a text.
+
+## Shape
+Main input: `text`. Options: `pattern` (required), `flags`, `separator`. Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/keep/KeepLinesMatching.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.keep import keep_lines_matching
+
+
+KeepLinesMatching = create_action(
+    keep_lines_matching,
+    main_param="text",
+    class_name="KeepLinesMatching",
+)
+"""Action wrapping `keep_lines_matching` — keeps only the lines that contain a match."""
+
+
+_DESIGN_NOTES = """
+# KeepLinesMatching — Action Over `keep_lines_matching`
+
+## Purpose
+`KeepLinesMatching(pattern="def ")` — an outline of a file.
+
+## Shape
+Main input: `text`. Options: `pattern` (required), `flags`. Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/keep/KeepLineRange.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.keep import keep_line_range
+
+
+KeepLineRange = create_action(
+    keep_line_range,
+    main_param="text",
+    class_name="KeepLineRange",
+)
+"""Action wrapping `keep_line_range` — keeps the lines from `start` to `end`."""
+
+
+_DESIGN_NOTES = """
+# KeepLineRange — Action Over `keep_line_range`
+
+## Purpose
+`KeepLineRange(start=10, end=20)` — lines 10 to 20, as an editor numbers them.
+
+## Shape
+Main input: `text`. Options: `start` (default `1`), `end` (default: the last line). Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/keep/KeepBetween.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.keep import keep_between
+
+
+KeepBetween = create_action(
+    keep_between,
+    main_param="text",
+    class_name="KeepBetween",
+)
+"""Action wrapping `keep_between` — keeps the parts between a start marker and an end marker."""
+
+
+_DESIGN_NOTES = """
+# KeepBetween — Action Over `keep_between`
+
+## Purpose
+`KeepBetween(start="# region", end="# endregion")` — one marked region of a file.
+
+## Shape
+Main input: `text`. Options: `start` (required), `end` (required), `include_markers`, `flags`, `separator`. Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/replace/__init__.py
+from .MapLines import MapLines
+from .ReplaceMatches import ReplaceMatches
+
+
+_DESIGN_NOTES = """
+# Text Actions Replace Sub-Package
+
+## Purpose
+Pipeline actions wrapping the replace functions: pattern replacement and line mapping.
+
+## Internal Components Registry
+
+| Component        | Type   | Description |
+| :--------------- | :----- | :---------- |
+| `MapLines`       | Action | Wraps `map_lines`: applies a function to every line. |
+| `ReplaceMatches` | Action | Wraps `replace_matches`: replaces the matches of a pattern by a text or by a function's result. |
+"""
+
+
+# >>> src/simplibs/text/actions/replace/ReplaceMatches.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.replace import replace_matches
+
+
+ReplaceMatches = create_action(
+    replace_matches,
+    main_param="text",
+    class_name="ReplaceMatches",
+)
+"""Action wrapping `replace_matches` — replaces the matches of a pattern by a text or by a function's result."""
+
+
+_DESIGN_NOTES = """
+# ReplaceMatches — Action Over `replace_matches`
+
+## Purpose
+`ReplaceMatches(pattern="\\t", replacement="    ")` — tabs to spaces.
+
+## Shape
+Main input: `text`. Options: `pattern` (required), `replacement` (required), `flags`, `count`. Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/replace/MapLines.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.replace import map_lines
+
+
+MapLines = create_action(
+    map_lines,
+    main_param="text",
+    class_name="MapLines",
+)
+"""Action wrapping `map_lines` — applies a function to every line."""
+
+
+_DESIGN_NOTES = """
+# MapLines — Action Over `map_lines`
+
+## Purpose
+`MapLines(func=str.upper)` — when no ready step fits, a function does.
+
+## Shape
+Main input: `text`. Options: `func` (required). Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/decorate/__init__.py
+from .AddLineNumbers import AddLineNumbers
+from .Indent import Indent
+from .Truncate import Truncate
+from .Wrap import Wrap
+
+
+_DESIGN_NOTES = """
+# Text Actions Decorate Sub-Package
+
+## Purpose
+Pipeline actions wrapping the decorate functions: line numbers, indentation, truncation, wrapping.
+
+## Internal Components Registry
+
+| Component        | Type   | Description |
+| :--------------- | :----- | :---------- |
+| `AddLineNumbers` | Action | Wraps `add_line_numbers`: puts a number in front of every line. |
+| `Indent`         | Action | Wraps `indent`: puts a prefix in front of every non-blank line. |
+| `Truncate`       | Action | Wraps `truncate`: shortens the text to a number of lines and / or characters and says so. |
+| `Wrap`           | Action | Wraps `wrap`: wraps lines that are longer than a width, keeping indentation. |
+"""
+
+
+# >>> src/simplibs/text/actions/decorate/AddLineNumbers.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.decorate import add_line_numbers
+
+
+AddLineNumbers = create_action(
+    add_line_numbers,
+    main_param="text",
+    class_name="AddLineNumbers",
+)
+"""Action wrapping `add_line_numbers` — puts a number in front of every line."""
+
+
+_DESIGN_NOTES = """
+# AddLineNumbers — Action Over `add_line_numbers`
+
+## Purpose
+`KeepLineRange(start=10, end=20) >> AddLineNumbers(start=10)` — numbers that match the original file.
+
+## Shape
+Main input: `text`. Options: `start`, `template`, `width`. Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/decorate/Indent.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.decorate import indent
+
+
+Indent = create_action(
+    indent,
+    main_param="text",
+    class_name="Indent",
+)
+"""Action wrapping `indent` — puts a prefix in front of every non-blank line."""
+
+
+_DESIGN_NOTES = """
+# Indent — Action Over `indent`
+
+## Purpose
+`Indent(prefix="> ")` — a quoted text.
+
+## Shape
+Main input: `text`. Options: `prefix` (default four spaces). Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/decorate/Truncate.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.decorate import truncate
+
+
+Truncate = create_action(
+    truncate,
+    main_param="text",
+    class_name="Truncate",
+)
+"""Action wrapping `truncate` — shortens the text to a number of lines and / or characters and says so."""
+
+
+_DESIGN_NOTES = """
+# Truncate — Action Over `truncate`
+
+## Purpose
+`Truncate(max_lines=200)` — a long log that must fit into a report.
+
+## Shape
+Main input: `text`. Options: `max_lines`, `max_chars` (at least one), `marker`. Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/decorate/Wrap.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.decorate import wrap
+
+
+Wrap = create_action(
+    wrap,
+    main_param="text",
+    class_name="Wrap",
+)
+"""Action wrapping `wrap` — wraps lines that are longer than a width, keeping indentation."""
+
+
+_DESIGN_NOTES = """
+# Wrap — Action Over `wrap`
+
+## Purpose
+`Wrap(width=80)` — long comments to a readable width.
+
+## Shape
+Main input: `text`. Options: `width` (default `80`), `break_long_words`. Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/clean/__init__.py
+from .KeepAscii import KeepAscii
+from .NormalizeUnicode import NormalizeUnicode
+from .RemoveDiacritics import RemoveDiacritics
+from .RemoveNonAlphanumeric import RemoveNonAlphanumeric
+from .RemovePunctuation import RemovePunctuation
+from .RemoveSymbols import RemoveSymbols
+from .ReplacePunctuation import ReplacePunctuation
+
+
+_DESIGN_NOTES = """
+# Text Actions Clean Sub-Package
+
+## Purpose
+Pipeline actions wrapping the clean functions: Unicode normalizing and removing accents, punctuation, symbols and non-ASCII.
+
+## Internal Components Registry
+
+| Component               | Type   | Description |
+| :---------------------- | :----- | :---------- |
+| `KeepAscii`             | Action | Wraps `keep_ascii`: keeps only the ASCII characters. |
+| `NormalizeUnicode`      | Action | Wraps `normalize_unicode`: writes the text in one Unicode normalization form. |
+| `RemoveDiacritics`      | Action | Wraps `remove_diacritics`: removes accents and other combining marks from letters. |
+| `RemoveNonAlphanumeric` | Action | Wraps `remove_non_alphanumeric`: keeps only letters and digits. |
+| `RemovePunctuation`     | Action | Wraps `remove_punctuation`: removes punctuation characters. |
+| `RemoveSymbols`         | Action | Wraps `remove_symbols`: removes symbol characters (currency, math signs, emoji). |
+| `ReplacePunctuation`    | Action | Wraps `replace_punctuation`: replaces every punctuation character with a text. |
+"""
+
+
+# >>> src/simplibs/text/actions/clean/NormalizeUnicode.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.clean import normalize_unicode
+
+
+NormalizeUnicode = create_action(
+    normalize_unicode,
+    main_param="text",
+    class_name="NormalizeUnicode",
+)
+"""Action wrapping `normalize_unicode` — writes the text in one Unicode normalization form."""
+
+
+_DESIGN_NOTES = """
+# NormalizeUnicode — Action Over `normalize_unicode`
+
+## Purpose
+`NormalizeUnicode() >> RemoveDiacritics()` — a search key that ignores accents.
+
+## Shape
+Main input: `text`. Options: `form` (default `"NFC"`). Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/clean/RemoveDiacritics.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.clean import remove_diacritics
+
+
+RemoveDiacritics = create_action(
+    remove_diacritics,
+    main_param="text",
+    class_name="RemoveDiacritics",
+)
+"""Action wrapping `remove_diacritics` — removes accents and other combining marks from letters."""
+
+
+_DESIGN_NOTES = """
+# RemoveDiacritics — Action Over `remove_diacritics`
+
+## Purpose
+`RemoveDiacritics() >> ToKebabCase()` — a title to a file name.
+
+## Shape
+Main input: `text`. No options. Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/clean/KeepAscii.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.clean import keep_ascii
+
+
+KeepAscii = create_action(
+    keep_ascii,
+    main_param="text",
+    class_name="KeepAscii",
+)
+"""Action wrapping `keep_ascii` — keeps only the ASCII characters."""
+
+
+_DESIGN_NOTES = """
+# KeepAscii — Action Over `keep_ascii`
+
+## Purpose
+`RemoveDiacritics() >> KeepAscii()` — text for a system that reads only ASCII.
+
+## Shape
+Main input: `text`. No options. Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/clean/RemovePunctuation.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.clean import remove_punctuation
+
+
+RemovePunctuation = create_action(
+    remove_punctuation,
+    main_param="text",
+    class_name="RemovePunctuation",
+)
+"""Action wrapping `remove_punctuation` — removes punctuation characters."""
+
+
+_DESIGN_NOTES = """
+# RemovePunctuation — Action Over `remove_punctuation`
+
+## Purpose
+`RemovePunctuation()` before counting words.
+
+## Shape
+Main input: `text`. No options. Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/clean/ReplacePunctuation.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.clean import replace_punctuation
+
+
+ReplacePunctuation = create_action(
+    replace_punctuation,
+    main_param="text",
+    class_name="ReplacePunctuation",
+)
+"""Action wrapping `replace_punctuation` — replaces every punctuation character with a text."""
+
+
+_DESIGN_NOTES = """
+# ReplacePunctuation — Action Over `replace_punctuation`
+
+## Purpose
+`ReplacePunctuation(replacement=" ")` — marks become gaps, words stay apart.
+
+## Shape
+Main input: `text`. Options: `replacement` (default one space). Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/clean/RemoveSymbols.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.clean import remove_symbols
+
+
+RemoveSymbols = create_action(
+    remove_symbols,
+    main_param="text",
+    class_name="RemoveSymbols",
+)
+"""Action wrapping `remove_symbols` — removes symbol characters (currency, math signs, emoji)."""
+
+
+_DESIGN_NOTES = """
+# RemoveSymbols — Action Over `remove_symbols`
+
+## Purpose
+`RemoveSymbols()` on prose; not on source code.
+
+## Shape
+Main input: `text`. No options. Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/clean/RemoveNonAlphanumeric.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.clean import remove_non_alphanumeric
+
+
+RemoveNonAlphanumeric = create_action(
+    remove_non_alphanumeric,
+    main_param="text",
+    class_name="RemoveNonAlphanumeric",
+)
+"""Action wrapping `remove_non_alphanumeric` — keeps only letters and digits."""
+
+
+_DESIGN_NOTES = """
+# RemoveNonAlphanumeric — Action Over `remove_non_alphanumeric`
+
+## Purpose
+`RemoveNonAlphanumeric(keep_whitespace=False)` — a code without any separators.
+
+## Shape
+Main input: `text`. Options: `keep_whitespace`. Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/case/__init__.py
+from .SplitWords import SplitWords
+from .ToCamelCase import ToCamelCase
+from .ToKebabCase import ToKebabCase
+from .ToPascalCase import ToPascalCase
+from .ToSnakeCase import ToSnakeCase
+
+
+_DESIGN_NOTES = """
+# Text Actions Case Sub-Package
+
+## Purpose
+Pipeline actions wrapping the case functions: splitting words and converting between naming styles.
+
+## Internal Components Registry
+
+| Component      | Type   | Description |
+| :------------- | :----- | :---------- |
+| `SplitWords`   | Action | Wraps `split_words`: splits the text into its words (a `list[str]`). |
+| `ToCamelCase`  | Action | Wraps `to_camel_case`: writes every line in `camelCase`. |
+| `ToKebabCase`  | Action | Wraps `to_kebab_case`: writes every line in `kebab-case`. |
+| `ToPascalCase` | Action | Wraps `to_pascal_case`: writes every line in `PascalCase`. |
+| `ToSnakeCase`  | Action | Wraps `to_snake_case`: writes every line in `snake_case`. |
+"""
+
+
+# >>> src/simplibs/text/actions/case/SplitWords.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.case import split_words
+
+
+SplitWords = create_action(
+    split_words,
+    main_param="text",
+    class_name="SplitWords",
+)
+"""Action wrapping `split_words` — splits the text into its words (a `list[str]`)."""
+
+
+_DESIGN_NOTES = """
+# SplitWords — Action Over `split_words`
+
+## Purpose
+`SplitWords() >> ForEach(...)` — the words of an identifier, for a style of your own.
+
+## Shape
+Main input: `text`. No options. Text in, list of words out.
+"""
+
+
+# >>> src/simplibs/text/actions/case/ToSnakeCase.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.case import to_snake_case
+
+
+ToSnakeCase = create_action(
+    to_snake_case,
+    main_param="text",
+    class_name="ToSnakeCase",
+)
+"""Action wrapping `to_snake_case` — writes every line in `snake_case`."""
+
+
+_DESIGN_NOTES = """
+# ToSnakeCase — Action Over `to_snake_case`
+
+## Purpose
+`ToSnakeCase()` — `MyVarName` to `my_var_name`.
+
+## Shape
+Main input: `text`. No options. Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/case/ToKebabCase.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.case import to_kebab_case
+
+
+ToKebabCase = create_action(
+    to_kebab_case,
+    main_param="text",
+    class_name="ToKebabCase",
+)
+"""Action wrapping `to_kebab_case` — writes every line in `kebab-case`."""
+
+
+_DESIGN_NOTES = """
+# ToKebabCase — Action Over `to_kebab_case`
+
+## Purpose
+`ToKebabCase()` — a title to a URL part.
+
+## Shape
+Main input: `text`. No options. Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/case/ToCamelCase.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.case import to_camel_case
+
+
+ToCamelCase = create_action(
+    to_camel_case,
+    main_param="text",
+    class_name="ToCamelCase",
+)
+"""Action wrapping `to_camel_case` — writes every line in `camelCase`."""
+
+
+_DESIGN_NOTES = """
+# ToCamelCase — Action Over `to_camel_case`
+
+## Purpose
+`ToCamelCase()` — `my_var_name` to `myVarName`.
+
+## Shape
+Main input: `text`. No options. Text in, text out.
+"""
+
+
+# >>> src/simplibs/text/actions/case/ToPascalCase.py
+from simplibs.actions import create_action
+# Outers
+from ...logic.case import to_pascal_case
+
+
+ToPascalCase = create_action(
+    to_pascal_case,
+    main_param="text",
+    class_name="ToPascalCase",
+)
+"""Action wrapping `to_pascal_case` — writes every line in `PascalCase`."""
+
+
+_DESIGN_NOTES = """
+# ToPascalCase — Action Over `to_pascal_case`
+
+## Purpose
+`ToPascalCase()` — `my_var_name` to `MyVarName`.
+
+## Shape
+Main input: `text`. No options. Text in, text out.
+"""

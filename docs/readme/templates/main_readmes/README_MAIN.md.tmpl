@@ -1,0 +1,237 @@
+<!-- TODO(simplibs): TEMPLATE of a main README (README.md). Rules and reasons: README_GUIDE_MAIN_README.md.
+     Fill in every <PLACEHOLDER>, decide every OPTIONAL block (keep it or delete it), delete every comment, and delete this header.
+     The tokens written between two @@ signs (the name, the import name, the upper-case name) are filled in by the generator,
+     and the last line of the file stands for the whole content of ABOUT_SIMPLIBS.md, pasted unchanged. -->
+
+# <EMOJI> `simplibs-@@NAME@@`
+
+[![PyPI](https://img.shields.io/pypi/v/simplibs-@@NAME@@)](https://pypi.org/project/simplibs-@@NAME@@/)
+[![Python](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
+[![Licence](https://img.shields.io/badge/licence-MIT-green)](https://github.com/simplibs/simplibs-@@NAME@@/blob/main/LICENSE)
+[![tests](https://github.com/simplibs/simplibs-@@NAME@@/actions/workflows/tests.yml/badge.svg)](https://github.com/simplibs/simplibs-@@NAME@@/actions)
+
+**<One bold sentence — the promise. What the reader gets. Ends with a full stop.>**
+
+<One paragraph, three to six sentences: what the library is, the one central idea, what the reader gets.
+No list of features.>
+
+```python
+from simplibs.@@IMPORT@@ import <a>, <b>
+
+<three to six lines that show the library at its best; results written as  # -> value>
+```
+
+> <OPTIONAL — the relation note, two to four lines: a sister library (`simplibs-x` does the other half) or, for an
+> add-on, whose add-on it is and how it is found.>
+
+---
+
+## 🧭 The Core Philosophy
+
+<One paragraph: the usual way of doing this and the traps in it. Ends with: "`simplibs-@@NAME@@` takes those traps seriously:">
+
+* **<Principle in a few words.>** <One or two sentences: what it means in practice.>
+* **<Principle.>** <…>
+* **Layers that only look left.** `<a>` ← `<b>` ← `<c>` — every layer imports only from those before it.
+
+```python
+<One snippet that shows a principle in action — usually a refused call:>
+<call>        # -> raises: <why, in a few words>
+```
+
+---
+
+## 📦 Installation
+
+```bash
+pip install simplibs-@@NAME@@
+```
+
+Requires Python 3.11+. Runtime dependencies (installed automatically): [`simplibs-<dep>`](https://pypi.org/project/simplibs-<dep>/)
+(<what it is used for>), <…one entry per dependency of pyproject.toml…>.
+
+<!-- OPTIONAL: a migration note
+> ⚠️ **Migration note (v<old> → v<new>):** <what broke, and what to change.>
+-->
+
+---
+
+## 🚀 Quick Start in 60 Seconds
+
+### Level 1: <The simplest thing that works>
+
+```python
+<runnable on its own: its own imports, four to ten lines, results as  # -> value>
+```
+
+### Level 2: <The next option or variant>
+
+```python
+<…>
+```
+
+### Level 3: <The next layer of the library>
+
+```python
+<…>
+```
+
+### Level 4: <Safety, your own definitions, or the pipeline>
+
+```python
+<…>
+```
+
+---
+
+<!-- OPTIONAL: a concept section — only when one picture explains the whole library.
+
+## 🔬 <The idea in a few words>
+
+```
+<one line of arrows or a small diagram>
+```
+
+| Part | What it does | Never does |
+|------|--------------|------------|
+
+---
+-->
+
+## 🛠️ Architecture & Package Structure
+
+```
+src/simplibs/@@IMPORT@@/
+├── <folder>/     ◄── <what it holds>
+└── <folder>/     ◄── <what it holds>
+```
+
+<One paragraph: what the root of the package exports (functions and types) and what must be imported from a folder, and why.
+Then a three-line import example with a comment on each line.>
+
+```python
+from simplibs.@@IMPORT@@ import <function>, <Type>        # functions and types
+from simplibs.@@IMPORT@@.actions import <Action>          # actions
+```
+
+---
+
+<!-- OPTIONAL — a library that hangs on ONE class:
+
+## 🧩 The `<Class>` Class
+
+<Two or three sentences: what the class is and the jobs it does.>
+
+```python
+class <Class>:
+    def __init__(self, *<args>): ...          # <what it accepts>
+
+    @property
+    def <attribute>(self) -> <type>: ...      # <what it is>
+    def __call__(self, <…>) -> <type>: ...    # <what it does>
+```
+
+➡️ Full reference: [README_@@UPPER@@_<CLASS>](https://github.com/simplibs/simplibs-@@NAME@@/blob/main/docs/README_@@UPPER@@_<CLASS>.md)
+
+---
+-->
+
+<!-- DOMAIN SECTIONS — SHAPE 1 (the default): one section per folder, repeated. -->
+
+## <EMOJI> `<folder>/` — <What it does, in a few words>
+
+<One to three sentences: what the folder is, and the one rule worth knowing before the table.>
+
+| Function   | Description / Parameters                                              |
+|------------|-----------------------------------------------------------------------|
+| `<name>`   | <One sentence.> (`<param>`, `<flag>=False`, keyword-only: `<option>=None`). |
+
+➡️ [README_@@UPPER@@_<DOMAIN>](https://github.com/simplibs/simplibs-@@NAME@@/blob/main/docs/README_@@UPPER@@_<DOMAIN>.md)
+
+---
+
+<!-- DOMAIN SECTIONS — SHAPE 2 (only when the domains are ideas that need a story first):
+     one story section per domain …
+
+## <EMOJI> <The domain in words> — <what it is for>
+
+<A short paragraph.>
+
+```python
+<three lines>
+```
+
+➡️ [README_@@UPPER@@_<DOMAIN>](https://github.com/simplibs/simplibs-@@NAME@@/blob/main/docs/README_@@UPPER@@_<DOMAIN>.md)
+
+---
+
+     … and then ONE Quick Reference with a table per domain:
+
+## 📖 Quick Reference
+
+### <EMOJI> `<folder>/` — <what it is>
+
+| Function | Description / Parameters |
+|----------|--------------------------|
+
+➡️ [README_@@UPPER@@_<DOMAIN>](https://github.com/simplibs/simplibs-@@NAME@@/blob/main/docs/README_@@UPPER@@_<DOMAIN>.md)
+
+---
+-->
+
+<!-- STANDARD DOMAINS, when the library has them (same folder, same heading in every library):
+     ## 📐 `rules/` — Rules for <what>
+     ## ⚙️ `actions/` — Pipeline steps
+     ## 🧩 `presets/` — Ready-made chains
+     ## 🏷️ `annotations/` — Types for your signatures
+     ## 🧪 `testing/` — Test your own … -->
+
+<!-- OPTIONAL notes sections (after the last domain, before Exceptions) — see the catalog in the guide:
+     ## 🪟 Platform Notes · ## 🔌 <Operational notes> · ## 🧭 Design Status · ## 🧩 A Note on Scope -->
+
+<!-- OPTIONAL — only when the domain sections do not link every helper README:
+
+## 📚 Documentation
+
+The detailed references — every function and class with its parameters, return value, raised errors, an example
+and a look under the hood:
+
+| Reference | What it describes |
+|-----------|-------------------|
+| [<SHORT NAME>](https://github.com/simplibs/simplibs-@@NAME@@/blob/main/docs/README_@@UPPER@@_<DOMAIN>.md) | <what it describes> |
+
+---
+-->
+
+## ⚠️ Exceptions
+
+<One paragraph: the library defines no exceptions of its own (or which it defines); every error is a structured
+[`simplibs.exception`](https://pypi.org/project/simplibs-exception/) card; the names start with `@@UPPER@@_`.>
+
+| Error name        | Class        | Wraps        | Raised when           |
+|-------------------|--------------|--------------|-----------------------|
+| `@@UPPER@@_<ERROR>` | `ParamError` | `ValueError` | <the exact condition> |
+
+<!-- Shape B, when the library is described by the classes it raises and has no names of its own:
+
+| Exception       | Raised when           |
+|-----------------|-----------------------|
+| `NotFoundError` | <the exact condition> |
+-->
+
+Each helper README ends with the errors of its own package.
+
+---
+
+<!-- OPTIONAL — right before "Related libraries":
+## 🔭 About the library, from the author's point of view
+-->
+
+## 🔗 Related libraries
+
+* **[`simplibs-<sister-or-parent>`](https://pypi.org/project/simplibs-<sister-or-parent>/)** — <what it does here>.
+* **[`simplibs-<dependency>`](https://pypi.org/project/simplibs-<dependency>/)** — <what it does here>. <!-- every dependency of Installation appears -->
+
+---
+
+@@ABOUT@@

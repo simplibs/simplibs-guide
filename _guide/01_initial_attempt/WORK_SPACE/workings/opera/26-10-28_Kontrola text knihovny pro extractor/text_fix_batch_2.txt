@@ -1,0 +1,339 @@
+# TEXT OPRAVY / BATCH 2 — kombinující znaky (clean, case)
+# Změněné soubory: remove_diacritics.py, remove_non_alphanumeric.py, split_words.py, case/_helpers/starts_new_word.py, case/_helpers/__init__.py
+# Nový soubor: case/_helpers/is_mark.py
+
+
+# >>> src/simplibs/text/logic/clean/remove_diacritics.py
+
+import unicodedata
+from simplibs.validate import validate_call
+# Inners
+from ._helpers import is_diacritic_mark
+
+
+@validate_call
+def remove_diacritics(text: str) -> str:
+    """Remove accents and other diacritical marks from letters (`č` -> `c`, `é` -> `e`).
+
+    Args:
+        text: The text.
+
+    Returns:
+        The text without diacritics; the same text if there were none.
+    """
+
+    # 1. Plain ASCII has no accents
+    if text.isascii():
+        return text
+
+    # 2. Go character by character, so a character without a diacritic is never touched
+    pieces: list[str] = []
+    for char in text:
+
+        # 2.1 A mark that already stands alone (text in decomposed form)
+        if is_diacritic_mark(char):
+            continue
+
+        # 2.2 An accented letter: split it into the letter and its marks, keep the letter
+        decomposed = unicodedata.normalize("NFD", char)
+        if decomposed != char and any(is_diacritic_mark(part) for part in decomposed):
+            char = unicodedata.normalize(
+                "NFC", "".join(part for part in decomposed if not is_diacritic_mark(part))
+            )
+        pieces.append(char)
+
+    # 3. Nothing removed — the very same text back
+    result = "".join(pieces)
+    return text if result == text else result
+
+
+_DESIGN_NOTES = """
+# remove_diacritics — `Příliš žluťoučký` -> `Prilis zlutoucky`
+
+## Purpose
+Search keys, slugs, file names, comparisons that should not depend on accents.
+
+## Letters Without a Decomposition
+`ł`, `ø`, `đ`, `ß` and `æ` are not "a letter plus an accent" in Unicode, so they
+stay as they are. Turning them into `l`, `o`, `d`, `ss`, `ae` is transliteration,
+a different and language-dependent job.
+
+## Other Scripts
+Only the dedicated combining-accent blocks are removed (see `is_diacritic_mark`),
+so the vowel signs of Devanagari or Thai are not damaged.
+
+## Only Accented Letters Are Touched
+Each character is looked at on its own. A character that has no diacritic in its
+decomposition is left exactly as it is, even when Unicode would write it in
+another form (the Devanagari `क़` is `क` + a nukta, which is not an accent and
+is not recomposed by NFC). Normalizing the whole text first would change such
+characters and break the promise "the same text if there were none".
+
+## Both Forms of the Input
+`é` written as one character and `e` + a combining accent both give `e`.
+"""
+
+
+
+# >>> src/simplibs/text/logic/clean/remove_non_alphanumeric.py
+
+from simplibs.validate import validate_call
+# Inners
+from ._helpers import has_category
+
+
+@validate_call
+def remove_non_alphanumeric(
+    text: str,
+    *,
+    keep_whitespace: bool = True,
+) -> str:
+    """Keep only letters and digits (of any script), with the marks that belong to them.
+
+    Args:
+        text: The text.
+        keep_whitespace: Keep spaces, tabs and newlines. With False the result is one unbroken run.
+
+    Returns:
+        The text with everything else removed; the same text if there was nothing else.
+    """
+
+    # 1. Walk through the text; `anchored` says that the previous character was kept
+    #    as a letter, a digit or a mark, so a mark right after it still belongs to it
+    kept: list[str] = []
+    anchored = False
+    for char in text:
+        if char.isalnum():
+            kept.append(char)
+            anchored = True
+        elif anchored and has_category(char, "M"):
+            kept.append(char)
+        elif keep_whitespace and char.isspace():
+            kept.append(char)
+            anchored = False
+        else:
+            anchored = False
+
+    # 2. Nothing removed — the very same text back
+    result = "".join(kept)
+    return text if result == text else result
+
+
+_DESIGN_NOTES = """
+# remove_non_alphanumeric — Letters and Digits Only
+
+## Purpose
+The strictest cleanup: no punctuation, no symbols, no leftovers.
+
+## Whitespace Default
+Kept by default so words and lines survive; `keep_whitespace=False` is for
+codes and identifiers (`"AB-12 / x"` -> `"AB12x"`).
+
+## Any Script
+`str.isalnum` knows Czech, Greek and CJK letters and digits of other scripts.
+
+## Marks Stay With Their Letter
+Vowel signs of Devanagari or Thai and accents written as separate combining
+characters (`e` + `´`) are not "alphanumeric" for `isalnum`, yet removing them
+would destroy the word. A mark is therefore kept when the character before it
+was kept, and removed together with a letter that is removed. A mark with
+nothing before it goes.
+"""
+
+
+
+# >>> src/simplibs/text/logic/case/_helpers/is_mark.py
+
+import unicodedata
+
+
+def is_mark(character: str) -> bool:
+    """Check whether a character is a combining mark (an accent, a vowel sign, ...).
+
+    Args:
+        character: One character.
+
+    Returns:
+        True for the Unicode categories Mn, Mc and Me.
+    """
+
+    # 1. Marks have no letter case and no meaning alone; they belong to the character before
+    return unicodedata.category(character).startswith("M")
+
+
+_DESIGN_NOTES = """
+# is_mark — Part of the Letter Before It
+
+## Purpose
+`split_words` must not treat `e` + a combining accent, or a Devanagari consonant
++ its vowel sign, as two things. Both are one letter written in two pieces.
+
+## Why Not `is_diacritic_mark`
+That one (in `clean`) knows only the accent blocks, because `remove_diacritics`
+must leave other scripts alone. Here every mark counts, in any script.
+"""
+
+
+
+# >>> src/simplibs/text/logic/case/_helpers/starts_new_word.py
+
+# Inners
+from .is_mark import is_mark
+
+
+def starts_new_word(text: str, index: int) -> bool:
+    """Check whether a new word begins at an index inside a run of letters and digits.
+
+    Args:
+        text: The text.
+        index: Position of a letter or digit that has a letter or digit before it
+            (marks standing between do not count).
+
+    Returns:
+        True at a lower-to-upper step (`fooBar`), after a digit before a capital
+        (`v2Beta`), and at the end of an acronym (`HTMLParser`: before `P`).
+    """
+
+    # 1. Only a capital can begin a word inside a run
+    current = text[index]
+    if not current.isupper():
+        return False
+
+    # 2. The letter before, looking past combining marks (`e` + accent is still `e`)
+    previous_index = index - 1
+    while previous_index > 0 and is_mark(text[previous_index]):
+        previous_index -= 1
+    previous = text[previous_index]
+
+    # 3. After a lowercase letter or a digit: fooBar, v2Beta
+    if previous.islower() or previous.isdigit():
+        return True
+
+    # 4. The last capital of an acronym that is followed by lowercase: HTMLParser
+    following_index = index + 1
+    while following_index < len(text) and is_mark(text[following_index]):
+        following_index += 1
+    following = text[following_index] if following_index < len(text) else ""
+    return previous.isupper() and following.islower()
+
+
+_DESIGN_NOTES = """
+# starts_new_word — Where `camelCase` Falls Apart
+
+## The Rules
+`fooBar` -> `foo|Bar`; `HTMLParser` -> `HTML|Parser`; `v2Beta` -> `v2|Beta`;
+`HTTP2Server` -> `HTTP2|Server`.
+
+## Not a Boundary
+Between a letter and a digit (`utf8`, `base64`, `2fa` stay whole) — the digits
+belong to the word they stand next to. Names such as `utf8` would otherwise
+become `utf_8` and be unrecognisable.
+
+## Combining Marks
+The neighbours are judged past any combining marks, so a word written with
+separate accents (`cafe` + `´` + `Bar`) splits where `café` + `Bar` does.
+"""
+
+
+
+# >>> src/simplibs/text/logic/case/_helpers/__init__.py
+
+from .is_mark import is_mark
+from .starts_new_word import starts_new_word
+
+
+_DESIGN_NOTES = """
+# Case Internal Helpers Sub-Package
+
+## Purpose
+Low-level helper functions used by `split_words`.
+
+## Internal Components Registry
+
+| Component         | Type     | Description                                                       |
+| :---------------- | :------- | :---------------------------------------------------------------- |
+| `is_mark`         | Function | Tells a combining mark (accent, vowel sign) from a letter.        |
+| `starts_new_word` | Function | Decides whether a word begins inside a run of letters and digits. |
+
+## Layering
+`_helpers` knows nothing of `split_words`; `_conversion` builds on it.
+`starts_new_word` builds on `is_mark`.
+"""
+
+# >>> src/simplibs/text/logic/case/split_words.py
+
+from simplibs.validate import validate_call
+# Inners
+from ._helpers import is_mark, starts_new_word
+
+
+@validate_call
+def split_words(text: str) -> list[str]:
+    """Split a text or an identifier into its words.
+
+    Understands spaces, `snake_case`, `kebab-case`, `camelCase`, `PascalCase`
+    and acronyms (`HTMLParser` -> `HTML`, `Parser`).
+
+    Args:
+        text: The text.
+
+    Returns:
+        The words in their original letter case; no empty words.
+    """
+
+    # 1. Walk through the characters; anything that is not a letter or a digit separates words
+    words: list[str] = []
+    current: list[str] = []
+    for index, char in enumerate(text):
+
+        # 1.1 A combining mark belongs to the letter before it; with no word open, it is dropped
+        if is_mark(char):
+            if current:
+                current.append(char)
+            continue
+
+        if not char.isalnum():
+            if current:
+                words.append("".join(current))
+                current = []
+            continue
+
+        # 1.2 Inside a run a capital may start a new word (fooBar, HTMLParser)
+        if current and starts_new_word(text, index):
+            words.append("".join(current))
+            current = []
+        current.append(char)
+
+    # 2. The last word
+    if current:
+        words.append("".join(current))
+
+    return words
+
+
+_DESIGN_NOTES = """
+# split_words — the Common Ground of All Naming Styles
+
+## Purpose
+Every case conversion starts here: take the words out, then put them together
+the way the target style wants.
+
+## Examples
+`"my_var-name"`, `"myVarName"`, `"MyVarName"`, `"my var name"` -> `["my", "var", "name"]`.
+`"HTTPServer2Go"` -> `["HTTP", "Server2", "Go"]`. `"don't"` -> `["don", "t"]`.
+
+## Any Script
+`isalnum`, `isupper` and `islower` are Unicode-aware, so `"příliš žlutý"` and
+`"PříšerněŽlutý"` split as expected. A script without letter case (Chinese) forms
+one word per run.
+
+## Combining Marks
+A mark is part of the word it follows, so `"हिंदी"` is one word, and a text with
+accents written as separate characters (`e` + `´`, as file names from some
+systems are) gives the same words as the same text with composed letters.
+
+## Returns a List
+It is the one function of this package that does not return a text. It is still a
+fine pipeline step, and it is what a caller with their own style (Title Case,
+`CONSTANT_CASE`) builds on.
+"""

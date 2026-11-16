@@ -1,0 +1,33 @@
+Ahojky :-)
+
+A tedy nyní se dostáváme k samotnému popisu struktury toho jak vypadá knihovny a následně ise dostaneme k nápadu jak by se i tato část dala zautomatizovat , ale o tom až v dalším dotaze - nejrpve se ted yzaměříme na strukturu kde ti tedy přidávám základní strukturu extractor knihovny kde jsem tedy nerozklikával až na jednotlivé kody a testy a nechal jsem vše jen v v pár úrovních rozbalení, tak aby to nebylo extra dlouhé a  protože  zde kody neřešíme ale řešíme to vš okolo :-)
+
+A tedy kdybych to měl stáhnout ještě do stručněj podoby tak ta by vypadala asi takto:
+
+.github - obsahuje workflows/tests.yml pro github actions a tedy odznářček s testy umístěný v hlavním radme
+.git - asi neuvádět - případně uvádět pokud by se vytvářel dinamicky - ale to je napozděší diskuzi
+.venv - asi neuvádět - případně uvádět pokud by se vytvářel dinamicky - ale to je napozděší diskuzi
+__DOC__ - toto je můj prvek tedy něco co je uvedené v každém .gitignore a slouží pro všechny soubory keré si chci držet ke kodu a- a to podklady či třeba staré verze kodu, je to tedy takov á odkládací skříň na všechno co se mi nechce mazat
+dist - toto neuvádět, balíček od builtu a jen ho zde takto nechámvám abychom o něm věděli - ale nevztahuje s eke kodu .gitignore ho vylučuje a tedy asi není potřeba ho jakkoliv zmiňovat
+docs - složa pro pomocnou dokunetaci
+src - složka pro kod
+src/simplibs - toto uvádím prootže toto je něco co je deterministické a kažždá simplibs knihovna má tuto složku
+src/simplibs/extractor - zde je tedy už složka pro kod, která se jmenuje jako knihovna - tedy pokud s knihovna jmenuje simplibs-extractor, pak tato složka se jmenuje extractor a pokud se knihovna jmenuje simplibs-extractor_html, tak tato složka se jmenuje extractor_html :-)
+src/simplibs/extractor/__init__.py - toto jsem ti nechal jen jako vizuélní kotvu říkající kde žije hlavní init knihovny
+src/simplibs/extractor/py.typed - a tedy tento prvek chvi ještě probrat a zajímá mě zda je to něco co by měla mít každá z mých knoven a tedy pojmout ho jako standard a nebo naopak někde by to bylo na škoudu a je ted ypotřeba rozhodnovat idividuálně podle knihovny - a tedy toto mi rozeber a zhodnoť :-)
+src/simplibs_extractor.egg-info - toto neuvádět, balíček od builtu a jen ho zde takto nechámvám abychom o něm věděli - ale nevztahuje s eke kodu .gitignore ho vylučuje a tedy asi není potřeba ho jakkoliv zmiňovat
+tests - složka pro testy - drží zrcadlovou skturkuru s kodem
+.coverage - vytváří se automatikcy s pytest-cov spuštěním testů a tedy nevím zda uvádět a nebo neuvádět - možná by pro tyto prvky u kterých píšu neuvádět mohl být jen popis že jde o prvek automaticky tovřený a popsat jakým procesem - a tedy toto pak udělat pro všechny co jsem zde označil jako neuvádět? - to mi kdyžtak také ješt zhodnoť :-).gitignore
+.gitignore - deterministický soubor jednotný ve všech knihovnách
+CHANGELOG.md - důležitý prvek a jeho vnitřní struktura- ted yzáklad v podobě legendy je pro všechny knihovny stejná takže už by mohl být taky takto částečně předpřipravený s tm že by mohl mít u sebe návad jak jej tvořit
+LICENSE - deterinistycký soubor který každá knihovna obsahuje v naprosto shodné podobě
+markdown_batch.txt - toto je otázka co s tím (spolu se script.py) je to celkem nový prvek který používám pro vytváření kodu tak týden nebo dva a tedy zatím ho vždy schovávám do __DOC__ tak aby m i vizuélně npřekážel, ale na druhou stranu to stále více vypadá že tento způsob praáce a předávání dat je velmi výhodný a je tedy otázka zda ho nepovíšit na to že by sioba žili v kořeni a jen by byl vyloučený v .gitignore a možná přejmenovat na script_batch aby byl hned vele skriptu - pak by zde mohl zůstávat jako hlavní nástroj pro práci - a tedy tvořit základ strategie pracovního postupu společně s opravnými skripty které pak ke kodu vytváříš dodatečně pro drobné změny uvnitř souborů tak aby jsi je nemsuel skrze tento soubor přepisvoat celé.
+patch_signature_docs.py - toto jsem uvedl jen jako příklad právě toho sopravného skritpu, které tedy zde nenenchávám a po té so si je spustím je dávám do __DOC__ složky aby nerušili, taže neuvádět a jen jsem ho tu takto nechal kuli předchozímu bodu jako doplnění kontextu
+pyproject.toml - zde je část věcí determinsitická a část se musí dopisovat a tedy asi bych vytvořil nějaokou čablonu která by obsahovala i návod na to co dopsat - trochu jako je to v djago/setings
+README.md - Hlavní readme má deterministický závěrečnou čsát a ted ymohl by být podoběně jako pyproject předpřipravený a s návodem radícím co a jak  - ted asi odkazujícím na náš giude :-)
+script.py - zde k němu se váže to samé co jsem psal pro markdown_batch.txt take podle toho co bude platit pro něj platí i pro tento soubor.
+
+
+A ted ypopsosím tě nejprve aby jsi mi to nějak celé rozebral a zhodnoti a uděla takový brainstorming nad tím vším co jsem zde uvedl tak abychom si to nejprve rozebrali a zhodnotitl jak to uchopit  apro vést a teprve až budeme mít v otmto jasnou vrhneme se na tuto část :-)
+
+S ím že dále budeme i řešit zda ttuto strukturu zautomatizovat a případně tjak to provést  -ale tedy to vše mám připravené pro další dotaz, taže zatím se zaměříme jen na tyto prvky a toto zhnnocení a po té v dalším dotaze budeme i rozebírat možnosti jak by se dal celý proces zautomatiozvat a zda to má cenu :-)

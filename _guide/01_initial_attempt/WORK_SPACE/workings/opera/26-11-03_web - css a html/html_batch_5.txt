@@ -1,0 +1,1246 @@
+# >>> src/simplibs/extractor_html/constants/HTML_VOID_ELEMENTS.py
+from typing import Final
+
+
+HTML_VOID_ELEMENTS: Final[frozenset[str]] = frozenset({
+    "area", "base", "br", "col", "embed", "hr", "img", "input",
+    "link", "meta", "param", "source", "track", "wbr",
+})
+"""The elements that never have content and never have an end tag."""
+
+
+_DESIGN_NOTES = """
+# HTML_VOID_ELEMENTS — Elements That End Where They Begin
+
+## Purpose
+`<br>`, `<img src="a.png">` and `<input>` have no end tag. The outline must
+not wait for one, or every element after them would seem to be inside them.
+
+## Self-Closing Syntax
+A tag written with `/>` is also a complete element, whatever its name; that is
+decided by the tag itself, not by this list.
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/HTML_OUTLINE_ELEMENTS.py
+from typing import Final
+
+
+HTML_OUTLINE_ELEMENTS: Final[tuple[str, ...]] = (
+    "header",
+    "nav",
+    "main",
+    "section",
+    "article",
+    "aside",
+    "footer",
+    "form",
+    "table",
+    "dialog",
+    "template",
+)
+"""The elements that always appear in the outline of a page: the landmarks and the other big parts."""
+
+
+_DESIGN_NOTES = """
+# HTML_OUTLINE_ELEMENTS — The Parts a Page Is Made Of
+
+## Purpose
+The outline of a page is not a copy of its tags: a `div` inside a `div` inside
+a `div` says nothing. These are the elements whose name says what a part of the
+page is.
+
+## The Others
+Any element with an `id` is listed too (it is something that stylesheets,
+scripts and links point to), and so are the headings and the title, with their
+text.
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/HTML_HEADING_ELEMENTS.py
+from typing import Final
+
+
+HTML_HEADING_ELEMENTS: Final[tuple[str, ...]] = ("h1", "h2", "h3", "h4", "h5", "h6")
+"""The six heading elements."""
+
+
+_DESIGN_NOTES = """
+# HTML_HEADING_ELEMENTS — The Six Headings
+
+## Purpose
+A heading is closed implicitly by another heading that follows it:
+`<h1>Title<h2>Sub</h2>` has two headings side by side, not one inside the
+other. The outline needs to know which names are headings to follow that rule.
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/HTML_TEXT_ELEMENTS.py
+from typing import Final
+# Inners
+from .HTML_HEADING_ELEMENTS import HTML_HEADING_ELEMENTS
+
+
+HTML_TEXT_ELEMENTS: Final[tuple[str, ...]] = ("title", *HTML_HEADING_ELEMENTS)
+"""The elements that appear in the outline with their text: the title and the headings."""
+
+
+_DESIGN_NOTES = """
+# HTML_TEXT_ELEMENTS — What the Page Calls Its Parts
+
+## Purpose
+A heading is the name the author gave to a part. For a reader who sees only the
+outline, `h2 "Opening hours"` says more than any number of tags.
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/HTML_IMPLIED_END.py
+from typing import Final
+
+
+HTML_IMPLIED_END: Final[dict[str, tuple[tuple[str, ...], tuple[str, ...]]]] = {
+    "li": (("li",), ("ul", "ol", "menu")),
+    "dt": (("dt", "dd"), ("dl",)),
+    "dd": (("dt", "dd"), ("dl",)),
+    "td": (("td", "th"), ("tr", "table")),
+    "th": (("td", "th"), ("tr", "table")),
+    "tr": (("tr", "td", "th"), ("table", "thead", "tbody", "tfoot")),
+    "thead": (("thead", "tbody", "tfoot", "tr", "td", "th"), ("table",)),
+    "tbody": (("thead", "tbody", "tfoot", "tr", "td", "th"), ("table",)),
+    "tfoot": (("thead", "tbody", "tfoot", "tr", "td", "th"), ("table",)),
+    "option": (("option",), ("select", "optgroup", "datalist")),
+}
+"""For each element whose end tag may be left out: which open elements its start tag closes, and which ones stop the search."""
+
+
+_DESIGN_NOTES = """
+# HTML_IMPLIED_END — The End Tags a Page May Leave Out
+
+## Purpose
+`<ul><li>a<li>b</ul>` is valid: the second `<li>` ends the first. Without this
+the outline would put `b` inside `a`.
+
+## How to Read an Entry
+`"li": (("li",), ("ul", "ol", "menu"))`: a new `li` closes an open `li`, but
+the search stops at a `ul`, `ol` or `menu`, because an `li` inside a nested
+list belongs to that list and not to the one outside.
+
+## What Is Not Here
+`p` is left out: what closes it depends on the element that follows, and it
+rarely has a heading or an `id` inside.
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/HTML_ID_ATTRIBUTE_PATTERN.py
+import re
+from typing import Final
+
+
+HTML_ID_ATTRIBUTE_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"""\sid\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""",
+    re.IGNORECASE,
+)
+"""The `id` attribute of a tag; its value is in one of the three groups (double quotes, single quotes, none)."""
+
+
+_DESIGN_NOTES = """
+# HTML_ID_ATTRIBUTE_PATTERN — What the Part Is Called
+
+## Purpose
+The outline lists every element that has an `id`.
+
+## The Blank in Front
+A blank must come before `id`, so `data-id="x"` and `aria-labelledby` are not
+mistaken for it.
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/HTML_ANY_TAG_PATTERN.py
+import re
+from typing import Final
+
+
+HTML_ANY_TAG_PATTERN: Final[re.Pattern[str]] = re.compile(r"<[^>]*>")
+"""Anything that looks like a tag: from `<` to the next `>`."""
+
+
+_DESIGN_NOTES = """
+# HTML_ANY_TAG_PATTERN — Text Without Its Markup
+
+## Purpose
+The text of a heading (`<h1>Hello <em>world</em></h1>`) is what remains when
+the tags inside it are taken out. For this, the exact shape of a tag does not
+matter.
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/HTML_OUTLINE_TEXT_LIMIT.py
+from typing import Final
+
+
+HTML_OUTLINE_TEXT_LIMIT: Final[int] = 80
+"""The longest text of a heading that appears in the outline, in characters."""
+
+
+_DESIGN_NOTES = """
+# HTML_OUTLINE_TEXT_LIMIT — A Heading Is Not a Paragraph
+
+## Purpose
+A heading that has grown into a sentence would make a line of the outline
+longer than the part of the page it names. A longer text is cut and marked
+with an ellipsis.
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/HTML_TEMPLATE_OUTLINE_TAGS.py
+from typing import Final
+
+
+HTML_TEMPLATE_OUTLINE_TAGS: Final[dict[str, dict[str, tuple[str, ...]]]] = {
+    "django": {
+        "opens": ("block",),
+        "closes": ("endblock",),
+        "lines": ("extends", "include"),
+    },
+    "jinja": {
+        "opens": ("block", "macro"),
+        "closes": ("endblock", "endmacro"),
+        "lines": ("extends", "include"),
+    },
+}
+"""For each engine, the template tags of the outline: those that open a level, those that close it, and those that stand alone on a line."""
+
+
+_DESIGN_NOTES = """
+# HTML_TEMPLATE_OUTLINE_TAGS — The Skeleton of a Template
+
+## Purpose
+`{% extends %}` says what a template is built on, `{% block %}` what it fills
+in or offers to be filled, `{% include %}` what it pulls in, and in Jinja
+`{% macro %}` what it defines. Everything else (`if`, `for`, `with`) is the
+flesh, not the skeleton.
+
+## Opens and Closes
+`block` and `macro` open a level and `endblock` and `endmacro` close it. The
+name that may follow `endblock` is not compared with the name of the block it
+closes.
+
+## What Is Not Here
+The imports are not part of the outline: they have a step of their own.
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/__init__.py
+from .HTML_ANY_TAG_PATTERN import HTML_ANY_TAG_PATTERN
+from .HTML_BLOCK_LANGUAGE_BY_TYPE import HTML_BLOCK_LANGUAGE_BY_TYPE
+from .HTML_COMMENT_END_PATTERN import HTML_COMMENT_END_PATTERN
+from .HTML_CONDITIONAL_PATTERN import HTML_CONDITIONAL_PATTERN
+from .HTML_DEPENDENCY_DIR_NAMES import HTML_DEPENDENCY_DIR_NAMES
+from .HTML_HEADING_ELEMENTS import HTML_HEADING_ELEMENTS
+from .HTML_ID_ATTRIBUTE_PATTERN import HTML_ID_ATTRIBUTE_PATTERN
+from .HTML_IMPLIED_END import HTML_IMPLIED_END
+from .HTML_LICENSE_START import HTML_LICENSE_START
+from .HTML_LICENSE_TAGS import HTML_LICENSE_TAGS
+from .HTML_OUTLINE_ELEMENTS import HTML_OUTLINE_ELEMENTS
+from .HTML_OUTLINE_TEXT_LIMIT import HTML_OUTLINE_TEXT_LIMIT
+from .HTML_OUTPUT_DIR_NAMES import HTML_OUTPUT_DIR_NAMES
+from .HTML_PLAIN_SUFFIXES import HTML_PLAIN_SUFFIXES
+from .HTML_RAW_TEXT_END_PATTERNS import HTML_RAW_TEXT_END_PATTERNS
+from .HTML_SUFFIXES import HTML_SUFFIXES
+from .HTML_TAG_NAME_PATTERN import HTML_TAG_NAME_PATTERN
+from .HTML_TEMPLATE_BLOCKS import HTML_TEMPLATE_BLOCKS
+from .HTML_TEMPLATE_IMPORT_TAGS import HTML_TEMPLATE_IMPORT_TAGS
+from .HTML_TEMPLATE_OUTLINE_TAGS import HTML_TEMPLATE_OUTLINE_TAGS
+from .HTML_TEMPLATE_SUFFIXES import HTML_TEMPLATE_SUFFIXES
+from .HTML_TEMPLATE_TAG_NAME_PATTERN import HTML_TEMPLATE_TAG_NAME_PATTERN
+from .HTML_TEMPLATE_TOKEN_PATTERN import HTML_TEMPLATE_TOKEN_PATTERN
+from .HTML_TEXT_ELEMENTS import HTML_TEXT_ELEMENTS
+from .HTML_TOKEN_PATTERN import HTML_TOKEN_PATTERN
+from .HTML_TYPE_ATTRIBUTE_PATTERN import HTML_TYPE_ATTRIBUTE_PATTERN
+from .HTML_VOID_ELEMENTS import HTML_VOID_ELEMENTS
+from .HTML_WRAPPED_STEM_ENDING import HTML_WRAPPED_STEM_ENDING
+from .HTML_WRAPPED_SUFFIXES import HTML_WRAPPED_SUFFIXES
+
+
+_DESIGN_NOTES = """
+# constants — Fixed Values of simplibs-extractor-html
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component                        | Type     | Description                                                          |
+| :------------------------------- | :------- | :------------------------------------------------------------------- |
+| `HTML_ANY_TAG_PATTERN`           | Pattern  | Anything that looks like a tag.                                      |
+| `HTML_BLOCK_LANGUAGE_BY_TYPE`    | Constant | Which `type` values make a `script` or `style` code, and of what language. |
+| `HTML_COMMENT_END_PATTERN`       | Pattern  | `-->` and `--!>`.                                                    |
+| `HTML_CONDITIONAL_PATTERN`       | Pattern  | The beginning of an IE conditional comment.                          |
+| `HTML_DEPENDENCY_DIR_NAMES`      | Constant | Folders of pages written by other people.                            |
+| `HTML_HEADING_ELEMENTS`          | Constant | The six heading elements.                                            |
+| `HTML_ID_ATTRIBUTE_PATTERN`      | Pattern  | The `id` attribute of a tag.                                         |
+| `HTML_IMPLIED_END`               | Constant | Which start tags close which open elements.                          |
+| `HTML_LICENSE_START`             | Constant | How a comment that has to survive minification begins.               |
+| `HTML_LICENSE_TAGS`              | Constant | Words that mark a comment as one to keep.                            |
+| `HTML_OUTLINE_ELEMENTS`          | Constant | The elements that always appear in the outline of a page.            |
+| `HTML_OUTLINE_TEXT_LIMIT`        | Constant | The longest heading text in the outline.                             |
+| `HTML_OUTPUT_DIR_NAMES`          | Constant | Folders of generated pages and reports.                              |
+| `HTML_PLAIN_SUFFIXES`            | Constant | Suffixes of HTML pages and Django templates.                         |
+| `HTML_RAW_TEXT_END_PATTERNS`     | Constant | The end tag of each element with raw text.                           |
+| `HTML_SUFFIXES`                  | Constant | Every suffix the library may read.                                   |
+| `HTML_TAG_NAME_PATTERN`          | Pattern  | The name of a tag.                                                   |
+| `HTML_TEMPLATE_BLOCKS`           | Constant | The template tags that swallow everything up to an end tag.          |
+| `HTML_TEMPLATE_IMPORT_TAGS`      | Constant | The template tags that bring in names from elsewhere.                |
+| `HTML_TEMPLATE_OUTLINE_TAGS`     | Constant | The template tags of the outline: open, close, standalone.           |
+| `HTML_TEMPLATE_SUFFIXES`         | Constant | Suffixes of Jinja and Nunjucks templates.                            |
+| `HTML_TEMPLATE_TAG_NAME_PATTERN` | Pattern  | The name of a template tag.                                          |
+| `HTML_TEMPLATE_TOKEN_PATTERN`    | Pattern  | Where a template construct begins.                                   |
+| `HTML_TEXT_ELEMENTS`             | Constant | The title and the headings: listed with their text.                  |
+| `HTML_TOKEN_PATTERN`             | Pattern  | Where markup begins in a page.                                       |
+| `HTML_TYPE_ATTRIBUTE_PATTERN`    | Pattern  | The `type` attribute of a tag.                                       |
+| `HTML_VOID_ELEMENTS`             | Constant | The elements that have no content and no end tag.                    |
+| `HTML_WRAPPED_STEM_ENDING`       | Constant | What the stem of a wrapped page ends with.                           |
+| `HTML_WRAPPED_SUFFIXES`          | Constant | The `.j2` wrapper around the real suffix.                            |
+
+## Layering & Design
+- Every value is a tuple, a plain string, a small dict or a compiled pattern: the rules and the steps are built from them.
+- The names of version-control folders are not here: they come from `IGNORE_VCS` of `simplibs-path`.
+- There is no list of configuration names and no list of minified names: no tool keeps its settings in a page, and a minified page is not a convention.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/HtmlTag.py
+from dataclasses import dataclass
+from simplibs.text import Span
+
+
+@dataclass(frozen=True, slots=True)
+class HtmlTag:
+    """One start tag or end tag of a page.
+
+    Attributes:
+        name: The name of the element, in lower case (`div`).
+        closing: `True` for an end tag (`</div>`), `False` for a start tag.
+        span: The range of the whole tag, from `<` to `>`.
+    """
+
+    name: str
+    closing: bool
+    span: Span
+
+
+_DESIGN_NOTES = """
+# HtmlTag — A Tag, Seen From Outside
+
+## Purpose
+The outline follows the nesting of the elements, and for that it needs the tags
+in the order of the page: what each is called, whether it opens or closes and
+where it is. Its attributes are read from the text of the tag when they are
+wanted.
+
+## Recorded Only on Request
+Most steps never look at a tag, and a page has a lot of them; the scanner
+records them only when it is asked to (`collect_tags`).
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/HtmlScan.py
+from dataclasses import dataclass
+from simplibs.text import Span
+# Inners
+from .HtmlBlock import HtmlBlock
+from .HtmlTag import HtmlTag
+
+
+@dataclass(frozen=True, slots=True)
+class HtmlScan:
+    """What the scanner found in a page.
+
+    Attributes:
+        comments: The spans of every HTML comment, with the blanks in front of it where they can go.
+        conditional: The comments (a subset of `comments`) that are Internet Explorer conditional comments.
+        template_comments: The spans of the template comments (`{# ... #}`, `{% comment %}`); empty
+            when no engine was given.
+        verbatim: The spans of the template blocks that are plain text (`{% verbatim %}`, `{% raw %}`).
+        blocks: The `script` and `style` elements with content.
+        preserved: The spans where whitespace has a meaning: the content of `pre` and `textarea`.
+        tags: Every start tag and end tag, in the order of the page; empty unless they were asked for.
+        problems: What looked damaged, one sentence each.
+    """
+
+    comments: tuple[Span, ...]
+    conditional: tuple[Span, ...]
+    template_comments: tuple[Span, ...]
+    verbatim: tuple[Span, ...]
+    blocks: tuple[HtmlBlock, ...]
+    preserved: tuple[Span, ...]
+    tags: tuple[HtmlTag, ...]
+    problems: tuple[str, ...]
+
+
+_DESIGN_NOTES = """
+# HtmlScan — The Result of One Pass
+
+## Purpose
+A page is read once and the answers to all the questions of the steps come
+together: where the comments are, which of them IE needs, where the template
+comments and the raw template blocks are, which pieces are code of another
+language, where whitespace matters and, when asked, which tags there are.
+
+## Why a Frozen Record
+The lists belong together and are not changed after the scan.
+
+## `problems`
+The scanner never refuses a text. What it notices on the way (a comment, a tag
+or a `script` that is never closed) it writes down, and the steps turn it into
+a warning, so the extractor can call the file `partial`.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/scan_html.py
+from simplibs.text import Span
+# Outers
+from ...annotations import TemplateEngine
+from ...constants import (
+    HTML_CONDITIONAL_PATTERN,
+    HTML_RAW_TEXT_END_PATTERNS,
+    HTML_TAG_NAME_PATTERN,
+    HTML_TOKEN_PATTERN,
+)
+# Inners
+from .HtmlBlock import HtmlBlock
+from .HtmlScan import HtmlScan
+from .HtmlTag import HtmlTag
+from .find_block_language import find_block_language
+from .fit_removal_span import fit_removal_span
+from .line_of import line_of
+from .scan_templates import scan_templates
+from .skip_html_comment import skip_html_comment
+from .skip_html_tag import skip_html_tag
+
+
+def scan_html(text: str, *, engine: TemplateEngine | None = None, collect_tags: bool = False) -> HtmlScan:
+    """Read a page once and find its comments, its blocks of code and the places where whitespace matters.
+
+    Args:
+        text: The source.
+        engine: The template language of the page; `None` for a page that is only HTML.
+        collect_tags: Also record every start tag and end tag (for the outline).
+
+    Returns:
+        The comments (and which of them are conditional), the template comments, the verbatim
+        blocks, the `script` and `style` blocks, the preserved ranges, the tags (if asked) and the
+        problems noticed.
+    """
+
+    # 1. A template is read first; the HTML scan then sees the page with the constructs blanked
+    templates = scan_templates(text, engine) if engine is not None else None
+    source = templates.masked if templates is not None else text
+
+    # 2. State: where the next stop is looked for, and what has been found
+    length = len(source)
+    position = 0
+    comments: list[Span] = []
+    conditional: list[Span] = []
+    blocks: list[HtmlBlock] = []
+    preserved: list[Span] = []
+    tags: list[HtmlTag] = []
+    problems: list[str] = []
+    pre_start: int | None = None
+
+    while True:
+
+        # 3. Jump to the next place where markup may begin; the text in between is not looked at
+        found = HTML_TOKEN_PATTERN.search(source, position)
+        if found is None:
+            break
+        start = found.start()
+        token = found.group()
+
+        # 4. A comment
+        if token == "<!--":
+            end, closed = skip_html_comment(source, start)
+            if not closed:
+                problems.append(
+                    f"a comment on line {line_of(source, start)} is not closed; it runs to the end of the file"
+                )
+            span = fit_removal_span(text, start, end)
+            comments.append(span)
+            if HTML_CONDITIONAL_PATTERN.match(source, start):
+                conditional.append(span)
+            position = end
+
+        # 5. A CDATA section (in svg and math)
+        elif token.upper() == "<![CDATA[":
+            close = source.find("]]>", start)
+            if close == -1:
+                problems.append(f"a CDATA section on line {line_of(source, start)} is not closed")
+                position = length
+            else:
+                position = close + 3
+
+        # 6. A declaration (`<!DOCTYPE html>`) or a processing instruction (`<?xml ... ?>`)
+        elif token == "<?" or token.startswith("<!"):
+            close = source.find(">", start)
+            if close == -1:
+                problems.append(f"a declaration on line {line_of(source, start)} is not closed")
+                position = length
+            else:
+                position = close + 1
+
+        # 7. An end tag; the end of `pre` closes the range where whitespace matters
+        elif token.startswith("</"):
+            end, closed = skip_html_tag(source, start)
+            if not closed:
+                problems.append(f"a tag on line {line_of(source, start)} is not closed")
+            name = HTML_TAG_NAME_PATTERN.match(source, start).group(1).lower()
+            if collect_tags:
+                tags.append(HtmlTag(name, True, (start, end)))
+            if name == "pre" and pre_start is not None:
+                preserved.append((pre_start, start))
+                pre_start = None
+            position = end
+
+        # 8. A start tag
+        else:
+            end, closed = skip_html_tag(source, start)
+            position = end
+            if not closed:
+                problems.append(f"a tag on line {line_of(source, start)} is not closed")
+                continue
+            name = HTML_TAG_NAME_PATTERN.match(source, start).group(1).lower()
+            if collect_tags:
+                tags.append(HtmlTag(name, False, (start, end)))
+
+            # 9. An element with raw text: the content is skipped as a whole, up to its end tag
+            end_pattern = HTML_RAW_TEXT_END_PATTERNS.get(name)
+            if end_pattern is not None:
+                closing = end_pattern.search(source, end)
+                content_end = length if closing is None else closing.start()
+                if closing is None:
+                    problems.append(f"a {name} element on line {line_of(source, start)} is not closed")
+                if name in ("script", "style") and source[end:content_end].strip():
+                    language = find_block_language(name, source[start:end])
+                    blocks.append(HtmlBlock(name, (end, content_end), language))
+                elif name == "textarea":
+                    preserved.append((end, content_end))
+                position = content_end
+
+            # 10. `pre` opens a range where whitespace matters
+            elif name == "pre" and pre_start is None:
+                pre_start = end
+
+    # 11. A `pre` that is never closed keeps its whitespace to the end of the page
+    if pre_start is not None:
+        preserved.append((pre_start, length))
+
+    # 12. What the template scan found goes into the result as well
+    template_comments = templates.comments if templates is not None else ()
+    verbatim = templates.verbatim if templates is not None else ()
+    template_problems = templates.problems if templates is not None else ()
+
+    return HtmlScan(
+        comments=tuple(comments),
+        conditional=tuple(conditional),
+        template_comments=tuple(template_comments),
+        verbatim=tuple(verbatim),
+        blocks=tuple(blocks),
+        preserved=tuple(preserved),
+        tags=tuple(tags),
+        problems=template_problems + tuple(problems),
+    )
+
+
+_DESIGN_NOTES = """
+# scan_html — A Scanner, Not a Parser
+
+## Purpose
+Everything the HTML steps need to know about a page comes from this one pass:
+where the comments are (not the `<!--` inside an attribute or inside a
+script), where the code of another language lies, where whitespace is
+meaningful and, for the outline, which tags there are.
+
+## Not a Parser
+It builds no tree. It follows what decides where a comment begins: tags (to
+skip their attributes), the elements with raw text, and the markup that starts
+with `<!` or `<?`. That is why it cannot fail: there is no syntax it refuses.
+The outline builds the little nesting it needs from the recorded tags.
+
+## It Jumps
+Most of a page is text and tags. The scanner asks the pattern for the next
+stop and jumps there instead of walking character by character.
+
+## Raw Text
+`script` and `style` hold code, `textarea` and `title` hold text; none of them
+holds a comment. Their content is skipped up to the end tag. The content of
+`script` and `style` is reported as a block, with its language, for the step
+that cleans it; the content of `textarea` is reported as preserved. Their
+start and end tags are tags like any other.
+
+## Preserved Whitespace
+The content of `pre` and `textarea` is where a changed space changes the page.
+Comments inside `pre` are comments, so the scan goes on in it; only its range
+is recorded.
+
+## Tags on Request
+`collect_tags` records every start tag and end tag. A page has a lot of them
+and almost no step needs them, so they are collected only for the outline.
+
+## Templates
+With an `engine` the template constructs are read first and blanked, and the
+HTML is read from the blanked text; the offsets are the same in both. Where a
+cut begins and ends is decided on the original text: in the blanked one, the
+blanks that stand for a `{{ x }}` would be taken for blanks that belong to the
+comment, and the comment would cut the construct in front of it as well.
+
+## Problems
+A comment, a tag, a CDATA section, a declaration or a raw element that is never
+closed is written down in `problems`, and the steps do not trust a file that
+has any: they leave it as it is and warn (see `scan_checked`).
+
+## Known Limits
+* A `<` followed by a letter in text that is not HTML (`a<b` in prose, or in a
+  template when no engine is given) is read as a tag.
+* `<script>` is read to the first `</script`, as a browser reads it, even when
+  that is inside a string of the script.
+* The legacy raw elements `xmp`, `iframe`, `noembed` and `noframes` are read as
+  ordinary elements.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/scan_checked.py
+# Outers
+from ...annotations import TemplateEngine
+# Inners
+from .HtmlScan import HtmlScan
+from .scan_html import scan_html
+from .warn_problems import warn_problems
+
+
+def scan_checked(text: str, *, engine: TemplateEngine | None, collect_tags: bool = False) -> HtmlScan | None:
+    """Scan a page and say so when it cannot be trusted.
+
+    Args:
+        text: The source.
+        engine: The template language of the page; `None` for a page that is only HTML.
+        collect_tags: Also record every start tag and end tag (for the outline).
+
+    Returns:
+        The scan; `None` if the scanner noticed damage (a warning has been given for each problem).
+    """
+
+    # 1. One pass
+    scan = scan_html(text, engine=engine, collect_tags=collect_tags)
+
+    # 2. A page with damage is not read any further: the step leaves it as it is
+    if scan.problems:
+        warn_problems(scan.problems)
+        return None
+
+    return scan
+
+
+_DESIGN_NOTES = """
+# scan_checked — Trust the Scan Only if It Found Nothing Wrong
+
+## Purpose
+Every step starts the same way: scan, and if the page looks damaged, give up
+on it. The extractor's contract for such a file is that the step returns the
+text unchanged and warns; the file then stays in the output as `partial`.
+This is the one place where that is decided for the whole library.
+
+## Why Not Go On
+A comment that is never closed would swallow the rest of the page, and a tag
+that is never closed would hide whatever follows it. Cutting on such a basis
+loses text silently; leaving the page alone loses nothing.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/HtmlOutlineBuilder.py
+from dataclasses import dataclass
+from simplibs.text import Span
+# Outers
+from ...constants import (
+    HTML_ANY_TAG_PATTERN,
+    HTML_HEADING_ELEMENTS,
+    HTML_ID_ATTRIBUTE_PATTERN,
+    HTML_IMPLIED_END,
+    HTML_OUTLINE_ELEMENTS,
+    HTML_OUTLINE_TEXT_LIMIT,
+    HTML_TEXT_ELEMENTS,
+    HTML_VOID_ELEMENTS,
+)
+
+
+@dataclass(slots=True)
+class _Open:
+    """An element that has been opened and not closed yet."""
+
+    name: str
+    listed: bool
+    line: int | None
+    content_start: int
+
+
+class HtmlOutlineBuilder:
+    """Follows the start tags and end tags of a page and writes the outline.
+
+    Args:
+        text: The source.
+        max_depth: The number of levels to list, or `None` for all of them.
+    """
+
+    __slots__ = ("_text", "_max_depth", "_stack", "_depth", "_lines")
+
+    def __init__(self, text: str, max_depth: int | None) -> None:
+        self._text = text
+        self._max_depth = max_depth
+        self._stack: list[_Open] = []
+        self._depth = 0
+        self._lines: list[list] = []
+
+    def start_tag(self, name: str, span: Span) -> None:
+        """A start tag: close what it implicitly closes, list the element if it belongs in the outline, open it."""
+
+        # 1. An end tag that may be left out is implied by the start tag that follows
+        self._close_implied(name)
+
+        # 2. Is the element listed, and under what name
+        raw = self._text[span[0]:span[1]]
+        element_id = self._find_id(raw)
+        listed = name in HTML_OUTLINE_ELEMENTS or name in HTML_TEXT_ELEMENTS or element_id is not None
+
+        # 3. A listed element writes its line now, unless it is deeper than wanted
+        line: int | None = None
+        if listed and (self._max_depth is None or self._depth < self._max_depth):
+            label = name if element_id is None else f"{name}#{element_id}"
+            self._lines.append([self._depth, label, ""])
+            line = len(self._lines) - 1
+
+        # 4. An element that is complete in its tag opens nothing
+        if name in HTML_VOID_ELEMENTS or raw.endswith("/>"):
+            return
+
+        # 5. Anything else stays open until its end tag (or until a later tag implies it)
+        self._stack.append(_Open(name, listed, line, span[1]))
+        if listed:
+            self._depth += 1
+
+    def end_tag(self, name: str, span: Span) -> None:
+        """An end tag: close the nearest open element of that name, and everything opened inside it."""
+
+        # 1. The nearest open element with this name; an end tag with none is ignored
+        for index in range(len(self._stack) - 1, -1, -1):
+            if self._stack[index].name == name:
+                self._pop_to(index, closing_start=span[0])
+                return
+
+    def lines(self) -> list[str]:
+        """The finished lines of the outline."""
+
+        # 1. Indented by depth; the text of a heading in quotes behind its label
+        written = []
+        for depth, label, text in self._lines:
+            written.append("  " * depth + label + (f' "{text}"' if text else ""))
+
+        return written
+
+    def _close_implied(self, name: str) -> None:
+        """Pop the open elements that a start tag of this name closes by itself."""
+
+        # 1. A heading directly inside a heading ends it: `<h1>a<h2>b` has two headings side by side
+        if name in HTML_HEADING_ELEMENTS and self._stack and self._stack[-1].name in HTML_HEADING_ELEMENTS:
+            self._pop_to(len(self._stack) - 1, closing_start=None)
+            return
+
+        # 2. Only elements whose end tag may be left out have a rule
+        rule = HTML_IMPLIED_END.get(name)
+        if rule is None:
+            return
+        closes, bounds = rule
+
+        # 3. From the top down: a bound stops the search, the outermost element that is closed is the target
+        target: int | None = None
+        for index in range(len(self._stack) - 1, -1, -1):
+            open_name = self._stack[index].name
+            if open_name in bounds:
+                break
+            if open_name in closes:
+                target = index
+
+        if target is not None:
+            self._pop_to(target, closing_start=None)
+
+    def _pop_to(self, index: int, *, closing_start: int | None) -> None:
+        """Pop the open elements down to and including the one at `index`; it is the one that an end tag closes."""
+
+        # 1. The elements above it were never closed; their text, if any, is unknown
+        while len(self._stack) > index:
+            entry = self._stack.pop()
+            if entry.listed:
+                self._depth -= 1
+
+            # 2. The element itself gets the text between its tags, when it is a title or a heading
+            is_closed_here = len(self._stack) == index and closing_start is not None
+            if is_closed_here and entry.line is not None and entry.name in HTML_TEXT_ELEMENTS:
+                self._lines[entry.line][2] = self._clean_text(self._text[entry.content_start:closing_start])
+
+    @staticmethod
+    def _find_id(raw: str) -> str | None:
+        """The value of the `id` of a tag, with its blanks collapsed; `None` if there is none."""
+
+        # 1. The first of the three groups that matched
+        match = HTML_ID_ATTRIBUTE_PATTERN.search(raw)
+        if match is None:
+            return None
+        value = " ".join(next(group for group in match.groups() if group is not None).split())
+
+        return value or None
+
+    @staticmethod
+    def _clean_text(raw: str) -> str:
+        """The text of a heading: no tags, blanks collapsed, cut at the limit."""
+
+        # 1. The tags inside it go, and the blanks between words become single spaces
+        text = " ".join(HTML_ANY_TAG_PATTERN.sub("", raw).split())
+
+        # 2. A text that is too long is cut and marked
+        if len(text) > HTML_OUTLINE_TEXT_LIMIT:
+            return text[:HTML_OUTLINE_TEXT_LIMIT - 1].rstrip() + "…"
+
+        return text
+
+
+_DESIGN_NOTES = """
+# HtmlOutlineBuilder — A Little Nesting, Just Enough for the Outline
+
+## Purpose
+The outline shows which parts of a page lie inside which. That needs a stack of
+the elements that are open, not a tree of the whole page, and the builder is
+that stack with the lines it has written.
+
+## What It Lists
+An element is listed when it is one of `HTML_OUTLINE_ELEMENTS`, a title or a
+heading, or has an `id`. Its depth is the number of listed elements around it,
+so a `div` in a `div` in a `section` costs no indentation.
+
+## End Tags That May Be Left Out
+`<li>a<li>b` and `<td>a<td>b` are valid. A start tag with an entry in
+`HTML_IMPLIED_END` closes the open elements it implies, up to the bound of its
+entry.
+
+## Headings
+A heading that follows a heading directly closes it (`<h1>a<h2>b`), because a
+heading cannot contain another.
+
+## The Text of a Heading
+It is what lies between the start tag and the end tag, without tags, with blanks
+collapsed. A heading that is closed only implicitly has no text: the builder
+does not guess where it ended.
+
+## Stray End Tags
+An end tag with no open element of that name is ignored, as a browser does.
+
+## Known Limits
+`p` and the other elements whose end tag a following element implies are not
+followed. A stray `</div>` closes the nearest open `div`, which may not be the
+one the author meant.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/build_html_outline.py
+# Inners
+from .HtmlOutlineBuilder import HtmlOutlineBuilder
+from .HtmlScan import HtmlScan
+
+
+def build_html_outline(text: str, scan: HtmlScan, max_depth: int | None) -> str:
+    """Write the outline of a page from the tags of its scan.
+
+    Args:
+        text: The source.
+        scan: The result of `scan_html` for `text`, made with `collect_tags=True`.
+        max_depth: The number of levels to list, or `None` for all of them.
+
+    Returns:
+        One line for each listed element, indented by depth; an empty string if there is none.
+    """
+
+    # 1. Feed the tags to the builder in the order of the page
+    builder = HtmlOutlineBuilder(text, max_depth)
+    for tag in scan.tags:
+        if tag.closing:
+            builder.end_tag(tag.name, tag.span)
+        else:
+            builder.start_tag(tag.name, tag.span)
+
+    # 2. The lines, each ended by a line break
+    lines = builder.lines()
+    return "\n".join(lines) + "\n" if lines else ""
+
+
+_DESIGN_NOTES = """
+# build_html_outline — From the Tags to the Lines
+
+## Purpose
+The thin layer between the scan and the builder: it knows the order of the tags
+and the format of the result (one line each, a line break at the end, nothing
+for a page with nothing to list).
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/build_template_outline.py
+# Outers
+from ...annotations import TemplateEngine
+from ...constants import HTML_TEMPLATE_OUTLINE_TAGS
+# Inners
+from .TemplateScan import TemplateScan
+
+
+def build_template_outline(
+    scan: TemplateScan,
+    engine: TemplateEngine,
+    max_depth: int | None,
+) -> tuple[list[str], list[str]]:
+    """Write the skeleton of a template: `extends`, `include` and the blocks, indented by depth.
+
+    Args:
+        scan: The result of `scan_templates`.
+        engine: `"django"` or `"jinja"`.
+        max_depth: The number of levels to list, or `None` for all of them.
+
+    Returns:
+        The lines, and the problems found (blocks that do not pair up).
+    """
+
+    # 1. Which tags open a level, which close it, which stand alone
+    names = HTML_TEMPLATE_OUTLINE_TAGS[engine]
+    lines: list[str] = []
+    depth = 0
+    stray = 0
+
+    for tag in scan.tags:
+
+        # 2. A tag that closes a level
+        if tag.name in names["closes"]:
+            if depth:
+                depth -= 1
+            else:
+                stray += 1
+            continue
+
+        # 3. A tag of the outline is written as the tag it is, with its arguments on one line
+        if tag.name in names["opens"] or tag.name in names["lines"]:
+            if max_depth is None or depth < max_depth:
+                arguments = " ".join(tag.arguments.split())
+                written = f"{{% {tag.name} {arguments} %}}" if arguments else f"{{% {tag.name} %}}"
+                lines.append("  " * depth + written)
+            if tag.name in names["opens"]:
+                depth += 1
+
+    # 4. Levels that do not pair up
+    problems: list[str] = []
+    if depth:
+        problems.append(f"{depth} block(s) of the template are never closed")
+    if stray:
+        problems.append(f"{stray} end tag(s) of the template have no opening one")
+
+    return lines, problems
+
+
+_DESIGN_NOTES = """
+# build_template_outline — What the Template Is Built Of
+
+## Purpose
+`{% extends "base.html" %}` and the blocks around the content say what a
+template is for; the rest of it is detail. The outline writes those tags as
+they stand in the template, so they can be found by searching for them.
+
+## Nesting
+`block` (and in Jinja `macro`) open a level, `endblock` (and `endmacro`) close
+it. A level is counted even when it is deeper than `max_depth`, so the blocks
+that follow are still on the right level.
+
+## Problems
+Blocks that do not pair up mean the nesting cannot be trusted. The step then
+leaves the template as it is, with a warning.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/__init__.py
+from .HtmlBlock import HtmlBlock
+from .HtmlOutlineBuilder import HtmlOutlineBuilder
+from .HtmlScan import HtmlScan
+from .HtmlTag import HtmlTag
+from .Ranges import Ranges
+from .TemplateScan import TemplateScan
+from .TemplateTag import TemplateTag
+from .blank_spans import blank_spans
+from .build_html_outline import build_html_outline
+from .build_template_outline import build_template_outline
+from .find_blanks_start import find_blanks_start
+from .find_block_language import find_block_language
+from .find_comments import find_comments
+from .find_protected_spans import find_protected_spans
+from .find_template_import_spans import find_template_import_spans
+from .fit_removal_span import fit_removal_span
+from .is_license_comment import is_license_comment
+from .line_of import line_of
+from .raise_block_result_invalid import raise_block_result_invalid
+from .replace_spans import replace_spans
+from .scan_checked import scan_checked
+from .scan_html import scan_html
+from .scan_templates import scan_templates
+from .scan_templates_checked import scan_templates_checked
+from .skip_html_comment import skip_html_comment
+from .skip_html_tag import skip_html_tag
+from .tidy_lines import tidy_lines
+from .warn_problems import warn_problems
+
+
+_DESIGN_NOTES = """
+# _helpers — The Scanners and Their Parts
+
+Private. Plain imports, no `__all__`.
+
+## Internal Components Registry
+
+| Component                    | Type     | Description                                                          |
+| :--------------------------- | :------- | :------------------------------------------------------------------- |
+| `HtmlBlock`                  | Class    | The content of a `script` or `style` element, and its language.      |
+| `HtmlOutlineBuilder`         | Class    | Follows the tags and writes the outline of a page.                   |
+| `HtmlScan`                   | Class    | Comments, blocks, preserved ranges, tags and problems of one pass.   |
+| `HtmlTag`                    | Class    | One start tag or end tag: name, direction, span.                     |
+| `Ranges`                     | Class    | Ranges that a stretch of the text can be asked to touch.             |
+| `TemplateScan`               | Class    | Template comments, verbatim blocks, tags and the blanked text.       |
+| `TemplateTag`                | Class    | One `{% ... %}` tag: name, span, arguments.                          |
+| `blank_spans`                | Function | Replaces ranges with blanks, keeping every offset.                   |
+| `build_html_outline`         | Function | The outline of a page from the tags of its scan.                     |
+| `build_template_outline`     | Function | The skeleton of a template from its tags.                            |
+| `find_blanks_start`          | Function | Moves back over the blanks in front of a comment.                    |
+| `find_block_language`        | Function | Is the content of a `script` or `style` code, and of what language?  |
+| `find_comments`              | Function | Scans and chooses the HTML comments a step cuts.                     |
+| `find_protected_spans`       | Function | The ranges where the whitespace steps change nothing.                |
+| `find_template_import_spans` | Function | The ranges of the import tags of a template.                         |
+| `fit_removal_span`           | Function | The cut of one comment or tag.                                       |
+| `is_license_comment`         | Function | Is this a comment that tools keep?                                   |
+| `line_of`                    | Function | The line of an offset.                                               |
+| `raise_block_result_invalid` | Function | Reports a block step that did not return a text.                     |
+| `replace_spans`              | Function | Puts a new text in place of each of some ranges.                     |
+| `scan_checked`               | Function | Scans a page; gives `None` and warns when it looks damaged.          |
+| `scan_html`                  | Function | One pass over a page.                                                |
+| `scan_templates`             | Function | One pass over the template constructs of a page.                     |
+| `scan_templates_checked`     | Function | Scans the constructs; gives `None` and warns when they look damaged. |
+| `skip_html_comment`          | Function | The end of a comment.                                                |
+| `skip_html_tag`              | Function | The end of a tag, quoted values included.                            |
+| `tidy_lines`                 | Function | Trims the line ends and reduces the blank lines, sparing protected lines. |
+| `warn_problems`              | Function | Turns sentences about a damaged page into warnings.                  |
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/html_outline.py
+from simplibs.types import int_positive
+from simplibs.validate import validate_call
+# Outers
+from ..annotations import TemplateEngine
+# Inners
+from ._helpers import build_html_outline, scan_checked
+
+
+@validate_call
+def html_outline(text: str, *, engine: TemplateEngine | None = None, max_depth: int_positive | None = None) -> str:
+    """Write an overview of a page: its landmarks, its headings and everything that has an `id`, indented by nesting.
+
+    Args:
+        text: The source.
+        engine: The template language of the page (`"django"` or `"jinja"`); `None` for a page that is only HTML.
+        max_depth: How many levels of nesting to list (`1` is the top level only); `None` lists all.
+
+    Returns:
+        One line for each listed element: `header#top`, `h2 "Opening hours"`; an empty string for a page
+        with nothing to list. A page that looks damaged (a comment, a tag or a `script` that is never
+        closed) comes back unchanged, with a warning.
+
+    Example:
+        html_outline('<main><h1>Hi</h1><div id="a"></div></main>')
+        # 'main\\n  h1 "Hi"\\n  div#a\\n'
+    """
+
+    # 1. Read the page with its tags; a damaged one is left as it is
+    scan = scan_checked(text, engine=engine, collect_tags=True)
+    if scan is None:
+        return text
+
+    # 2. The outline
+    return build_html_outline(text, scan, max_depth)
+
+
+_DESIGN_NOTES = """
+# html_outline — What a Page Is Made Of, Without the Markup
+
+## Purpose
+The step of the profile `html/outline`: the parts of a page and what they are
+called, in a fraction of its size. For a reader with a limited window it is the
+map of a page that would not fit.
+
+## What Is Listed
+* the landmarks (`header`, `nav`, `main`, `section`, `article`, `aside`,
+  `footer`, `form`, `table`, `dialog`, `template`),
+* the title and the headings, with their text,
+* every element with an `id`, written `tag#id`.
+
+Depth is the number of listed elements around, so the `div`s between them are
+not counted.
+
+## Not Listed
+Classes, attributes other than the `id`, text outside the headings, scripts and
+styles. They are the content; the outline is the shape.
+
+## Templates
+With an `engine` the constructs are read first, so `<div {% if a > b %}>` is a
+tag. An `id` that contains a template construct is written as it stands
+(`item-{{ i }}`), and so is a heading with `{{ title }}` in it.
+
+## A Damaged Page
+The whole text is returned, as `python_outline` does for a source it cannot
+parse, so the reader sees the page and the report says why it is not an outline.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/templates/template_outline.py
+from simplibs.types import int_positive
+from simplibs.validate import validate_call
+# Outers
+from ...annotations import TemplateEngine
+from .._helpers import build_template_outline, scan_templates_checked, warn_problems
+
+
+@validate_call
+def template_outline(text: str, *, engine: TemplateEngine, max_depth: int_positive | None = None) -> str:
+    """Write the skeleton of a template: `extends`, `include`, the blocks, and in Jinja the macros.
+
+    Args:
+        text: The source.
+        engine: `"django"` or `"jinja"`.
+        max_depth: How many levels of blocks to list (`1` is the top level only); `None` lists all.
+
+    Returns:
+        One line for each of those tags, written as it stands in the template and indented by the depth of
+        its blocks; an empty string for a template with none. A template that looks damaged (a
+        `{% comment %}` that is never closed, blocks that do not pair up) comes back unchanged, with a warning.
+
+    Example:
+        template_outline("{% extends 'b.html' %}{% block a %}{% include 'c.html' %}{% endblock %}", engine="django")
+        # "{% extends 'b.html' %}\\n{% block a %}\\n  {% include 'c.html' %}\\n"
+    """
+
+    # 1. Read the constructs; a damaged template is left as it is
+    scan = scan_templates_checked(text, engine=engine)
+    if scan is None:
+        return text
+
+    # 2. The skeleton; blocks that do not pair up mean the nesting cannot be trusted
+    lines, problems = build_template_outline(scan, engine, max_depth)
+    if problems:
+        warn_problems(problems)
+        return text
+
+    return "\n".join(lines) + "\n" if lines else ""
+
+
+_DESIGN_NOTES = """
+# template_outline — What the Template Is Built Of
+
+## Purpose
+The step of the profile for templates: which template this one extends, what it
+includes and which blocks it defines or fills in, in the order and nesting in
+which they stand. A reader who has the outlines of all the templates of a
+project sees how its pages are put together without reading a page.
+
+## Why `engine` Is Required
+A Jinja `macro` is part of the skeleton and a Django one does not exist, and a
+`{# #}` that spans lines is a comment only in Jinja. A page cannot say which
+engine it is written for.
+
+## Tags in Comments
+A tag inside `{% comment %}` or `{% verbatim %}` is not a tag of the template
+and is not listed.
+
+## A Damaged Template
+It is returned as it is, with a warning, so the extractor calls the file
+`partial`.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/templates/__init__.py
+from .remove_template_imports import remove_template_imports
+from .strip_template_comments import strip_template_comments
+from .template_comment_spans import template_comment_spans
+from .template_outline import template_outline
+
+
+_DESIGN_NOTES = """
+# templates — The Steps for Django and Jinja Templates
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component                 | Type     | Description                                                      |
+| :------------------------ | :------- | :--------------------------------------------------------------- |
+| `remove_template_imports` | Function | Removes `{% load %}` (Django), `{% import %}` and `{% from %}` (Jinja). |
+| `strip_template_comments` | Function | Removes `{# ... #}` and `{% comment %} ... {% endcomment %}`.    |
+| `template_comment_spans`  | Function | The spans of the template comments.                              |
+| `template_outline`        | Function | The skeleton of a template: extends, include, blocks.            |
+
+## Layering & Design
+- Every step takes the engine as a required keyword: `"django"` or `"jinja"`.
+- The steps read the template constructs only; the HTML around them is not read.
+- A template that looks damaged is left as it is and reported by a warning.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/__init__.py
+from .apply_to_html_blocks import apply_to_html_blocks
+from .cleanup_html_whitespace import cleanup_html_whitespace
+from .compact_html import compact_html
+from .html_comment_spans import html_comment_spans
+from .html_outline import html_outline
+from .strip_html_comments import strip_html_comments
+from .templates import (
+    remove_template_imports,
+    strip_template_comments,
+    template_comment_spans,
+    template_outline,
+)
+
+
+_DESIGN_NOTES = """
+# logic — The Steps That Read Pages
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component                  | Type     | Description                                                          |
+| :------------------------- | :------- | :------------------------------------------------------------------- |
+| `apply_to_html_blocks`     | Function | Runs the given steps on the code inside `script` and `style`.        |
+| `cleanup_html_whitespace`  | Function | Trims line ends, reduces blank lines to one; spares `pre` and the like. |
+| `compact_html`             | Function | Drops every blank line; spares `pre` and the like.                   |
+| `html_comment_spans`       | Function | The spans of the HTML comments (by the scanner).                     |
+| `html_outline`             | Function | The landmarks, headings and ids of a page, indented by nesting.      |
+| `remove_template_imports`  | Function | Removes `{% load %}`, `{% import %}` and `{% from %}`.               |
+| `strip_html_comments`      | Function | Removes the HTML comments.                                           |
+| `strip_template_comments`  | Function | Removes the template comments.                                       |
+| `template_comment_spans`   | Function | The spans of the template comments.                                  |
+| `template_outline`         | Function | The skeleton of a template: extends, include, blocks.                |
+| `templates`                | Package  | The steps for Django and Jinja templates.                            |
+| `_helpers`                 | Private  | The scanners and the parts they are made of.                         |
+
+## Layering & Design
+- A page is read by a scanner that knows tags, quoted values and raw text; it is not a parser and cannot fail.
+- A template is read first, by its own scanner, and the page is then read with the template constructs blanked.
+- A file that looks damaged is left as it is and reported by a warning, so the extractor calls it `partial`.
+- Each step is a function of a text and returns a text; the `Action` wrappers come in `actions`.
+- The steps import only `constants` and `annotations`; the ranges they find are `simplibs.text.Span`.
+- The steps for the code inside a page are given as parameters: the library does not depend on the JavaScript or CSS add-on.
+"""

@@ -1,0 +1,748 @@
+# >>> src/simplibs/code_extractor/constants/JS_REGEX_KEYWORDS.py
+from typing import Final
+
+
+JS_REGEX_KEYWORDS: Final[frozenset[str]] = frozenset({
+    "return", "typeof", "case", "do", "else", "in", "of", "void",
+    "delete", "throw", "new", "yield", "await", "instanceof",
+})
+"""JavaScript words after which a `/` starts a regular expression and not a division."""
+
+
+_DESIGN_NOTES = """
+# JS_REGEX_KEYWORDS — Is This Slash a Division?
+
+## Purpose
+`a / b` divides and `return /b/.test(x)` starts a regular expression, and the
+only difference is what stands in front of the slash. After a word, it is
+this list that decides: after `return`, `typeof`, `case`... an expression
+begins, so a slash is a regex; after any other word (a variable, a number)
+it is a division.
+
+## Used By
+`regex_allowed`, the decision inside the JavaScript scanner.
+"""
+
+
+# >>> src/simplibs/code_extractor/constants/JS_SEPARATORS.py
+from typing import Final
+
+
+JS_SEPARATORS: Final[str] = " \t\r\n{}()[],;"
+"""Characters that already keep two JavaScript tokens apart."""
+
+
+_DESIGN_NOTES = """
+# JS_SEPARATORS — Where Two Tokens Cannot Grow Together
+
+## Purpose
+When a block comment is cut out from between two tokens (`a/**/b`), the
+tokens must not touch afterwards: `ab` is a different name. A character from
+this set on either side means they are separated anyway and nothing has to
+be put in.
+"""
+
+
+# >>> src/simplibs/code_extractor/constants/JS_CLOSING_TAG.py
+import re
+from typing import Final
+
+
+JS_CLOSING_TAG: Final[re.Pattern[str]] = re.compile(r"/[\w$.:\-]*\s*>")
+"""What follows the `<` of a JSX closing tag: `/div>`, `/Foo.Bar >`, `/>` of a fragment."""
+
+
+_DESIGN_NOTES = """
+# JS_CLOSING_TAG — `</div>` or `0 </re/`?
+
+## Purpose
+After a `<`, a slash is either the start of a JSX closing tag (`</div>`) or of a
+regular expression (`n </image\\/x/.test(s)`, a comparison with a literal).
+A closing tag is a slash, a tag name and `>`; anything else is a regex.
+
+## Matched at the Slash
+The pattern is tried at the position of the slash with `Pattern.match`.
+"""
+
+
+# >>> src/simplibs/code_extractor/constants/__init__.py
+from .JS_CLOSING_TAG import JS_CLOSING_TAG
+from .JS_REGEX_KEYWORDS import JS_REGEX_KEYWORDS
+from .JS_SEPARATORS import JS_SEPARATORS
+from .JS_SUFFIXES import JS_SUFFIXES
+from .OUTPUT_DIR_NAMES import OUTPUT_DIR_NAMES
+from .PYTHON_CONFIG_NAMES import PYTHON_CONFIG_NAMES
+from .PYTHON_SUFFIXES import PYTHON_SUFFIXES
+from .PYTHON_TEST_DIR_NAMES import PYTHON_TEST_DIR_NAMES
+from .REACT_ASSET_DIR_NAMES import REACT_ASSET_DIR_NAMES
+from .REACT_CONFIG_NAMES import REACT_CONFIG_NAMES
+from .REACT_TEST_DIR_NAMES import REACT_TEST_DIR_NAMES
+from .VCS_DIR_NAMES import VCS_DIR_NAMES
+from .VENV_DIR_NAMES import VENV_DIR_NAMES
+
+
+_DESIGN_NOTES = """
+# constants — Fixed Values of simplibs-code-extractor
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component               | Type     | Description                                                   |
+| :---------------------- | :------- | :------------------------------------------------------------ |
+| `JS_CLOSING_TAG`        | Constant | The pattern of what follows the `<` of a JSX closing tag.     |
+| `JS_REGEX_KEYWORDS`     | Constant | Words after which a slash starts a regular expression.        |
+| `JS_SEPARATORS`         | Constant | Characters that keep two tokens apart.                        |
+| `JS_SUFFIXES`           | Constant | Suffixes of JavaScript and TypeScript files.                  |
+| `OUTPUT_DIR_NAMES`      | Constant | Folders of generated build output.                            |
+| `PYTHON_CONFIG_NAMES`   | Constant | File names of Python project configuration.                   |
+| `PYTHON_SUFFIXES`       | Constant | Suffixes of Python files.                                     |
+| `PYTHON_TEST_DIR_NAMES` | Constant | Folders that hold Python tests.                               |
+| `REACT_ASSET_DIR_NAMES` | Constant | Folders of files served as they are.                          |
+| `REACT_CONFIG_NAMES`    | Constant | File names of JavaScript tooling configuration.               |
+| `REACT_TEST_DIR_NAMES`  | Constant | Folders of JavaScript tests, mocks and coverage.              |
+| `VCS_DIR_NAMES`         | Constant | Folders of version control, installed packages and temp data. |
+| `VENV_DIR_NAMES`        | Constant | Folders of Python virtual environments.                       |
+
+## Layering & Design
+- Every value is a tuple, a set or a plain string: the rules and the scanner are built from them.
+"""
+
+
+# >>> src/simplibs/code_extractor/logic/javascript/_helpers/is_word_char.py
+def is_word_char(character: str) -> bool:
+    """Tell whether a character can be part of a JavaScript identifier or a number.
+
+    Args:
+        character: A single character.
+
+    Returns:
+        `True` for letters, digits (of any script), `_` and `$`.
+    """
+
+    # 1. What an identifier is made of
+    return character.isalnum() or character in "_$"
+
+
+_DESIGN_NOTES = """
+# is_word_char — One Character of a Name
+
+## Purpose
+The scanner follows words (to know that `return` came before a slash) and the
+flags of a regular expression (`/x/gi`). Both are runs of these characters.
+
+## Any Script
+`str.isalnum` is true for `é` and `ž` as well, so identifiers in any language
+are followed correctly.
+"""
+
+
+# >>> src/simplibs/code_extractor/logic/javascript/_helpers/regex_allowed.py
+# Outers
+from ....constants import JS_REGEX_KEYWORDS
+# Inners
+from .is_word_char import is_word_char
+
+
+def regex_allowed(last: str, word: str, before_last: str = "", closing_tag: bool = False) -> bool:
+    """Decide whether a `/` starts a regular expression (and is not a division).
+
+    Args:
+        last: The last character of the previous significant token (comments and blanks do not count).
+        word: The identifier that token ended with, if any.
+        before_last: The character before `last`.
+        closing_tag: The slash is followed by what ends a JSX closing tag (`/div>`).
+
+    Returns:
+        `True` if the slash begins a regular expression literal.
+    """
+
+    # 1. `=> /re/` is a regex; a `>` that closes a type (`Array<T> / 2`) is not
+    if last == ">":
+        return before_last == "="
+
+    # 2. After `<`: `</div>` opens a JSX closing tag, anything else (`n </x/.test(s)`) is a regex
+    if last == "<":
+        return not closing_tag
+
+    # 3. Nothing before it, or an operator or opening bracket: an expression begins here
+    if last == "" or last in "(,=:[!&|?{;+-*%~^":
+        return True
+
+    # 4. After a word it depends on the word
+    if is_word_char(last):
+        return word in JS_REGEX_KEYWORDS
+
+    # 5. After `)`, `]`, `}`, a literal or another slash: a division
+    return False
+
+
+_DESIGN_NOTES = """
+# regex_allowed — Division or Regular Expression
+
+## Purpose
+The one ambiguity of JavaScript that a scanner cannot avoid: `/` is both. A
+regex literal may hold `//` or `/*` or a quote, and mistaking a division for
+one would swallow the code that follows.
+
+## How It Decides
+By the last significant token before the slash, as a regex-aware tokenizer
+does. A heuristic, not a parser: after `<` it asks whether a closing tag follows (`</div>` or a comparison with a regex), after `)` it says division (right for
+`f(x) / 2`, wrong for `if (x) /re/.test(y)`), after `}` division (right for
+the end of a JSX expression, wrong for a regex that starts a statement).
+
+## Why These Mistakes Are Bearable
+A slash taken for a division only means a regex literal is scanned as code:
+a quote in it opens a "string" that ends at the end of the line. A slash
+taken for a regex ends at the end of the line too. The damage never spreads
+past one line.
+"""
+
+
+# >>> src/simplibs/code_extractor/logic/javascript/_helpers/skip_string.py
+def skip_string(text: str, start: int) -> int:
+    """Find where a quoted string literal ends.
+
+    Args:
+        text: The source.
+        start: The offset of the opening quote (`'` or `"`).
+
+    Returns:
+        The offset just after the closing quote; for a string that is not closed,
+        the end of its line.
+    """
+
+    # 1. Walk to the matching quote; a backslash takes the next character with it
+    quote = text[start]
+    position = start + 1
+    length = len(text)
+    while position < length:
+        character = text[position]
+        if character == "\\":
+            position += 2
+        elif character == quote:
+            return position + 1
+        elif character == "\n":
+            return position
+        else:
+            position += 1
+
+    return length
+
+
+_DESIGN_NOTES = """
+# skip_string — A String Ends at Its Quote or at Its Line
+
+## Purpose
+A `//` or `/*` inside a string is text, not a comment. The scanner skips the
+whole string so it never looks inside.
+
+## An Unterminated String
+A single or double quoted string cannot span lines in JavaScript, so a quote
+that is not closed on its line is not a string (an apostrophe in JSX text, say:
+`<p>Don't</p>`). Scanning stops at the end of the line and the error stays
+on that one line.
+
+## Escapes
+A backslash takes the next character, so `'it\\'s'` and a line continuation
+(`\\` at the end of a line) are both one string.
+"""
+
+
+# >>> src/simplibs/code_extractor/logic/javascript/_helpers/skip_regex.py
+# Inners
+from .is_word_char import is_word_char
+
+
+def skip_regex(text: str, start: int) -> int:
+    """Find where a regular expression literal ends, flags included.
+
+    Args:
+        text: The source.
+        start: The offset of the opening `/`.
+
+    Returns:
+        The offset just after the flags; `start + 1` if the line ends before the closing
+        slash, which means it was not a regular expression after all.
+    """
+
+    # 1. Walk to the closing slash; one inside a `[...]` class does not close it
+    position = start + 1
+    length = len(text)
+    in_class = False
+    while position < length:
+        character = text[position]
+        if character == "\\":
+            position += 2
+        elif character == "\n":
+            return start + 1
+        elif character == "[":
+            in_class, position = True, position + 1
+        elif character == "]":
+            in_class, position = False, position + 1
+        elif character == "/" and not in_class:
+
+            # 2. The flags are a run of letters
+            position += 1
+            while position < length and is_word_char(text[position]):
+                position += 1
+            return position
+        else:
+            position += 1
+
+    return length
+
+
+_DESIGN_NOTES = """
+# skip_regex — A Regular Expression, to Its Flags
+
+## Purpose
+`/[/*]/` and `/"/` hold characters that would open a comment or a string. The
+scanner skips the literal whole.
+
+## The Class
+Inside `[...]` a slash is an ordinary character: `/[/]/` is one literal.
+
+## Not a Regex After All
+A regex literal ends on its line. If the line ends first, the slash was an
+operator the heuristic took for a regex, and only that one character is
+consumed, so scanning goes on with the rest of the line as code.
+"""
+
+
+# >>> src/simplibs/code_extractor/logic/javascript/_helpers/skip_template.py
+# Inners
+from .skip_string import skip_string
+
+
+def _skip_braces(text: str, start: int) -> int:
+    """Find the `}` that closes a `${` of a template literal; the offset is just after the `${`."""
+
+    # 1. Count the braces; strings, templates and comments inside do not count
+    depth = 1
+    position = start
+    length = len(text)
+    while position < length:
+        character = text[position]
+        if character in "'\"":
+            position = skip_string(text, position)
+        elif character == "`":
+            position = skip_template(text, position)
+        elif character == "{":
+            depth, position = depth + 1, position + 1
+        elif character == "}":
+            depth, position = depth - 1, position + 1
+            if depth == 0:
+                return position
+        elif text.startswith("//", position):
+            newline = text.find("\n", position)
+            position = length if newline == -1 else newline
+        elif text.startswith("/*", position):
+            close = text.find("*/", position + 2)
+            position = length if close == -1 else close + 2
+        else:
+            position += 1
+
+    return length
+
+
+def skip_template(text: str, start: int) -> int:
+    """Find where a template literal ends, expressions inside it included.
+
+    Args:
+        text: The source.
+        start: The offset of the opening backtick.
+
+    Returns:
+        The offset just after the closing backtick; the end of the text if it is not closed.
+    """
+
+    # 1. Walk to the closing backtick; a `${` opens an expression that may hold anything
+    position = start + 1
+    length = len(text)
+    while position < length:
+        character = text[position]
+        if character == "\\":
+            position += 2
+        elif character == "`":
+            return position + 1
+        elif character == "$" and text.startswith("{", position + 1):
+            position = _skip_braces(text, position + 2)
+        else:
+            position += 1
+
+    return length
+
+
+_DESIGN_NOTES = """
+# skip_template — A Template Literal Can Hold Code
+
+## Purpose
+`` `a // b ${ "}" + `inner` } c` `` is one literal. A comment marker in its text is
+text; the code in `${...}` may hold strings, braces, comments and further
+templates, all of which must be skipped as what they are.
+
+## Why Two Functions in One File
+A template contains expressions, and an expression may contain a template:
+the two call each other. Two files would import each other. One file keeps
+the loop closed, with the private `_skip_braces` beside the public function.
+
+## Multi-Line Is Fine
+Unlike a quoted string, a template literal may span lines, so an unclosed one
+runs to the end of the text.
+"""
+
+
+# >>> src/simplibs/code_extractor/logic/javascript/_helpers/JsScan.py
+from dataclasses import dataclass
+# Outers
+from ....annotations import Span
+
+
+@dataclass(frozen=True, slots=True)
+class JsScan:
+    """What the scanner found in a JavaScript or TypeScript source.
+
+    Attributes:
+        comments: The spans of every comment, with the blanks in front of it where they can go.
+        glued: The comments (a subset of `comments`) that sit between two tokens with no blank
+            around them; a space has to be left in their place.
+        literals: The spans of every string and template literal.
+    """
+
+    comments: tuple[Span, ...]
+    glued: tuple[Span, ...]
+    literals: tuple[Span, ...]
+
+
+_DESIGN_NOTES = """
+# JsScan — The Result of One Pass
+
+## Purpose
+The scanner reads a source once and answers three questions at the same time:
+where are the comments, which of them need a space in their place, and where
+are the literals (the places the import and export steps must not look into).
+
+## Why a Frozen Record
+The three lists belong together and are not changed after the scan.
+"""
+
+
+# >>> src/simplibs/code_extractor/logic/javascript/_helpers/scan_js.py
+# Outers
+from ....annotations import Span
+from ....constants import JS_CLOSING_TAG, JS_SEPARATORS
+# Inners
+from .JsScan import JsScan
+from .is_word_char import is_word_char
+from .regex_allowed import regex_allowed
+from .skip_regex import skip_regex
+from .skip_string import skip_string
+from .skip_template import skip_template
+
+
+def scan_js(text: str) -> JsScan:
+    """Read a JavaScript or TypeScript source once and find its comments and literals.
+
+    Args:
+        text: The source.
+
+    Returns:
+        The comments, the comments that need a space left behind and the string and template literals.
+    """
+
+    # 1. State: where we are, and the last significant token (comments and blanks do not count)
+    length = len(text)
+    position = 0
+    comments: list[Span] = []
+    glued: list[Span] = []
+    literals: list[Span] = []
+    last = before_last = word = ""
+    in_word = False
+
+    while position < length:
+        character = text[position]
+
+        # 2. Blanks
+        if character in " \t\r\n":
+            position += 1
+            in_word = False
+
+        # 3. A string
+        elif character in "'\"":
+            end = skip_string(text, position)
+            literals.append((position, end))
+            position, before_last, last, word, in_word = end, last, '"', "", False
+
+        # 4. A template literal
+        elif character == "`":
+            end = skip_template(text, position)
+            literals.append((position, end))
+            position, before_last, last, word, in_word = end, last, "`", "", False
+
+        # 5. Anything but a slash: follow the word it belongs to
+        elif character != "/":
+            word = (word + character if in_word else character) if is_word_char(character) else ""
+            in_word = is_word_char(character)
+            before_last, last, position = last, character, position + 1
+
+        # 6. `//`: a comment to the end of the line, unless it follows a colon (`http://` in JSX text)
+        elif text.startswith("//", position):
+            if position > 0 and text[position - 1] == ":":
+                position, before_last, last, word, in_word = position + 2, last, "/", "", False
+                continue
+            newline = text.find("\n", position)
+            end = length if newline == -1 else newline
+            start = position
+            while start > 0 and text[start - 1] in " \t":
+                start -= 1
+            comments.append((start, end))
+            position, in_word = end, False
+
+        # 7. `/* ... */`
+        elif text.startswith("/*", position):
+            close = text.find("*/", position + 2)
+            end = length if close == -1 else close + 2
+            start = position
+            after = text[end] if end < length else "\n"
+            before = text[start - 1] if start > 0 else "\n"
+            if after in " \t\r\n":
+                while start > 0 and text[start - 1] in " \t":
+                    start -= 1
+                comments.append((start, end))
+            elif before not in JS_SEPARATORS and after not in JS_SEPARATORS:
+                comments.append((start, end))
+                glued.append((start, end))
+            else:
+                comments.append((start, end))
+            position, in_word = end, False
+
+        # 8. A regular expression, or a division
+        elif regex_allowed(last, word, before_last, closing_tag=JS_CLOSING_TAG.match(text, position) is not None):
+            position, before_last, last, word, in_word = skip_regex(text, position), last, "x", "", False
+        else:
+            position, before_last, last, word, in_word = position + 1, last, "/", "", False
+
+    return JsScan(tuple(comments), tuple(glued), tuple(literals))
+
+
+_DESIGN_NOTES = """
+# scan_js — A Scanner, Not a Regex Over the Whole Text
+
+## Purpose
+Everything the JavaScript steps need to know about a source comes from this
+one pass: it knows strings, template literals and regular expressions, so a
+`//` in a URL string or a `/*` in a regex is never taken for a comment.
+
+## Not a Parser
+It does not build a tree. It follows only what decides where a comment or a
+literal begins: quotes, backticks, slashes and the last significant token
+before a slash. That is why it cannot fail: there is no syntax it refuses.
+
+## Errors Stay on One Line
+A string that is not closed ends at its line, a regex that is not closed is
+dropped at its line. The worst a surprising source can do is spoil the line it
+is on.
+
+## The `//` After a Colon
+`http://example.com` in JSX text (outside any string) is not a comment. A
+`//` right after `:` is therefore two slashes. The price: `case 1://note`
+keeps its comment.
+
+## A Block Comment Between Two Tokens
+`a/**/b` must not become `ab`. A comment with no separator on either side is
+reported in `glued`, and the step leaves a single space in its place.
+"""
+
+
+# >>> src/simplibs/code_extractor/logic/javascript/_helpers/remove_with_gaps.py
+from bisect import bisect_right
+from collections.abc import Collection, Sequence
+from simplibs.text import remove_spans
+# Outers
+from ....annotations import Span
+
+
+def remove_with_gaps(text: str, spans: Sequence[Span], gaps: Collection[Span]) -> str:
+    """Remove spans from a text, leaving one space where a span was marked as a gap.
+
+    Args:
+        text: The text.
+        spans: The ranges to remove.
+        gaps: The spans (a subset of `spans`) that leave a single space behind.
+
+    Returns:
+        The text without the spans.
+    """
+
+    # 1. A space goes in front of every gap; the cut then removes the span and leaves the space
+    positions = sorted({start for start, _ in gaps})
+    pieces: list[str] = []
+    previous = 0
+    for position in positions:
+        pieces.append(text[previous:position])
+        pieces.append(" ")
+        previous = position
+    pieces.append(text[previous:])
+    padded = "".join(pieces)
+
+    # 2. The spans move with the text: each space inserted at or before an offset pushes it by one
+    shifted = [
+        (start + bisect_right(positions, start), end + bisect_right(positions, end))
+        for start, end in spans
+    ]
+
+    # 3. Cut; a line that held only a removed span disappears whole
+    return remove_spans(padded, shifted)
+
+
+_DESIGN_NOTES = """
+# remove_with_gaps — Cutting Without Gluing
+
+## Purpose
+`remove_spans` only removes. A block comment between two tokens must leave a
+space (`a/**/b` is `a b`, not `ab`). The space is put in first, the span is
+cut after, so one primitive does both.
+
+## Shifting
+Every inserted space moves all later offsets by one; the spans are shifted by
+the number of spaces at or before them.
+"""
+
+
+# >>> src/simplibs/code_extractor/logic/javascript/_helpers/__init__.py
+from .JsScan import JsScan
+from .is_word_char import is_word_char
+from .regex_allowed import regex_allowed
+from .remove_with_gaps import remove_with_gaps
+from .scan_js import scan_js
+from .skip_regex import skip_regex
+from .skip_string import skip_string
+from .skip_template import skip_template
+
+
+_DESIGN_NOTES = """
+# _helpers — The Scanner and Its Parts
+
+Private. Plain imports, no `__all__`.
+
+## Internal Components Registry
+
+| Component         | Type     | Description                                                          |
+| :---------------- | :------- | :------------------------------------------------------------------- |
+| `JsScan`          | Class    | Comments, glued comments and literals found in one pass.             |
+| `is_word_char`    | Function | A character of an identifier, a number or regex flags.               |
+| `regex_allowed`   | Function | Is this slash the start of a regular expression?                     |
+| `remove_with_gaps`| Function | Removes spans, leaving a space where one was marked.                 |
+| `scan_js`         | Function | One pass over a source: comments and literals.                       |
+| `skip_regex`      | Function | The end of a regular expression literal.                             |
+| `skip_string`     | Function | The end of a quoted string.                                          |
+| `skip_template`   | Function | The end of a template literal, expressions included.                 |
+"""
+
+
+# >>> src/simplibs/code_extractor/logic/javascript/js_comment_spans.py
+from simplibs.validate import validate_call
+# Outers
+from ...annotations import Span
+# Inners
+from ._helpers import scan_js
+
+
+@validate_call
+def js_comment_spans(text: str) -> list[Span]:
+    """Find the comments of a JavaScript or TypeScript source.
+
+    Args:
+        text: The source.
+
+    Returns:
+        A span for each comment (`//` and `/* */`, JSDoc included), from the blanks in front of it
+        to its end.
+    """
+
+    # 1. The comments the scanner found
+    return list(scan_js(text).comments)
+
+
+_DESIGN_NOTES = """
+# js_comment_spans — Where the Comments Are
+
+## Purpose
+The spans of the comments, for anything that wants to look at them or cut them.
+`strip_js_comments` also knows which of them need a space left behind; this
+function reports every one of them.
+
+## Never Raises
+The scanner has no syntax it refuses: whatever the text is, it gets an answer.
+"""
+
+
+# >>> src/simplibs/code_extractor/logic/javascript/strip_js_comments.py
+from simplibs.validate import validate_call
+# Inners
+from ._helpers import remove_with_gaps, scan_js
+
+
+@validate_call
+def strip_js_comments(text: str) -> str:
+    """Remove all comments from a JavaScript or TypeScript source, JSDoc included.
+
+    Args:
+        text: The source.
+
+    Returns:
+        The text without comments. A line that held only a comment disappears.
+        `{/* note */}` in JSX leaves `{}`.
+    """
+
+    # 1. One pass finds the comments and which of them sit between two tokens
+    scan = scan_js(text)
+
+    # 2. Cut them; a comment between two tokens leaves a space
+    return remove_with_gaps(text, scan.comments, scan.glued)
+
+
+_DESIGN_NOTES = """
+# strip_js_comments — The Comments Out, The Strings Untouched
+
+## Purpose
+A step of the profiles `react/code-clean`, `react/code-no-imports` and
+`react/src-clean`. Works for JavaScript, TypeScript, JSX and TSX alike: the
+scanner needs no knowledge of types or tags to find a comment.
+
+## Guarantee
+For a source that parses, the syntax tree of the result equals the tree of the
+original, apart from positions.
+
+## Known Limits
+* A block comment that holds a line break between two tokens on one line
+  (`return /* \\n */ x`) changes what the JavaScript line-ending rules see.
+* `{/* note */}` leaves `{}`: removing the brackets needs a JSX parser.
+* A slash taken for a division where it starts a regex (after `)` or `}`) can
+  hide one comment on that line.
+"""
+
+
+# >>> src/simplibs/code_extractor/logic/javascript/__init__.py
+from .js_comment_spans import js_comment_spans
+from .strip_js_comments import strip_js_comments
+
+
+_DESIGN_NOTES = """
+# javascript — Steps That Understand JavaScript and TypeScript
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component           | Type     | Description                                              |
+| :------------------ | :------- | :------------------------------------------------------ |
+| `js_comment_spans`  | Function | The spans of the comments (by the scanner).              |
+| `strip_js_comments` | Function | Removes the comments.                                    |
+| `_helpers`          | Private  | The scanner and the parts it is made of.                 |
+
+## Layering & Design
+- JavaScript is read by a scanner that knows strings, templates and regular expressions; it is not a parser and cannot fail.
+- Each step is a function of a text and returns a text; the `Action` wrappers come in `actions`.
+"""

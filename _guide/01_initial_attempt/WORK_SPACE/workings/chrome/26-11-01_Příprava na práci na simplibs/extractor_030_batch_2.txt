@@ -1,0 +1,664 @@
+# >>> src/simplibs/extractor/logic/__init__.py
+# Phase 1: Which files
+from .select import resolve_config, select_sources
+
+# Phase 2: What is in the files
+from .read import is_generated_file, read_source
+
+# Phase 3: Clean the text
+from .transform import apply_steps, by_suffix, steps_for
+
+# Phase 4: Turn entries into text
+from .render import RenderContext, build_tree, render_batch, render_markdown, render_plain
+
+# Phase 5: Put it on the disk
+from .write import write_output
+
+# Phase 6: Say what happened
+from .report import estimate_tokens, format_summary
+
+# Unpacking, phase 1: Find the files in a text
+from .parse import parse_batch, parse_bundle, parse_plain
+
+# The run that joins the phases
+from .extract import extract
+from .extract_many import extract_many
+from .failure_result import failure_result
+
+
+__all__ = [
+    # Phase 1
+    "resolve_config",
+    "select_sources",
+    # Phase 2
+    "is_generated_file",
+    "read_source",
+    # Phase 3
+    "apply_steps",
+    "by_suffix",
+    "steps_for",
+    # Phase 4
+    "RenderContext",
+    "build_tree",
+    "render_batch",
+    "render_markdown",
+    "render_plain",
+    # Phase 5
+    "write_output",
+    # Phase 6
+    "estimate_tokens",
+    "format_summary",
+    # Unpacking, phase 1
+    "parse_batch",
+    "parse_bundle",
+    "parse_plain",
+    # The run
+    "extract",
+    "extract_many",
+    "failure_result",
+]
+
+
+_DESIGN_NOTES = """
+# logic — The Functional Core
+
+Plain imports, with an `__all__`: this is the declared surface of the core.
+Six phase packages, and above them the run that joins them.
+
+## Two Levels of Public
+
+`simplibs.extractor` re-exports what most programs need. What is in the
+`__all__` here is the second level: for a program that builds its own
+pipeline out of the phases. Both are supported; the root is the shorter one.
+
+## Layout
+
+The phases (`select`, `read`, `transform`, `render`, `write`, `report`) do
+not import each other. `_common` holds what several of them need, `_helpers`
+what only the run needs.
+
+## Internal Components Registry
+
+| Component           | Type      | Description                                         |
+| :------------------ | :-------- | :-------------------------------------------------- |
+| `RenderContext`     | Dataclass | Phase 4: the context of a renderer.                 |
+| `apply_steps`       | Function  | Phase 3: runs the steps of a profile on a text.     |
+| `build_tree`        | Function  | Phase 4: draws a directory tree.                    |
+| `by_suffix`         | Function  | Phase 3: gives one step to a list of suffixes.      |
+| `estimate_tokens`   | Function  | Phase 6: a rough token count.                       |
+| `extract`           | Function  | The whole extraction.                               |
+| `extract_many`      | Function  | Several extractions in a row.                       |
+| `failure_result`    | Function  | A result for a run that could not start.            |
+| `format_summary`    | Function  | Phase 6: readable text from a result.               |
+| `is_generated_file` | Function  | Phase 2: recognizes the library's own outputs.      |
+| `parse_batch`       | Function  | Unpacking 1: reads the `batch` format.              |
+| `parse_bundle`      | Function  | Unpacking 1: the reader behind every bundle format. |
+| `parse_plain`       | Function  | Unpacking 1: reads the `plain` format.              |
+| `read_source`       | Function  | Phase 2: reads one file or says why not.            |
+| `render_batch`      | Function  | Phase 4: the `batch` format (`# >>> path`).         |
+| `render_markdown`   | Function  | Phase 4: the Markdown format.                       |
+| `render_plain`      | Function  | Phase 4: the plain format.                          |
+| `resolve_config`    | Function  | Phase 1: fills in defaults, checks the config.      |
+| `select_sources`    | Function  | Phase 1: collects the files an extraction takes.    |
+| `steps_for`         | Function  | Phase 3: picks the action for a suffix.             |
+| `write_output`      | Function  | Phase 5: writes the output by the overwrite policy. |
+"""
+
+
+# >>> src/simplibs/extractor/logic/render/__init__.py
+from .RenderContext import RenderContext
+from .build_tree import build_tree
+from .register_builtin_renderers import register_builtin_renderers
+from .render_batch import render_batch
+from .render_markdown import render_markdown
+from .render_plain import render_plain
+
+
+# The built-in formats exist as soon as the render phase is imported
+register_builtin_renderers()
+
+
+_DESIGN_NOTES = """
+# logic/render — Phase 4: Turn Entries Into Text
+
+Plain imports, no `__all__`. The only side effect of importing this package
+is the registration of the formats `markdown`, `plain` and `batch`.
+
+## Internal Components Registry
+
+| Component                    | Type      | Description                                        |
+| :--------------------------- | :-------- | :------------------------------------------------- |
+| `RenderContext`              | Dataclass | Title, source, profile and tree switch.            |
+| `build_tree`                 | Function  | Draws a directory tree from relative paths.        |
+| `register_builtin_renderers` | Function  | Registers `markdown`, `plain` and `batch`.         |
+| `render_batch`               | Function  | Renders the entries as a `# >>> path` bundle.      |
+| `render_markdown`            | Function  | Renders the entries as a Markdown document.        |
+| `render_plain`               | Function  | Renders the entries in the old `# FILE:` layout.   |
+
+## Renderer Contract
+`renderer(entries: Sequence[Entry], context: RenderContext) -> str`. A new
+format is a function of that shape plus a `register_renderer` call.
+"""
+
+
+# >>> src/simplibs/extractor/logic/render/_helpers/__init__.py
+from .find_marker_collision import find_marker_collision
+from .format_tree_lines import format_tree_lines
+
+
+_DESIGN_NOTES = """
+# render/_helpers — Private Helpers of the Render Phase
+
+Plain imports only.
+
+## Internal Components Registry
+
+| Component           | Type     | Description                                      |
+| :------------------ | :------- | :----------------------------------------------- |
+| `find_marker_collision` | Function | Finds the first line a `batch` reader would take for a marker. |
+| `format_tree_lines` | Function | Draws a nested dictionary as directory-tree lines. |
+"""
+
+
+# >>> src/simplibs/extractor/logic/render/_helpers/find_marker_collision.py
+# Outers
+from ....constants import DEFAULT_BATCH_MARKER, DEFAULT_END_MARKER
+
+
+def find_marker_collision(text: str) -> tuple[int, str] | None:
+    """Find the first line of a text that a `batch` reader would take for a marker.
+
+    Args:
+        text: The text of one file.
+
+    Returns:
+        The number of the line (counted from 1) and the line itself, or `None` if no line collides.
+    """
+
+    # 1. Split the way the reader splits: `\n`, `\r\n` and `\r` end a line
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+
+    # 2. A line collides if the reader would see the start of a file or the end of the bundle in it
+    for number, line in enumerate(lines, start=1):
+        if line.startswith(DEFAULT_BATCH_MARKER) or line.rstrip() == DEFAULT_END_MARKER:
+            return number, line
+
+    return None
+
+
+_DESIGN_NOTES = """
+# find_marker_collision — Would the Reader Be Fooled?
+
+## Purpose
+A `batch` bundle has no fence: a line of a file that looks like a marker would
+be read as the start of another file, or as the end of the bundle. The renderer
+asks this question before it writes and refuses instead of producing a bundle
+that reads back wrongly.
+
+## The Same Rule as the Reader
+It uses the same markers and the same tests as `parse_bundle` (`startswith` for the
+start marker, the whole line for the end marker), so what it accepts is exactly what the
+reader reads back unchanged.
+
+## Only the First
+One collision is enough to refuse; the card names the first so it can be found.
+"""
+
+
+# >>> src/simplibs/extractor/logic/render/_validations/__init__.py
+from .raise_marker_collision_error import raise_marker_collision_error
+
+
+_DESIGN_NOTES = """
+# render/_validations — Cards of the Render Phase
+
+Plain imports only.
+
+## Internal Components Registry
+
+| Component                       | Type     | Description                                             |
+| :------------------------------ | :------- | :------------------------------------------------------ |
+| `raise_marker_collision_error`  | Function | A file has a line that a `batch` reader takes for a marker. |
+"""
+
+
+# >>> src/simplibs/extractor/logic/render/_validations/raise_marker_collision_error.py
+from typing import NoReturn
+from simplibs.exception import OperationError
+# Outers
+from ....constants import DEFAULT_BATCH_MARKER, DEFAULT_END_MARKER
+
+
+def raise_marker_collision_error(relative: str, line_number: int, line: str) -> NoReturn:
+    """Raise OperationError when a file contains a line that a `batch` reader would take for a marker.
+
+    Args:
+        relative: The relative path of the file that contains the line.
+        line_number: The number of the line in that file, counted from 1.
+        line: The line itself.
+    """
+
+    # 1. Raise structured OperationError wrapping a ValueError
+    raise OperationError(
+        error_name="EXTRACTOR_MARKER_COLLISION",
+        label=f"file {relative!r}",
+        value=line,
+        problem=(
+            f"Line {line_number} would be read as a marker of the batch format "
+            f"(a line that starts with {DEFAULT_BATCH_MARKER!r} or is {DEFAULT_END_MARKER!r})."
+        ),
+        expected=f"Text in which no line starts with {DEFAULT_BATCH_MARKER!r} and no line is {DEFAULT_END_MARKER!r}.",
+        how_to_fix=(
+            "Use the 'markdown' format for this extraction: its fence is always longer than anything inside it.",
+            "Or leave the file out with an exclude rule, or change the line.",
+        ),
+        exception=ValueError,
+    )
+
+
+_DESIGN_NOTES = """
+# raise_marker_collision_error — A File That Cannot Be Written in This Format
+
+## Purpose
+The `batch` format has no fence, so a file with a marker-like line cannot be written
+into it without being misread later. Failing at the writer, with the file and the line,
+is cheaper than a bundle that unpacks into the wrong files.
+
+## The Card Names the Way Out
+`markdown` has a fence that is longer than any run of backticks inside, so it can carry
+any text; the card says so first.
+"""
+
+
+# >>> src/simplibs/extractor/logic/render/register_builtin_renderers.py
+# Outers
+from ...registry import register_renderer
+# Inners
+from .render_batch import render_batch
+from .render_markdown import render_markdown
+from .render_plain import render_plain
+
+
+def register_builtin_renderers() -> None:
+    """Register the three built-in formats: `markdown`, `plain` and `batch`."""
+
+    # 1. `replace_existing`: importing again (or reloading) must not fail on our own formats
+    register_renderer("markdown", render_markdown, replace_existing=True)
+    register_renderer("plain", render_plain, replace_existing=True)
+    register_renderer("batch", render_batch, replace_existing=True)
+
+
+_DESIGN_NOTES = """
+# register_builtin_renderers — The Core Uses the Same Door as Everyone
+
+## Purpose
+The built-in formats are registered like any later one, so the core never
+branches on a format name.
+
+## When It Runs
+`logic/render/__init__.py` calls it on import, which is before any
+configuration can be resolved.
+"""
+
+
+# >>> src/simplibs/extractor/logic/render/render_batch.py
+from collections.abc import Sequence
+# Outers
+from ...constants import DEFAULT_BATCH_MARKER, DEFAULT_END_MARKER, GENERATED_MARKER
+from ...definitions import Entry
+# Inners
+from ._helpers import find_marker_collision
+from ._validations import raise_marker_collision_error
+from .RenderContext import RenderContext
+from .build_tree import build_tree
+
+
+def render_batch(
+    entries: Sequence[Entry],
+    context: RenderContext,
+) -> str:
+    """Render the entries as a `batch` bundle: `# >>> path` before each file and `# <<<` at the end.
+
+    Args:
+        entries: The files, in output order.
+        context: Title, source, profile and tree switch.
+
+    Returns:
+        The whole output: a header, an optional tree, one block per file and the end marker.
+
+    Raises:
+        OperationError: If a file has a line that a reader would take for a marker (`EXTRACTOR_MARKER_COLLISION`).
+    """
+
+    # 1. A bundle that would read back wrongly is refused before anything is written
+    for entry in entries:
+        collision = find_marker_collision(entry.text)
+        if collision is not None:
+            raise_marker_collision_error(entry.relative, *collision)
+
+    # 2. Header: the marker comes first, so the read phase finds it; the reader ignores all of it
+    lines = [
+        f"# {GENERATED_MARKER}",
+        f"# {context.title}",
+        f"# profile: {context.profile_key}",
+        "",
+    ]
+
+    # 3. Optional tree
+    if context.add_tree and entries:
+        lines += ["# TREE", build_tree([entry.relative for entry in entries]), ""]
+
+    # 4. One block per file
+    for entry in entries:
+        lines += [f"{DEFAULT_BATCH_MARKER}{entry.relative}", entry.text.rstrip("\n"), ""]
+
+    # 5. The end marker, and exactly one line ending at the end
+    lines.append(DEFAULT_END_MARKER)
+    return "\n".join(lines) + "\n"
+
+
+_DESIGN_NOTES = """
+# render_batch — A Bundle a Person or a Model Can Hand Back
+
+## Purpose
+The same text a person writes by hand (`# >>> path` before each file), so what
+the extractor writes and what `unpack` reads are one format. A model that is
+shown a project in this format answers in the same one.
+
+## The Header Is Not Part of the Bundle
+The marker, the title, the profile and the tree stand before the first `# >>> `
+line, where the reader ignores them. The marker comes first so the output is
+never read as input on the next run.
+
+## The End Marker
+`# <<<` closes the bundle, so a reply that was cut off is recognisable: its
+end marker is missing.
+
+## No Fence, So the Writer Must Be Strict
+Nothing separates a file's text from the markers, which is why a marker-like line
+in a file makes the renderer fail (`EXTRACTOR_MARKER_COLLISION`) and not guess.
+
+## What Is Not Kept
+Blank lines at the start and at the end of a file, and a missing final line ending,
+are not preserved: the reader drops the first and adds the last. Everything between is kept as it is.
+"""
+
+
+# >>> tests/integration/test_batch_output.py
+from pathlib import Path
+import pytest
+from simplibs.exception import OperationError
+from simplibs.extractor import extract
+from simplibs.extractor.logic.parse import parse_batch
+
+
+@pytest.fixture
+def project(tmp_path) -> Path:
+    folder = tmp_path / "project"
+    (folder / "src").mkdir(parents=True)
+    (folder / "src" / "a.py").write_text("x = 1\n\ny = 2\n", encoding="utf-8")
+    (folder / "README.md").write_text("# Title\n\ntext\n", encoding="utf-8")
+    return folder
+
+
+def test_an_extraction_in_the_batch_format_can_be_read_back(project) -> None:
+    result = extract(source=project, format="batch")
+    bundle = parse_batch(result.target.read_text(encoding="utf-8"))
+    assert {entry.relative: entry.text for entry in bundle.entries} == {
+        "README.md": "# Title\n\ntext\n",
+        "src/a.py": "x = 1\n\ny = 2\n",
+    }
+    assert bundle.closed is True
+
+
+def test_the_output_is_recognised_and_left_out_of_the_next_run(project) -> None:
+    first = extract(source=project, format="batch")
+    second = extract(source=project, format="batch")
+    assert [f.relative for f in first.ok_files] == [f.relative for f in second.ok_files]
+    assert first.target.name not in [f.relative for f in second.files if f.status == "ok"]
+
+
+def test_a_file_with_a_marker_like_line_fails_the_run_with_the_card(project) -> None:
+    (project / "notes.md").write_text("see:\n# >>> other.py\n", encoding="utf-8")
+    with pytest.raises(OperationError):
+        extract(source=project, format="batch")
+
+
+def test_the_same_project_is_fine_in_markdown(project) -> None:
+    (project / "notes.md").write_text("see:\n# >>> other.py\n", encoding="utf-8")
+    assert extract(source=project, format="markdown").success is True
+
+
+# >>> tests/logic/render/_helpers/test_find_marker_collision.py
+import pytest
+from simplibs.extractor.logic.render._helpers import find_marker_collision
+
+
+@pytest.mark.parametrize("text", ["", "x\n", "plain text\nmore\n", "x # >>> y\n", "    # >>> y\n", "# >>>y\n", "# <<< y\n", "# <<<<\n"])
+def test_no_collision(text) -> None:
+    assert find_marker_collision(text) is None
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("# >>> a.py", (1, "# >>> a.py")),
+        ("x\n# >>> a.py\ny", (2, "# >>> a.py")),
+        ("x\ny\n# <<<", (3, "# <<<")),
+        ("# <<<   \n", (1, "# <<<   ")),
+        ("# >>> \n", (1, "# >>> ")),
+    ],
+)
+def test_finds_the_first_colliding_line(text, expected) -> None:
+    assert find_marker_collision(text) == expected
+
+
+def test_the_first_of_several_is_reported() -> None:
+    assert find_marker_collision("a\n# <<<\n# >>> b\n") == (2, "# <<<")
+
+
+def test_the_lines_are_split_the_way_the_reader_splits_them() -> None:
+    assert find_marker_collision("a\r\n# >>> b\r\n") == (2, "# >>> b")
+    assert find_marker_collision("a\r# >>> b\r") == (2, "# >>> b")
+
+
+def test_other_separators_do_not_split_a_line() -> None:
+    """The reader splits only on line endings, so a form feed or a vertical tab inside a line is no boundary."""
+    assert find_marker_collision("a\x0c# >>> b\n") is None
+    assert find_marker_collision("a\x0b# <<<\n") is None
+
+
+# >>> tests/logic/render/_validations/test_raise_marker_collision_error.py
+from simplibs.exception import OperationError
+from simplibs.exception.testing import assert_exception_function
+from simplibs.extractor.logic.render._validations import raise_marker_collision_error
+
+
+def test_raise_marker_collision_error_card(subtests) -> None:
+    assert_exception_function(
+        subtests,
+        raise_marker_collision_error,
+        invalid_params=("docs/a.md", 3, "# >>> b.py"),
+        exception_type=OperationError,
+        error_name="EXTRACTOR_MARKER_COLLISION",
+        label="file 'docs/a.md'",
+        value="# >>> b.py",
+        problem="Line 3 would be read as a marker of the batch format (a line that starts with '# >>> ' or is '# <<<').",
+        expected="Text in which no line starts with '# >>> ' and no line is '# <<<'.",
+        exception=ValueError,
+        verbose=False,
+    )
+
+
+# >>> tests/logic/render/test_render_batch.py
+from pathlib import Path
+import pytest
+from simplibs.exception import OperationError
+from simplibs.exception.testing import assert_exception_function
+from simplibs.extractor.constants import GENERATED_MARKER
+from simplibs.extractor.definitions import Entry
+from simplibs.extractor.logic.parse import parse_batch
+from simplibs.extractor.logic.render import RenderContext, render_batch
+from simplibs.extractor.registry import get_renderer, list_formats
+
+
+def _context(add_tree: bool = False, title: str = "Project", key: str = "generic/all") -> RenderContext:
+    return RenderContext(title, Path("project"), key, add_tree)
+
+
+def _render(*entries: Entry, **context) -> str:
+    return render_batch(list(entries), _context(**context))
+
+
+# ---------------------------------------------------------------- the shape of the output
+
+def test_one_file() -> None:
+    text = _render(Entry("a.py", ".py", "x = 1\n"))
+    assert text == (
+        f"# {GENERATED_MARKER}\n"
+        "# Project\n"
+        "# profile: generic/all\n"
+        "\n"
+        "# >>> a.py\n"
+        "x = 1\n"
+        "\n"
+        "# <<<\n"
+    )
+
+
+def test_several_files_in_order() -> None:
+    text = _render(Entry("b.txt", ".txt", "B\n"), Entry("a.py", ".py", "A\n"))
+    assert text.index("# >>> b.txt") < text.index("# >>> a.py")
+
+
+def test_the_marker_of_the_library_is_the_first_line() -> None:
+    """So the output is never read as input on the next run."""
+    assert _render(Entry("a.py", ".py", "x\n")).splitlines()[0] == f"# {GENERATED_MARKER}"
+
+
+def test_the_bundle_ends_with_the_end_marker_and_one_line_ending() -> None:
+    text = _render(Entry("a.py", ".py", "x\n"))
+    assert text.endswith("# <<<\n")
+    assert not text.endswith("\n\n")
+
+
+def test_no_files_give_a_header_and_the_end_marker() -> None:
+    text = _render()
+    assert "# >>>" not in text
+    assert text.endswith("# <<<\n")
+
+
+def test_the_title_and_the_profile_are_in_the_header() -> None:
+    text = _render(Entry("a.py", ".py", "x\n"), title="My project", key="python/code-clean")
+    assert "# My project\n" in text
+    assert "# profile: python/code-clean\n" in text
+
+
+def test_no_absolute_path_is_written() -> None:
+    text = render_batch([Entry("a.py", ".py", "x\n")], RenderContext("T", Path("/home/me/secret/project"), "k", True))
+    assert "secret" not in text and "/home/me" not in text
+
+
+# ---------------------------------------------------------------- the tree
+
+def test_the_tree_is_written_only_when_asked_for() -> None:
+    entry = Entry("src/a.py", ".py", "x\n")
+    assert "# TREE" in _render(entry, add_tree=True)
+    assert "# TREE" not in _render(entry, add_tree=False)
+
+
+def test_the_tree_stands_before_the_first_file() -> None:
+    text = _render(Entry("src/a.py", ".py", "x\n"), add_tree=True)
+    assert text.index("# TREE") < text.index("# >>> src/a.py")
+
+
+def test_no_tree_without_files() -> None:
+    assert "# TREE" not in _render(add_tree=True)
+
+
+# ---------------------------------------------------------------- the text of a file
+
+def test_a_missing_final_line_ending_is_written_as_one() -> None:
+    assert "# >>> a.py\nx\n\n# <<<" in _render(Entry("a.py", ".py", "x"))
+
+
+def test_extra_final_line_endings_are_written_as_one() -> None:
+    assert "# >>> a.py\nx\n\n# <<<" in _render(Entry("a.py", ".py", "x\n\n\n"))
+
+
+def test_an_empty_file_has_its_block() -> None:
+    assert "# >>> empty.txt\n\n\n# <<<" in _render(Entry("empty.txt", ".txt", ""))
+
+
+def test_blank_lines_inside_a_file_are_kept() -> None:
+    assert "a\n\n\nb" in _render(Entry("a.txt", ".txt", "a\n\n\nb\n"))
+
+
+# ---------------------------------------------------------------- markers inside a file
+
+@pytest.mark.parametrize(
+    "text",
+    ["# >>> other.py\n", "x\n# >>> other.py\ny\n", "# >>> \n", "# <<<\n", "x\n# <<<   \ny\n", "a\r\n# >>> b\r\n"],
+    ids=["start", "start-in-the-middle", "start-without-a-path", "end", "end-with-spaces", "windows-line-endings"],
+)
+def test_a_marker_like_line_is_refused(text) -> None:
+    with pytest.raises(OperationError):
+        _render(Entry("a.md", ".md", text))
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["    # >>> indented\n", "x # >>> not at the start\n", "# >>>no-space\n", "# <<<<\n", "# <<< more\n", "#>>> a\n", "## >>> a\n"],
+)
+def test_a_line_that_a_reader_would_not_take_for_a_marker_is_fine(text) -> None:
+    assert "# <<<\n" in _render(Entry("a.md", ".md", text))
+
+
+def test_the_card_names_the_file_and_the_line(subtests) -> None:
+    assert_exception_function(
+        subtests,
+        lambda: render_batch([Entry("docs/a.md", ".md", "x\ny\n# >>> b.py\n")], _context()),
+        invalid_params=(),
+        exception_type=OperationError,
+        error_name="EXTRACTOR_MARKER_COLLISION",
+        label="file 'docs/a.md'",
+        value="# >>> b.py",
+        exception=ValueError,
+        verbose=False,
+    )
+
+
+def test_a_collision_in_a_later_file_refuses_the_whole_bundle() -> None:
+    with pytest.raises(OperationError):
+        _render(Entry("a.py", ".py", "x\n"), Entry("b.md", ".md", "# <<<\n"))
+
+
+# ---------------------------------------------------------------- what the reader gets back
+
+def test_the_reader_gets_the_same_files_back() -> None:
+    entries = [
+        Entry("src/a.py", ".py", "x = 1\n\ny = 2\n"),
+        Entry("README.md", ".md", "# Title\n\ntext\n"),
+        Entry("py.typed", ".typed", ""),
+        Entry("data/ž ů.txt", ".txt", "Příliš žluťoučký kůň ✓\n"),
+    ]
+    bundle = parse_batch(_render(*entries, add_tree=True))
+    assert bundle.entries == tuple(entries)
+    assert bundle.closed is True
+
+
+def test_a_leading_blank_line_is_the_one_thing_that_does_not_come_back() -> None:
+    bundle = parse_batch(_render(Entry("a.txt", ".txt", "\n\nbody\n")))
+    assert bundle.entries[0].text == "body\n"
+
+
+def test_the_header_is_ignored_by_the_reader() -> None:
+    bundle = parse_batch(_render(Entry("a.py", ".py", "x\n"), title="# >>> not a file"))
+    assert [e.relative for e in bundle.entries] == ["a.py"]
+
+
+# ---------------------------------------------------------------- the registered format
+
+def test_is_registered_as_the_batch_format() -> None:
+    assert get_renderer("batch") is render_batch
+    assert "batch" in list_formats()

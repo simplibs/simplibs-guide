@@ -1,0 +1,247 @@
+# >>> readmes/README_GUIDE_TESTS.md
+# 🧪 Guide: Tests
+
+Status: 🟡 **round 1 of 4**: this hub (purpose, layout, principles, conventions, tool choice, coverage, checklist) is written.
+The documents it links to are marked ⏳ in [The guide at a glance](#the-guide-at-a-glance) and arrive in the next rounds.
+
+How the tests of a simplibs library are laid out, which tool tests which kind of code, what a test file
+must contain, and when the tests are done. The guide describes the **ideal way for a new library and for
+the repair of an old one**; where an existing library does it differently, the guide wins and the library
+is brought in line.
+
+---
+
+## 🧭 Table of Contents
+
+* [Purpose and use](#purpose-and-use)
+* [The guide at a glance](#the-guide-at-a-glance)
+* [The layout of `tests/`](#the-layout-of-tests)
+* [What gets a test file](#what-gets-a-test-file)
+* [The principles](#the-principles)
+* [The conventions](#the-conventions)
+* [What is under test, what tests it](#what-is-under-test-what-tests-it)
+* [Coverage](#coverage)
+* [Checklist before the tests are done](#checklist-before-the-tests-are-done)
+* [Open questions](#open-questions)
+
+[⬅️ Back to the guide](README_GUIDE.md)
+
+---
+
+## Purpose and use
+
+This guide is written for three readers:
+
+* **the author**, who hands over a library and wants a complete, consistent suite back;
+* **the AI that writes the tests**, which receives the guide, a brief
+  ([`TESTS_BRIEF.template.md`](../templates/TESTS_BRIEF.template.md)) and the library's code and READMEs, and has
+  to produce the whole suite without further explanation;
+* **anyone who checks the tests** before a library is promoted to 1.0.0.
+
+A suite written from this guide is delivered as marker batches and verified on the author's machine
+([README_GUIDE_WORKFLOW](README_GUIDE_WORKFLOW.md)).
+
+---
+
+## The guide at a glance
+
+| Document | What is in it | State |
+|---|---|---|
+| **README_GUIDE_TESTS.md** (this file) | purpose, layout, principles, conventions, tool choice, coverage, checklist | ✅ |
+| [README_GUIDE_TESTS_EXCEPTION_FUNCTION](README_GUIDE_TESTS_EXCEPTION_FUNCTION.md) | `assert_exception_function`, the most used tool: raisers, validators, the wrapper for several arguments | ⏳ round 2 |
+| [section_testing_tools](section_testing_tools.md) | the catalog of the other testing tools: when to reach for each, one example, a link to the library's README | ⏳ round 3 |
+| [section_testing_recipes](section_testing_recipes.md) | what to cover per kind of code, environment and global state, threads and async, definition folders, summary tests, the public API test, the architecture test | ⏳ round 3 |
+| [section_testing_setup](section_testing_setup.md) | `pyproject.toml` (pytest, coverage, `py.typed`), `conftest.py`, `tests.yml`, badges | ⏳ round 4 |
+| [README_GUIDE_WORKFLOW](README_GUIDE_WORKFLOW.md) | how tests and code are handed over and changed: marker batches, `create_files`, patch scripts | ⏳ round 4 |
+| [TESTS_BRIEF.template.md](../templates/TESTS_BRIEF.template.md) | what the author hands over for a new library, and what comes back | ⏳ round 4 |
+
+---
+
+## The layout of `tests/`
+
+The tests **mirror `src/simplibs/<name>/`**, folder for folder.
+
+```
+tests/
+├── conftest.py                        ◄── shared fixtures; restores global state after every test
+├── test_public_api.py                 ◄── the root's `__all__`
+├── constants/
+│   └── test_SUCCESS_LEVEL.py
+├── levels/
+│   └── test_resolve_level.py
+├── handlers/
+│   ├── _validations/
+│   │   └── test_raise_log_file_open_error.py
+│   └── test_build_file_handler.py
+└── core/
+    └── test_SimpleLogger.py
+```
+
+Rules:
+
+* **A code file `x.py` is tested by `test_x.py`** in the same relative folder. Leading underscores
+  and letter case are kept: `_is_dumb_terminal.py` → `test__is_dumb_terminal.py`,
+  `CODE_PATTERN.py` → `test_CODE_PATTERN.py`.
+  *Why:* the mirror lets you find a missing test by comparing two trees, and a test file's name says
+  at once what it tests.
+* **No `__init__.py` in `tests/`.** It works because every test file is named after a code file, so the
+  names are unique. If a collision ever appears, add `--import-mode=importlib` to `addopts` rather than
+  adding `__init__.py` files.
+* **`conftest.py` lives in the root of `tests/`.** Template: [`templates/conftest.template.py`](../templates/conftest.template.py).
+  A library whose tests need nothing shared has no `conftest.py`; do not create an empty one.
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+## What gets a test file
+
+* **Every code file** that holds logic or a value: constants, patterns, helpers, classes, public functions,
+  actions, rules.
+* **Every validation raiser** (`raise_*_error.py`) gets **its own test file**, written with
+  [`assert_exception_function`](README_GUIDE_TESTS_EXCEPTION_FUNCTION.md). Four libraries (`text`, `path`, `file`, `extractor`)
+  already do it this way, one file per raiser in the mirrored `_validations/` folder.
+  *Why:* the mirror rule stays without exceptions, and a missing raiser test is visible in the tree.
+* **Code that calls a raiser** does not repeat the raiser's checks; it asserts only that the right error
+  comes out ([Conventions](#the-conventions), C4).
+* **Definition-only folders** (a folder of one-line presets) get one summary test per folder, not one file per
+  definition (see [section_testing_recipes](section_testing_recipes.md)).
+* **`__init__.py` files** are not tested one by one; what they export is covered by the public API test.
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+## The principles
+
+1. **Expected values are written by hand, as literals.** If a test builds its expectation from the code under
+   test, a wrong value in the code is repeated in the test and cancels out. Write `"\033[91m"`, not
+   `ESCAPE_PREFIX + ANSI.FG_BRIGHT_RED + ESCAPE_SUFFIX`.
+2. **A test checks one behavior and its name says which.** Names are sentences:
+   `test_refuses_everything_that_is_not_a_bool`, `test_a_decorated_function_can_call_itself`.
+3. **Many cases of one behavior go into a table; different behaviors go into different tests.**
+4. **A test does not depend on the machine.** Environment variables, whether the output is a terminal and
+   every global switch are set by the test and restored after it.
+5. **Test the contract, not the implementation.** Private attributes are read only when the file under test
+   *is* the private unit.
+6. **Documented surprises are pinned down.** If a design note says "`"0"` counts as set", a test says it too,
+   so a change is a decision.
+7. **A test must be able to fail.** Coverage shows that a line ran, not that anything was checked; the
+   mutation check proves it.
+8. **A tool first.** For a kind of code that has a testing tool, the tool is the first choice: one declarative
+   call replaces dozens of hand-written `assert`s ([the table below](#what-is-under-test-what-tests-it)).
+9. **A test is deterministic.** Randomness is seeded (`random.Random(31)`), time, files and environment are
+   controlled by the test, and no test depends on the order of the others.
+10. **Test functions are annotated** (`-> None`, typed parameters). Comment banners (`# ----…` plus a title)
+    may divide a long file into themes.
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+## The conventions
+
+The places where the suites written so far differ, **decided once**. Every library follows the column "Rule".
+
+| # | Subject | Rule | Why |
+|---|---|---|---|
+| C1 | Names and docstrings | The name is a sentence; **no docstring** on a test. A one-line comment only where the *reason* for a case is not obvious. | A docstring that repeats the name is a second copy that drifts. |
+| C2 | Annotations | Test functions carry `-> None` and typed parameters (fixtures such as `tmp_path` and `subtests` may stay untyped). | Four of five suites already do; one style across the system. |
+| C3 | Tool calls | Every call of a testing tool passes **`verbose=False`**. When a contract fails and you need all failures at once, switch it to `True` for a moment and back. | A suite has a thousand tests; one line per test keeps `-v` readable and the first failure is enough to act on. |
+| C4 | Asserting errors | The **raiser's own test** asserts the whole card once (`assert_exception_function`). **Code that calls a raiser** asserts `ParamError` (or the documented class) and **`error_name`**; the wrapped built-in and the label only where they carry information. Never the message text. | `error_name` is the only thing that proves *which* raiser fired; the card itself is already pinned in the raiser's test. |
+| C5 | Raisers | One test file per raiser, in the mirrored `_validations/` folder. | Keeps the mirror rule without exceptions. |
+| C6 | Coverage | 100 % of lines **and** branches, enforced (`fail_under = 100`, [Coverage](#coverage)). | A missing line is either a missing test or dead code; the build decides it. |
+| C7 | `# pragma: no cover` | **Forbidden by default.** Allowed only for code that cannot run on that CI system (a Windows-only or POSIX-only branch) or an unreachable defensive line, always with the reason on the same line. | Without a reason a pragma hides a missing test; with 3 systems in CI a platform branch is otherwise a permanent gap. |
+| C8 | Threads and waits | Every wait has a timeout and is released in `finally`. | A failing test must fail, not hang the run. |
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+## What is under test, what tests it
+
+Find the kind of code in the left column; reach for the tool in the middle first. Parameters are **not** copied
+into this guide: the README of the library that ships the tool is the only source for them.
+
+| Under test | Tool | More |
+|---|---|---|
+| **Validation raiser** (`raise_*_error`), a validator that raises | `assert_exception_function` | [README_GUIDE_TESTS_EXCEPTION_FUNCTION](README_GUIDE_TESTS_EXCEPTION_FUNCTION.md) |
+| **Code that calls a raiser** | plain `pytest.raises` + `error_name` (C4) | [Testing errors](#the-conventions) |
+| **`Rule` subclass** | `assert_rule_contract` | [section_testing_tools](section_testing_tools.md) |
+| **`Action`**, sync or async; an action alias | `assert_action`, `assert_action_alias` | [section_testing_tools](section_testing_tools.md) |
+| **Exception class** | `assert_exception_class` | [section_testing_tools](section_testing_tools.md) |
+| **Validated type** | `assert_type_contract` | [section_testing_tools](section_testing_tools.md) |
+| **`validate_*` wrapper** | `assert_validate_wrapper` | [section_testing_tools](section_testing_tools.md) |
+| **Regex term** | `assert_pattern` | [section_testing_tools](section_testing_tools.md) |
+| **Extractor profile** | `assert_profile` | [section_testing_tools](section_testing_tools.md) |
+| **`SimpleConstant` / `SimpleObject`, mixin, a batch of them** | `assert_simple_object`, `assert_simple_mixin`, `bulk_test` | [section_testing_tools](section_testing_tools.md) |
+| **Anything else** (constants, patterns, helpers, classes, builders, switches, context managers) | plain `pytest` | [section_testing_recipes](section_testing_recipes.md) |
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+## Coverage
+
+```bash
+pytest --cov
+```
+
+runs the whole suite and prints the coverage table. The target is **100 % of lines and branches**, and it is
+enforced, not hoped for. The settings live in `pyproject.toml` ([section_testing_setup](section_testing_setup.md)):
+
+```toml
+[tool.coverage.run]
+branch = true
+source = ["simplibs.text"]
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
+fail_under = 100
+```
+
+* With `source` set, the bare `--cov` is enough; the command is **the same in every library**, and so is `tests.yml`.
+* A missing line is either a missing test or dead code; decide which, do not hide it ([C7](#the-conventions)).
+* Coverage says that a line ran. **That it was checked is the job of the mutation check**: break the library in a few
+  places (change a constant, drop a branch, swap two arguments) and confirm that tests fail. Done by hand so far.
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+## Checklist before the tests are done
+
+- [ ] The test tree mirrors the code tree; every code file has its test file or is covered by a summary test.
+- [ ] Every raiser has its own test file written with `assert_exception_function`.
+- [ ] Where a testing tool exists for the kind of code, it is used ([the table](#what-is-under-test-what-tests-it)).
+- [ ] Every expected value is a hand-written literal.
+- [ ] Every refusal asserts `error_name` (C4); no test asserts a message text.
+- [ ] No test depends on the real environment, the terminal, the clock or the order of the tests.
+- [ ] Test names are sentences, no test has a docstring, every test function is annotated (C1, C2).
+- [ ] Every tool call passes `verbose=False` (C3).
+- [ ] The public API test lists every name of `__all__`.
+- [ ] Coverage of lines and branches is 100 % and `fail_under = 100` is set; every `pragma: no cover` has its reason (C7).
+- [ ] A mutation check was done for the new files.
+- [ ] The whole suite ran on the author's machine; the summary line and the coverage table were reported.
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+## Open questions
+
+Seen, **not yet decided**:
+
+* **Libraries to bring in line.** `logger` annotates no test, tests its raiser with `pytest.raises` and a text
+  match, and uses `assert_simple_object` where the others use `assert_action`/`assert_rule_contract`; `text` puts a
+  docstring on every test.
+* **`exact_match=True` on raisers** has not been tried.
+* **A guide for building a new testing tool** is missing; the shared contract of the tools is its beginning.
+* **Mutation testing as a tool** (today by hand) and **a shared test-support module** for fakes that repeat in
+  several files (`FakeStream`) are open.
+* **Tests of the `tools` kind** (functions and decorators outside a class) are not covered yet.
+* **How the tests of the testing tools themselves are written** (a recorder in place of the `subtests` fixture,
+  plus one test with the real fixture) is to be described in round 3.
+
+[▲ Back to top](#-table-of-contents)

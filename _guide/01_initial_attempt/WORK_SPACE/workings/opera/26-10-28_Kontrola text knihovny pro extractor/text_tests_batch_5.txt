@@ -1,0 +1,471 @@
+# TEXT TESTY / BATCH 5 — logic/decorate (validations a 4 funkce)
+# Cesty zrcadlí src/simplibs/text/logic/decorate/... pod tests/.
+
+
+# >>> tests/logic/decorate/_validations/test_raise_invalid_template_error.py
+
+import pytest
+from simplibs.exception.testing import assert_exception_function
+from simplibs.exception import ParamError
+from simplibs.text.logic.decorate._validations import raise_invalid_template_error
+
+
+@pytest.mark.parametrize(
+    "template, caught_exc",
+    [
+        ("{foo}", KeyError("foo")),
+        ("{0}", IndexError("Replacement index 0 out of range for positional args tuple")),
+        ("{", ValueError("Single '{' encountered in format string")),
+        ("{number.x}", AttributeError("'int' object has no attribute 'x'")),
+    ],
+    ids=["KeyError", "IndexError", "ValueError", "AttributeError"],
+)
+def test_raise_invalid_template_error_contract(subtests, template, caught_exc) -> None:
+    """Verify raise_invalid_template_error produces a well-formed ParamError card."""
+
+    def raising_wrapper(rejected):
+        raise_invalid_template_error(rejected, caught_exc)
+
+    exc = assert_exception_function(
+        subtests,
+        raising_wrapper,
+        invalid_params=(template,),
+        exception_type=ParamError,
+        error_name="TEXT_TEMPLATE_INVALID",
+        label="template",
+        value=template,
+        problem=(
+            f"The template {template!r} cannot be filled in.",
+            f"{type(caught_exc).__name__}: {caught_exc}.",
+        ),
+        expected="A str.format template using only {number}, {line} and {width}.",
+        how_to_fix=(
+            "Use only the fields {number}, {line} and {width}, e.g. '{number:>{width}}: {line}'.",
+            "Write a literal brace as '{{' or '}}'.",
+        ),
+        exception=ValueError,
+        verbose=False,
+    )
+
+    # A caller can catch the wrapped standard type
+    assert isinstance(exc, ValueError)
+
+
+# >>> tests/logic/decorate/_validations/test_raise_missing_limit_error.py
+
+from simplibs.exception.testing import assert_exception_function
+from simplibs.exception import ParamError
+from simplibs.text.logic.decorate._validations import raise_missing_limit_error
+
+
+def test_raise_missing_limit_error_contract(subtests) -> None:
+    """Verify raise_missing_limit_error produces a well-formed ParamError card."""
+
+    exc = assert_exception_function(
+        subtests,
+        raise_missing_limit_error,
+        invalid_params=(),
+        exception_type=ParamError,
+        error_name="TEXT_TRUNCATE_LIMIT_MISSING",
+        label="max_lines / max_chars",
+        value=None,
+        problem=(
+            "Neither max_lines nor max_chars was given.",
+            "Without a limit there is nothing to truncate to.",
+        ),
+        expected="max_lines, max_chars, or both.",
+        how_to_fix=(
+            "Pass max_lines=... to limit the number of lines.",
+            "Pass max_chars=... to limit the number of characters.",
+        ),
+        exception=ValueError,
+        verbose=False,
+    )
+
+    # A caller can catch the wrapped standard type
+    assert isinstance(exc, ValueError)
+
+
+# >>> tests/logic/decorate/test_wrap.py
+
+import random
+import pytest
+from simplibs.text.logic.decorate import wrap
+
+
+# ----------------------------------------------------------------------
+# What is wrapped and what is not
+# ----------------------------------------------------------------------
+
+def test_wrap_a_line_that_fits_is_not_touched() -> None:
+    """Short lines come back as the same text."""
+    text = "".join(["short\n", "lines\n"])
+    assert wrap(text, 80) is text
+
+
+def test_wrap_a_line_exactly_as_long_as_the_width_fits() -> None:
+    """The width is the longest allowed line."""
+    assert wrap("abcdefg", 7) == "abcdefg"
+    assert wrap("abc def", 7) == "abc def"
+
+
+def test_wrap_breaks_a_long_line_between_words() -> None:
+    """Words are never cut, the line is."""
+    assert wrap("aaa bbb ccc ddd", 7) == "aaa bbb\nccc ddd"
+
+
+def test_wrap_every_line_is_wrapped_on_its_own() -> None:
+    """Existing newlines stay; short lines are not joined."""
+    assert wrap("aaaa bbbb\ncc", 5) == "aaaa\nbbbb\ncc"
+
+
+@pytest.mark.parametrize("text, expected", [("aaa bbb\n", "aaa\nbbb\n"), ("aaa bbb", "aaa\nbbb")])
+def test_wrap_keeps_the_final_newline_status(text, expected) -> None:
+    """The text ends with a newline exactly when it did before."""
+    assert wrap(text, 5) == expected
+
+
+def test_wrap_a_blank_line_is_never_touched() -> None:
+    """Even a long one made of spaces."""
+    text = "a\n" + " " * 100 + "\nb"
+    assert wrap(text, 10) == text
+
+
+def test_wrap_the_default_width_is_eighty() -> None:
+    """A line of 80 fits, one of 81 does not."""
+    fits = "abcd " * 15 + "abcde"
+    too_long = "abcd " * 15 + "abcdef"
+    assert (len(fits), len(too_long)) == (80, 81)
+    assert wrap(fits) == fits
+    assert wrap(too_long) == "abcd " * 14 + "abcd\nabcdef"
+
+
+def test_wrap_empty_text() -> None:
+    """Nothing to wrap."""
+    assert wrap("", 10) == ""
+
+
+# ----------------------------------------------------------------------
+# Indentation
+# ----------------------------------------------------------------------
+
+def test_wrap_the_continuation_lines_keep_the_indentation() -> None:
+    """All lines of the wrapped line start at the same column."""
+    assert wrap("    aaa bbb ccc", 10) == "    aaa\n    bbb\n    ccc"
+
+
+def test_wrap_a_tab_indentation_is_kept_as_it_is() -> None:
+    """Tabs are not expanded to spaces."""
+    assert wrap("\taaa bbb ccc", 8) == "\taaa bbb\n\tccc"
+
+
+# ----------------------------------------------------------------------
+# Long words and hyphens
+# ----------------------------------------------------------------------
+
+def test_wrap_does_not_break_on_hyphens() -> None:
+    """`kebab-case-name` is one identifier."""
+    assert wrap("kebab-case-name x", 10) == "kebab-case-name\nx"
+
+
+def test_wrap_a_word_longer_than_the_width_stays_whole() -> None:
+    """Better an overflow than a broken link."""
+    assert wrap("see http://example.com/long/path ok", 10) == "see\nhttp://example.com/long/path\nok"
+
+
+def test_wrap_can_break_long_words_on_request() -> None:
+    """`break_long_words=True` cuts the word at the width."""
+    assert wrap("abcdefghij", 4, break_long_words=True) == "abcd\nefgh\nij"
+
+
+def test_wrap_an_indentation_wider_than_the_width_does_not_fail() -> None:
+    """Every word then gets its own line."""
+    assert wrap("      word word", 4) == "      word\n      word"
+
+
+def test_wrap_the_trailing_spaces_of_a_wrapped_line_are_lost() -> None:
+    """Only a line that is too long is rebuilt; this is the price."""
+    assert wrap("aaa bbb   ", 5) == "aaa\nbbb"
+
+
+# ----------------------------------------------------------------------
+# Properties
+# ----------------------------------------------------------------------
+
+@pytest.mark.parametrize("break_long_words", [False, True])
+def test_wrap_random_lines_keep_their_words_fit_the_width_and_wrap_only_once(break_long_words) -> None:
+    """For random texts: no word lost, no line too long (unless one long word), and a second wrap changes nothing."""
+    rng = random.Random(2)
+    words = ["ab", "kebab-case-name", "x" * 30, "c", "dd", "eee", "http://example.com/" + "a" * 40]
+    for _ in range(300):
+        width = rng.randint(5, 30)
+        lead = rng.choice(["", "  ", "    ", "\t"])
+        line = lead + " ".join(rng.choice(words) for _ in range(rng.randint(1, 12)))
+        text = "\n".join([line, "", "short"]) + rng.choice(["", "\n"])
+
+        result = wrap(text, width, break_long_words=break_long_words)
+
+        if break_long_words:
+            assert "".join(result.split()) == "".join(text.split())
+        else:
+            assert result.split() == text.split()
+            for wrapped_line in result.split("\n"):
+                assert len(wrapped_line) <= width or len(wrapped_line.split()) <= 1
+        assert wrap(result, width, break_long_words=break_long_words) == result
+
+
+# >>> tests/logic/decorate/test_truncate.py
+
+import pytest
+from simplibs.exception import ParamError
+from simplibs.text.logic.decorate import truncate
+
+MARKER = "… (truncated)"
+
+
+# ----------------------------------------------------------------------
+# Lines
+# ----------------------------------------------------------------------
+
+def test_truncate_max_lines_keeps_the_first_lines_and_adds_the_marker() -> None:
+    """The marker stands on its own line."""
+    assert truncate("a\nb\nc\nd", max_lines=2) == f"a\nb\n{MARKER}"
+
+
+def test_truncate_max_lines_one_keeps_only_the_first_line() -> None:
+    """The smallest limit."""
+    assert truncate("a\nb\nc", max_lines=1) == f"a\n{MARKER}"
+
+
+@pytest.mark.parametrize("text, max_lines", [("a\nb\nc\nd", 4), ("a\nb\nc\nd", 10), ("a\nb\n", 2), ("a", 1)])
+def test_truncate_a_text_that_fits_the_lines_is_returned_as_it_is(text, max_lines) -> None:
+    """The same object comes back, no marker."""
+    probe = "".join(list(text))
+    assert truncate(probe, max_lines=max_lines) is probe
+
+
+def test_truncate_a_blank_line_is_a_line() -> None:
+    """Blank lines count against the limit and may end the kept part."""
+    assert truncate("a\n\n\nb", max_lines=2) == f"a\n\n{MARKER}"
+
+
+def test_truncate_lines_are_split_on_the_line_feed_only() -> None:
+    """A carriage return is not a line break here."""
+    text = "a\rb\rc"
+    assert truncate(text, max_lines=1) is text
+
+
+# ----------------------------------------------------------------------
+# Characters
+# ----------------------------------------------------------------------
+
+def test_truncate_max_chars_cuts_even_in_the_middle_of_a_line() -> None:
+    """The marker keeps the cut text tidy by standing on its own line."""
+    assert truncate("abcdef", max_chars=3) == f"abc\n{MARKER}"
+
+
+@pytest.mark.parametrize("text, max_chars", [("abc", 3), ("abc", 10), ("", 5)])
+def test_truncate_a_text_that_fits_the_characters_is_returned_as_it_is(text, max_chars) -> None:
+    """The same object comes back, no marker."""
+    probe = "".join(list(text))
+    assert truncate(probe, max_chars=max_chars) is probe
+
+
+def test_truncate_the_marker_does_not_count_into_max_chars() -> None:
+    """The text is cut at `max_chars`; the marker comes on top of that."""
+    assert len(truncate("abcdef", max_chars=3)) > 3
+
+
+def test_truncate_a_final_newline_counts_as_a_character() -> None:
+    """A text of exactly `max_chars` characters plus its newline is cut by that newline and gets the marker."""
+    assert truncate("abc\n", max_chars=3) == f"abc\n{MARKER}"
+
+
+# ----------------------------------------------------------------------
+# Both limits and the marker
+# ----------------------------------------------------------------------
+
+def test_truncate_lines_are_applied_first_and_then_characters() -> None:
+    """`max_chars` counts what is left after `max_lines`."""
+    assert truncate("aaaa\nbbbb\ncccc", max_lines=2, max_chars=6) == f"aaaa\nb\n{MARKER}"
+
+
+def test_truncate_both_limits_met_returns_the_text_as_it_is() -> None:
+    """Nothing cut, nothing added."""
+    text = "".join(["ab", "\n", "cd"])
+    assert truncate(text, max_lines=2, max_chars=5) is text
+
+
+def test_truncate_a_custom_marker() -> None:
+    """Any text, on its own line."""
+    assert truncate("abcdef", max_chars=3, marker="[...]") == "abc\n[...]"
+
+
+def test_truncate_an_empty_marker_cuts_without_a_trace() -> None:
+    """No marker line at all."""
+    assert truncate("abcdef", max_chars=3, marker="") == "abc"
+    assert truncate("a\nb\nc", max_lines=2, marker="") == "a\nb"
+
+
+# ----------------------------------------------------------------------
+# A limit is required
+# ----------------------------------------------------------------------
+
+def test_truncate_without_a_limit_is_refused() -> None:
+    """There is nothing to truncate to."""
+    with pytest.raises(ParamError):
+        truncate("abc")
+
+
+# >>> tests/logic/decorate/test_add_line_numbers.py
+
+import pytest
+from simplibs.exception import ParamError
+from simplibs.text.logic.decorate import add_line_numbers
+
+
+def test_add_line_numbers_numbers_every_line_from_one() -> None:
+    """The default template `{number}: {line}`."""
+    assert add_line_numbers("a\nb\nc\n") == "1: a\n2: b\n3: c\n"
+
+
+@pytest.mark.parametrize("text, expected", [("a", "1: a"), ("a\n", "1: a\n"), ("a\nb", "1: a\n2: b")])
+def test_add_line_numbers_keeps_the_final_newline_status(text, expected) -> None:
+    """The text ends with a newline exactly when it did before."""
+    assert add_line_numbers(text) == expected
+
+
+def test_add_line_numbers_blank_lines_are_numbered_too() -> None:
+    """They are lines."""
+    assert add_line_numbers("a\n\nb") == "1: a\n2: \n3: b"
+
+
+def test_add_line_numbers_an_empty_text_stays_empty() -> None:
+    """No lines, nothing to number."""
+    assert add_line_numbers("") == ""
+
+
+def test_add_line_numbers_a_single_newline_is_one_empty_line() -> None:
+    """It gets the number 1."""
+    assert add_line_numbers("\n") == "1: \n"
+
+
+def test_add_line_numbers_the_numbers_are_right_aligned_to_the_last_one() -> None:
+    """Ten lines need two digits, so the first ones get a space in front."""
+    result = add_line_numbers("\n".join(["x"] * 10)).split("\n")
+    assert result[0] == " 1: x"
+    assert result[8] == " 9: x"
+    assert result[9] == "10: x"
+
+
+def test_add_line_numbers_start_sets_the_first_number() -> None:
+    """The width follows the last number, not the number of lines."""
+    assert add_line_numbers("a\nb", start=9) == " 9: a\n10: b"
+    assert add_line_numbers("a\nb", start=0) == "0: a\n1: b"
+
+
+def test_add_line_numbers_an_explicit_width_is_used() -> None:
+    """Instead of the computed one."""
+    assert add_line_numbers("a", width=4) == "   1: a"
+
+
+def test_add_line_numbers_a_width_that_is_too_small_does_not_cut_the_number() -> None:
+    """The number just takes more room."""
+    assert add_line_numbers("\n".join(["x"] * 10), width=1).split("\n")[9] == "10: x"
+
+
+@pytest.mark.parametrize(
+    "template, expected",
+    [
+        ("{number}| {line}", "1| a\n2| b"),
+        ("{line} #{number}", "a #1\nb #2"),
+        ("{number:0{width}d} {line}", "1 a\n2 b"),
+        ("{line}", "a\nb"),
+        ("{{{number}}} {line}", "{1} a\n{2} b"),
+    ],
+    ids=["after-bar", "after-line", "zero-padded", "no-number", "literal-braces"],
+)
+def test_add_line_numbers_a_custom_template(template, expected) -> None:
+    """The fields are `{number}`, `{line}` and `{width}`."""
+    assert add_line_numbers("a\nb", template=template) == expected
+
+
+def test_add_line_numbers_braces_in_the_text_are_just_text() -> None:
+    """Only the template is a format string."""
+    assert add_line_numbers("{x} {0}\n") == "1: {x} {0}\n"
+
+
+@pytest.mark.parametrize("template", ["{foo}", "{0}", "{number.x}", "{", "{number:z}"])
+def test_add_line_numbers_a_template_that_cannot_be_filled_in_is_refused(template) -> None:
+    """With a card, and also for a text so short that the mistake would not show."""
+    with pytest.raises(ParamError):
+        add_line_numbers("a\nb", template=template)
+
+
+@pytest.mark.parametrize("text", ["", "a"])
+def test_add_line_numbers_a_bad_template_is_refused_even_for_a_short_or_empty_text(text) -> None:
+    """The template is tried before the text is looked at."""
+    with pytest.raises(ParamError):
+        add_line_numbers(text, template="{foo}")
+
+
+# >>> tests/logic/decorate/test_indent.py
+
+import pytest
+from simplibs.text.logic.decorate import indent
+from simplibs.text.logic.remove import dedent
+
+
+def test_indent_default_is_four_spaces() -> None:
+    """In front of every line."""
+    assert indent("a\nb") == "    a\n    b"
+
+
+@pytest.mark.parametrize(
+    "prefix, expected",
+    [(2, "  a\n  b"), (1, " a\n b"), ("> ", "> a\n> b"), ("\t", "\ta\n\tb"), ("# ", "# a\n# b")],
+)
+def test_indent_a_number_means_spaces_and_a_text_is_used_as_it_is(prefix, expected) -> None:
+    """`2` is two spaces; `"> "` is a quote mark."""
+    assert indent("a\nb", prefix) == expected
+
+
+def test_indent_blank_lines_are_left_as_they_are() -> None:
+    """An empty line and a whitespace-only line get no prefix."""
+    assert indent("a\n\n  \nb", 2) == "  a\n\n  \n  b"
+
+
+@pytest.mark.parametrize("text, expected", [("a", "  a"), ("a\n", "  a\n"), ("a\n\n", "  a\n\n")])
+def test_indent_keeps_the_final_newline_status(text, expected) -> None:
+    """The text ends with a newline exactly when it did before."""
+    assert indent(text, 2) == expected
+
+
+def test_indent_adds_to_an_existing_indentation() -> None:
+    """The prefix is put in front of whatever is there."""
+    assert indent("  a", 2) == "    a"
+
+
+@pytest.mark.parametrize("prefix", [0, ""])
+def test_indent_nothing_to_add_gives_the_very_same_text(prefix) -> None:
+    """The same object comes back."""
+    text = "".join(["a", "\n", "b"])
+    assert indent(text, prefix) is text
+
+
+@pytest.mark.parametrize("text", ["", "\n", "\n\n", "  \n"])
+def test_indent_a_text_of_blank_lines_is_unchanged(text) -> None:
+    """Nothing to put anything before."""
+    assert indent(text, 4) == text
+
+
+@pytest.mark.parametrize("text", ["a\nb", "  a\nb", "a\n\n  b\n", "a\n\tb", "x\n\n\ny"])
+@pytest.mark.parametrize("prefix", [2, 4, "\t", "  "])
+def test_indent_is_undone_by_dedent_when_a_line_is_flush_left(text, prefix) -> None:
+    """The common margin is exactly what was added, so `dedent(indent(x)) == x`."""
+    assert dedent(indent(text, prefix)) == text
+
+
+def test_indent_dedent_also_removes_the_indentation_the_text_had_when_every_line_has_one() -> None:
+    """`dedent` takes the whole common margin, not only the part `indent` added."""
+    assert dedent(indent("  a\n  b", 2)) == "a\nb"

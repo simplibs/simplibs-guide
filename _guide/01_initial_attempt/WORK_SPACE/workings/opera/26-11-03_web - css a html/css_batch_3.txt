@@ -1,0 +1,964 @@
+# >>> src/simplibs/extractor_css/constants/CSS_IMPORT_PATTERN.py
+import re
+from typing import Final
+
+
+CSS_IMPORT_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"""^[ \t]*(?P<at>@)(?:import|use|forward)(?![\w-])""",
+    re.MULTILINE | re.IGNORECASE,
+)
+"""The start of a statement that pulls in another stylesheet, at the beginning of a line: `@import`, `@use`, `@forward`."""
+
+
+_DESIGN_NOTES = """
+# CSS_IMPORT_PATTERN — Where an Import Statement Begins
+
+## Purpose
+What `remove_css_imports` looks for. It finds only the beginning; where the
+statement ends is decided by the scanner's knowledge of strings (an address
+may contain a semicolon).
+
+## What It Takes
+`@import url("a.css") screen;` of CSS, `@import 'a', 'b';` of SCSS and
+`@import (reference) "a";` of Less, and the two module statements of SCSS,
+`@use` and `@forward`. All of them say "this file needs that one", which is
+what a profile without imports leaves out.
+
+## What It Leaves
+A statement that is not the first thing on its line (a minified file). The
+name must end there: `@use-foo` is not `@use`.
+
+## The Group `at`
+The position of the `@` itself. The match may start with blanks, but whether
+it sits in a string or a comment is decided by the `@`.
+"""
+
+
+# >>> src/simplibs/extractor_css/constants/CSS_BLOCK_MARKS_PATTERN.py
+import re
+from typing import Final
+
+
+CSS_BLOCK_MARKS_PATTERN: Final[re.Pattern[str]] = re.compile(r"[{};]")
+"""The three characters that structure a stylesheet: an opening brace, a closing brace and a semicolon."""
+
+
+_DESIGN_NOTES = """
+# CSS_BLOCK_MARKS_PATTERN — The Skeleton of a Stylesheet
+
+## Purpose
+A rule ends at `}`, a block opens at `{`, a declaration or an at-rule without
+a block ends at `;`. The outline and the end of an import statement are found
+by walking these three and nothing else.
+
+## Not Here
+Whether a mark sits inside a string or an address is not this pattern's
+business: the steps skip the marks the scanner has put in a literal.
+"""
+
+
+# >>> src/simplibs/extractor_css/constants/__init__.py
+from .CSS_BLOCK_MARKS_PATTERN import CSS_BLOCK_MARKS_PATTERN
+from .CSS_DEPENDENCY_DIR_NAMES import CSS_DEPENDENCY_DIR_NAMES
+from .CSS_IMPORT_PATTERN import CSS_IMPORT_PATTERN
+from .CSS_LICENSE_START import CSS_LICENSE_START
+from .CSS_LICENSE_TAGS import CSS_LICENSE_TAGS
+from .CSS_LINE_COMMENT_SUFFIXES import CSS_LINE_COMMENT_SUFFIXES
+from .CSS_LINE_TOKEN_PATTERN import CSS_LINE_TOKEN_PATTERN
+from .CSS_MINIFIED_ENDING import CSS_MINIFIED_ENDING
+from .CSS_OUTPUT_DIR_NAMES import CSS_OUTPUT_DIR_NAMES
+from .CSS_PLAIN_SUFFIXES import CSS_PLAIN_SUFFIXES
+from .CSS_SUFFIXES import CSS_SUFFIXES
+from .CSS_TOKEN_PATTERN import CSS_TOKEN_PATTERN
+
+
+_DESIGN_NOTES = """
+# constants — Fixed Values of simplibs-extractor-css
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component                   | Type     | Description                                                 |
+| :-------------------------- | :------- | :---------------------------------------------------------- |
+| `CSS_BLOCK_MARKS_PATTERN`   | Pattern  | The braces and the semicolon that structure a stylesheet.   |
+| `CSS_DEPENDENCY_DIR_NAMES`  | Constant | Folders of stylesheets written by other people.             |
+| `CSS_IMPORT_PATTERN`        | Pattern  | The start of `@import`, `@use` and `@forward`.              |
+| `CSS_LICENSE_START`         | Constant | How a comment that has to survive minification begins.      |
+| `CSS_LICENSE_TAGS`          | Constant | Words that mark a comment as one to keep.                   |
+| `CSS_LINE_COMMENT_SUFFIXES` | Constant | Suffixes of preprocessors with `//` comments.               |
+| `CSS_LINE_TOKEN_PATTERN`    | Pattern  | Where the scanner stops in SCSS and Less.                   |
+| `CSS_MINIFIED_ENDING`       | Constant | What the stem of a minified stylesheet ends with.           |
+| `CSS_OUTPUT_DIR_NAMES`      | Constant | Folders of generated files and reports.                     |
+| `CSS_PLAIN_SUFFIXES`        | Constant | Suffixes of plain CSS.                                      |
+| `CSS_SUFFIXES`              | Constant | Suffixes of every stylesheet the library reads.             |
+| `CSS_TOKEN_PATTERN`         | Pattern  | Where the scanner stops in plain CSS.                       |
+
+## Layering & Design
+- Every value is a tuple, a plain string or a compiled pattern: the rules and the steps are built from them.
+- The names of version-control folders are not here: they come from `IGNORE_VCS` of `simplibs-path`.
+- There is no list of configuration names: no tool keeps its settings in a file with a stylesheet suffix.
+"""
+
+
+# >>> src/simplibs/extractor_css/logic/_helpers/Protected.py
+from bisect import bisect_right
+from collections.abc import Iterable
+from simplibs.text import Span
+
+
+class Protected:
+    """Places where a statement cannot begin: strings, addresses, comments.
+
+    Args:
+        spans: Ranges that do not overlap (the literals or the comments of a scan).
+    """
+
+    __slots__ = ("_spans", "_starts")
+
+    def __init__(self, spans: Iterable[Span]) -> None:
+
+        # 1. Sorted once, so a question costs a binary search
+        self._spans = sorted(spans)
+        self._starts = [start for start, _ in self._spans]
+
+    def contains(self, position: int) -> bool:
+        """Say whether an offset lies inside one of the ranges."""
+
+        # 1. The last range that starts at or before the position is the only one that can hold it
+        index = bisect_right(self._starts, position) - 1
+        return index >= 0 and position < self._spans[index][1]
+
+
+_DESIGN_NOTES = """
+# Protected — Is This Position Inside Something
+
+## Purpose
+A `;` inside `"a;b.css"` does not end a statement, and a `{` inside
+`url({x})` does not open a block. The import and outline steps ask this
+object before they trust a mark.
+
+## Why a Class
+The sorted ranges and their starts are made once and used for every mark of
+a file; a function would have to be given both each time.
+
+## Ranges Must Not Overlap
+The literals of a scan do not (a string and an address exclude each other),
+and neither do its comments, so the last range that starts before a position
+is the only candidate.
+"""
+
+
+# >>> src/simplibs/extractor_css/logic/_helpers/blank_spans.py
+from collections.abc import Iterable
+from simplibs.text import Span
+
+
+def blank_spans(text: str, spans: Iterable[Span]) -> str:
+    """Replace the characters of some ranges with spaces, keeping every line break and every offset.
+
+    Args:
+        text: The source.
+        spans: The ranges to blank (the comments of a scan).
+
+    Returns:
+        A text of the same length in which the ranges hold only spaces and line breaks.
+    """
+
+    # 1. Copy what is between the ranges, put blanks where the ranges were
+    pieces: list[str] = []
+    previous = 0
+    for start, end in sorted(spans):
+        pieces.append(text[previous:start])
+        pieces.append("".join("\n" if character == "\n" else " " for character in text[start:end]))
+        previous = end
+    pieces.append(text[previous:])
+
+    return "".join(pieces)
+
+
+_DESIGN_NOTES = """
+# blank_spans — Hide Without Moving
+
+## Purpose
+A header of a rule may have a comment inside it (`.a, /* old */ .b {`).
+Cutting the comments out would shift every offset the scan reported; blanking
+them leaves all offsets where they were, and the words around the comment
+only need their blanks collapsed.
+
+## Line Breaks Stay
+The blanked text has the same lines as the original, so a statement that is
+found in it starts at the same line in both.
+"""
+
+
+# >>> src/simplibs/extractor_css/logic/_helpers/find_import_spans.py
+from simplibs.text import Span
+from ...constants import CSS_BLOCK_MARKS_PATTERN, CSS_IMPORT_PATTERN
+# Inners
+from .CssScan import CssScan
+from .Protected import Protected
+from .blank_spans import blank_spans
+from .find_blanks_start import find_blanks_start
+
+
+def _statement_start(text: str, at: int) -> int:
+    """Where the cut of a statement begins: the line start when only blanks stand in front of it."""
+
+    # 1. Blanks that reach back to a line break (or the start of the text) go with the statement
+    start = find_blanks_start(text, at)
+    if start > 0 and text[start - 1] != "\n":
+        return at
+
+    return start
+
+
+def _statement_end(blanked: str, protected: Protected, at: int) -> int:
+    """Where a statement ends: after its semicolon, or at the end of its line if it has none."""
+
+    # 1. The first structural mark outside a string decides; only a semicolon ends the statement
+    for mark in CSS_BLOCK_MARKS_PATTERN.finditer(blanked, at):
+        if protected.contains(mark.start()):
+            continue
+        if mark.group() == ";":
+            return mark.end()
+        break
+
+    # 2. No semicolon before a brace (or at all): the line is the statement
+    newline = blanked.find("\n", at)
+    return len(blanked) if newline == -1 else newline
+
+
+def find_import_spans(text: str, scan: CssScan) -> list[Span]:
+    """Find the import statements of a stylesheet.
+
+    Args:
+        text: The source.
+        scan: The result of `scan_css` for `text`.
+
+    Returns:
+        A span for each `@import`, `@use` and `@forward` statement that begins a line.
+    """
+
+    # 1. Comments are blanked, so an `@import` in a comment is never seen
+    blanked = blank_spans(text, scan.comments)
+    protected = Protected(scan.literals)
+
+    # 2. Each statement that begins in code is a span from its line start to its semicolon
+    spans: list[Span] = []
+    for match in CSS_IMPORT_PATTERN.finditer(blanked):
+        at = match.start("at")
+        if protected.contains(at):
+            continue
+        spans.append((_statement_start(text, at), _statement_end(blanked, protected, at)))
+
+    return spans
+
+
+_DESIGN_NOTES = """
+# find_import_spans — The Statements, From the Scan
+
+## Purpose
+`remove_css_imports` cuts these ranges.
+
+## The End of a Statement
+It is the first semicolon that is not inside a string or an address, so
+`@import "a;b.css";` is one statement. A statement that meets a brace first
+is not terminated (a damaged file), and then the line is taken: the cut never
+runs on into the rules that follow.
+
+## The Start of a Statement
+The blanks in front of it go with it when they reach back to a line break,
+so the whole line can disappear. A statement behind a comment (`/* c */ @import
+"a";`) is cut from the `@` on and leaves the comment alone; the comment is the
+business of the comment step.
+"""
+
+
+# >>> src/simplibs/extractor_css/logic/_helpers/build_outline.py
+from ...constants import CSS_BLOCK_MARKS_PATTERN
+# Inners
+from .CssScan import CssScan
+from .Protected import Protected
+from .blank_spans import blank_spans
+
+
+def build_outline(text: str, scan: CssScan, max_depth: int | None) -> tuple[list[str], list[str]]:
+    """Write the headers of the blocks of a stylesheet, one line each, indented by depth.
+
+    Args:
+        text: The source.
+        scan: The result of `scan_css` for `text`.
+        max_depth: The number of levels to list, or `None` for all of them.
+
+    Returns:
+        The lines, and the problems found (braces that do not pair up).
+    """
+
+    # 1. Comments are blanked and strings are protected, so only real braces count
+    blanked = blank_spans(text, scan.comments)
+    protected = Protected(scan.literals)
+
+    lines: list[str] = []
+    depth = 0
+    interpolation = 0
+    stray = 0
+    boundary = 0
+
+    for mark in CSS_BLOCK_MARKS_PATTERN.finditer(blanked):
+        position = mark.start()
+        if protected.contains(position):
+            continue
+        character = mark.group()
+
+        # 2. `#{ ... }` of SCSS is a value inside a name, not a block
+        if character == "{" and position > 0 and blanked[position - 1] == "#":
+            interpolation += 1
+            continue
+        if interpolation:
+            if character == "}":
+                interpolation -= 1
+            continue
+
+        # 3. A block opens: what stands since the last mark is its header
+        if character == "{":
+            header = " ".join(blanked[boundary:position].split())
+            if header and (max_depth is None or depth < max_depth):
+                lines.append("  " * depth + header)
+            depth += 1
+
+        # 4. A block closes
+        elif character == "}":
+            if depth:
+                depth -= 1
+            else:
+                stray += 1
+
+        # 5. Every mark starts a new stretch of text
+        boundary = position + 1
+
+    # 6. Braces that do not pair up
+    problems: list[str] = []
+    if depth:
+        problems.append(f"{depth} block(s) are never closed")
+    if stray:
+        problems.append(f"{stray} closing brace(s) have no opening one")
+
+    return lines, problems
+
+
+_DESIGN_NOTES = """
+# build_outline — The Blocks of a Stylesheet in a Few Lines
+
+## Purpose
+What a reader needs from a large stylesheet to ask the right questions:
+which selectors and which at-rules (`@media`, `@keyframes`, `@mixin`) it
+has, and how they are nested. The declarations are the detail.
+
+## How
+A header is whatever stands between the last `{`, `}` or `;` and the next
+`{`, with comments blanked and blanks collapsed. A declaration ends in `;`, so
+it never becomes a header; an at-rule without a block (`@charset`, `@include
+x;`) does not either.
+
+## Nesting
+Plain CSS nests (`@media`, `@supports`, `@layer`, native nesting) and so do
+SCSS and Less. Each level is indented by two spaces.
+
+## `max_depth`
+`1` lists only the top level, `2` adds one level below it, `None` lists all.
+
+## SCSS Interpolation
+`.col-#{$i} { ... }` has a brace that is not a block. A `{` right behind a `#`
+is counted separately and does not become a header or a level.
+
+## Known Limits
+SCSS nested properties (`font: { family: x; }`) are listed as a block with the
+header `font:`. Keyframe steps (`from`, `50%`) are listed under their
+`@keyframes`; a smaller `max_depth` hides them.
+"""
+
+
+# >>> src/simplibs/extractor_css/logic/_helpers/warn_problems.py
+import warnings
+from collections.abc import Iterable
+
+
+def warn_problems(problems: Iterable[str]) -> None:
+    """Turn sentences about a damaged file into warnings.
+
+    Args:
+        problems: What looked wrong, one sentence each.
+    """
+
+    # 1. One warning for each, in the order of the file
+    for problem in problems:
+        warnings.warn(problem, UserWarning, stacklevel=2)
+
+
+_DESIGN_NOTES = """
+# warn_problems — A File That Is Not Quite Right Is Not an Error
+
+## Purpose
+A step is a plain function of a text and knows nothing about the extractor.
+`warnings.warn` is the one channel it can use without importing anything. The
+extractor collects the warnings of a file, calls the file `partial` and writes
+the sentence into the report, while the file stays in the output.
+
+## Why `UserWarning`
+It is the category the extractor listens to. A `DeprecationWarning` from some
+library inside a step says something about the code, not about the file.
+
+## Outside the Extractor
+Called on its own, the step gives the usual Python warning on the error
+stream, once for each place.
+"""
+
+
+# >>> src/simplibs/extractor_css/logic/_helpers/warn_scan_problems.py
+# Inners
+from .CssScan import CssScan
+from .warn_problems import warn_problems
+
+
+def warn_scan_problems(scan: CssScan) -> None:
+    """Turn what the scanner noticed into warnings.
+
+    Args:
+        scan: The result of `scan_css`.
+    """
+
+    # 1. The sentences of the scan
+    warn_problems(scan.problems)
+
+
+_DESIGN_NOTES = """
+# warn_scan_problems — The Scan Speaks
+
+## Purpose
+The scanner writes its problems into the result and does not warn itself, so
+`scan_css` stays a pure function that anybody may call. This is the step
+between the result and the warnings.
+"""
+
+
+# >>> src/simplibs/extractor_css/logic/_helpers/scan_checked.py
+# Inners
+from .CssScan import CssScan
+from .scan_css import scan_css
+from .warn_scan_problems import warn_scan_problems
+
+
+def scan_checked(text: str, *, line_comments: bool) -> CssScan | None:
+    """Scan a stylesheet and say so when it cannot be trusted.
+
+    Args:
+        text: The source.
+        line_comments: Also treat `// ...` as a comment (SCSS and Less).
+
+    Returns:
+        The scan; `None` if the scanner noticed damage (a warning has been given for each problem).
+    """
+
+    # 1. One pass
+    scan = scan_css(text, line_comments=line_comments)
+
+    # 2. A file with damage is not read any further: the step leaves it as it is
+    if scan.problems:
+        warn_scan_problems(scan)
+        return None
+
+    return scan
+
+
+_DESIGN_NOTES = """
+# scan_checked — Trust the Scan Only if It Found Nothing Wrong
+
+## Purpose
+Every step starts the same way: scan, and if the file looks damaged, give up
+on it. The extractor's contract for such a file is that the step returns the
+text unchanged and warns; the file then stays in the output as `partial`.
+This is the one place where that is decided for the whole library.
+
+## Why Not Go On
+A comment that is never closed would swallow the rest of the file, and a
+string that is never closed would hide a comment behind it. Cutting on such
+a basis loses text silently; leaving the file alone loses nothing.
+"""
+
+
+# >>> src/simplibs/extractor_css/logic/_helpers/scan_css.py
+# Outers
+from ...constants import CSS_LINE_TOKEN_PATTERN, CSS_TOKEN_PATTERN
+# Inners
+from .CssScan import CssScan
+from .find_blanks_start import find_blanks_start
+from .fit_comment_span import fit_comment_span
+from .line_of import line_of
+from .skip_css_comment import skip_css_comment
+from .skip_css_string import skip_css_string
+from .skip_css_url import skip_css_url
+
+
+def scan_css(text: str, *, line_comments: bool = False) -> CssScan:
+    """Read a stylesheet once and find its comments and literals.
+
+    Args:
+        text: The source.
+        line_comments: Also treat `// ...` as a comment (SCSS and Less).
+
+    Returns:
+        The comments, the comments that need a space left behind, the strings and addresses, and
+        the problems that were noticed.
+    """
+
+    # 1. State: where the next stop is looked for, and what has been found
+    pattern = CSS_LINE_TOKEN_PATTERN if line_comments else CSS_TOKEN_PATTERN
+    length = len(text)
+    position = 0
+    comments: list[tuple[int, int]] = []
+    glued: list[tuple[int, int]] = []
+    literals: list[tuple[int, int]] = []
+    problems: list[str] = []
+
+    while True:
+
+        # 2. Jump to the next place where something may begin; the code in between is not looked at
+        found = pattern.search(text, position)
+        if found is None:
+            break
+        start = found.start()
+        token = found.group()
+
+        # 3. A quoted string
+        if token in ("'", '"'):
+            end, closed = skip_css_string(text, start)
+            literals.append((start, end))
+            if not closed:
+                problems.append(f"a string on line {line_of(text, start)} is not closed")
+            position = end
+
+        # 4. A block comment
+        elif token == "/*":
+            end, closed = skip_css_comment(text, start)
+            if not closed:
+                problems.append(
+                    f"a comment on line {line_of(text, start)} is not closed; it runs to the end of the file"
+                )
+            span, is_glued = fit_comment_span(text, start, end)
+            comments.append(span)
+            if is_glued:
+                glued.append(span)
+            position = end
+
+        # 5. A line comment (SCSS and Less only: the pattern finds it only then)
+        elif token == "//":
+            newline = text.find("\n", start)
+            end = length if newline == -1 else newline
+            comments.append((find_blanks_start(text, start), end))
+            position = end
+
+        # 6. An unquoted address behind `url(`
+        else:
+            end, closed = skip_css_url(text, found.end())
+            if end > found.end():
+                literals.append((found.end(), end))
+            if not closed:
+                problems.append(f"an address in url( on line {line_of(text, start)} is not closed")
+            position = end
+
+    return CssScan(tuple(comments), tuple(glued), tuple(literals), tuple(problems))
+
+
+_DESIGN_NOTES = """
+# scan_css — A Scanner, Not a Regex Over the Whole Text
+
+## Purpose
+Everything the CSS steps need to know about a source comes from this one
+pass: it knows strings and addresses, so a `/*` in `content: "/*"` or a `//`
+in `url(//cdn.example.com/a.css)` is never taken for a comment.
+
+## Not a Parser
+It builds no tree. It follows only what decides where a comment begins:
+quotes, `url(`, `/*` and, for the preprocessors, `//`. That is why it cannot
+fail: there is no syntax it refuses.
+
+## It Jumps
+A stylesheet is mostly code, and code holds nothing the scanner cares about.
+It asks the pattern for the next stop and jumps there instead of walking
+character by character.
+
+## Plain CSS and `//`
+In a `.css` file `//` is not a comment, so the plain pattern does not even
+look for it. With `line_comments=True` (SCSS, Less) it does.
+
+## Problems
+A comment that is never closed runs to the end of the file, and a string that
+is never closed ends at its line, exactly as a browser reads them. Both are
+written down in `problems`, and the steps do not trust a file that has any:
+they leave it as it is and warn (see `scan_checked`).
+
+## Known Limits
+* SCSS interpolation `#{ ... }` is not understood: a quote inside it that is
+  not closed there makes the scan report a damaged string.
+* A `//` that follows a value in SCSS (`a: b//c`) is a comment, as the SCSS
+  compiler reads it.
+* CSS inside a `<style>` element of HTML is the business of the HTML library:
+  it hands the content of the element to the steps of this one.
+"""
+
+
+# >>> src/simplibs/extractor_css/logic/_helpers/find_comments.py
+from simplibs.text import Span
+# Inners
+from .is_license_comment import is_license_comment
+from .scan_checked import scan_checked
+
+
+def find_comments(text: str, *, line_comments: bool, keep_license: bool) -> tuple[list[Span], list[Span]]:
+    """Scan a stylesheet and choose the comments a step is going to cut.
+
+    Args:
+        text: The source.
+        line_comments: Also treat `// ...` as a comment (SCSS and Less).
+        keep_license: Leave out the comments that tools keep (`/*! ... */`, `@license`, `@preserve`).
+
+    Returns:
+        The comments to cut, and which of them need a space left behind; both empty for a file that
+        looks damaged (a warning has been given).
+    """
+
+    # 1. One pass; a damaged file is left alone
+    scan = scan_checked(text, line_comments=line_comments)
+    if scan is None:
+        return [], []
+
+    # 2. Everything goes unless the licences are to stay
+    if not keep_license:
+        return list(scan.comments), list(scan.glued)
+
+    # 3. The licences are told apart by their text
+    kept = {span for span in scan.comments if is_license_comment(text[span[0]:span[1]])}
+    comments = [span for span in scan.comments if span not in kept]
+    glued = [span for span in scan.glued if span not in kept]
+
+    return comments, glued
+
+
+_DESIGN_NOTES = """
+# find_comments — The One Place That Chooses the Comments
+
+## Purpose
+`css_comment_spans` and `strip_css_comments` answer the same question, "which
+comments", and differ only in what they do with the answer. The scan, the
+damage check and the licences are decided here, once.
+
+## Spans Are Compared as They Are
+A span that is kept is left out of both lists by its value, so a glued comment
+that is a licence leaves the second list together with the first.
+
+## A Damaged File
+No comments are reported at all, so a step that cuts them cuts nothing and
+returns the text unchanged.
+"""
+
+
+# >>> src/simplibs/extractor_css/logic/_helpers/__init__.py
+from .CssScan import CssScan
+from .Protected import Protected
+from .blank_spans import blank_spans
+from .build_outline import build_outline
+from .find_blanks_start import find_blanks_start
+from .find_comments import find_comments
+from .find_import_spans import find_import_spans
+from .fit_comment_span import fit_comment_span
+from .is_license_comment import is_license_comment
+from .line_of import line_of
+from .needs_gap import needs_gap
+from .remove_with_gaps import remove_with_gaps
+from .scan_checked import scan_checked
+from .scan_css import scan_css
+from .skip_css_comment import skip_css_comment
+from .skip_css_string import skip_css_string
+from .skip_css_url import skip_css_url
+from .warn_problems import warn_problems
+from .warn_scan_problems import warn_scan_problems
+
+
+_DESIGN_NOTES = """
+# _helpers — The Scanner and Its Parts
+
+Private. Plain imports, no `__all__`.
+
+## Internal Components Registry
+
+| Component             | Type     | Description                                                          |
+| :-------------------- | :------- | :------------------------------------------------------------------- |
+| `CssScan`             | Class    | Comments, glued comments, literals and problems found in one pass.   |
+| `Protected`           | Class    | Answers whether a position lies inside a string, an address or a comment. |
+| `blank_spans`         | Function | Replaces ranges with blanks, keeping every offset.                   |
+| `build_outline`       | Function | The headers of the blocks, indented by depth.                        |
+| `find_blanks_start`   | Function | Moves back over the blanks in front of a comment.                    |
+| `find_comments`       | Function | Scans and chooses the comments a step cuts.                          |
+| `find_import_spans`   | Function | The ranges of the import statements.                                 |
+| `fit_comment_span`    | Function | The cut of one block comment, and whether a space must stay.         |
+| `is_license_comment`  | Function | Is this a comment that tools keep?                                   |
+| `line_of`             | Function | The line of an offset.                                               |
+| `needs_gap`           | Function | Would two characters merge into one token?                           |
+| `remove_with_gaps`    | Function | Removes spans, leaving a space where one was marked.                 |
+| `scan_checked`        | Function | Scans; gives `None` and warns when the file looks damaged.           |
+| `scan_css`            | Function | One pass over a source: comments, literals, problems.                |
+| `skip_css_comment`    | Function | The end of a block comment.                                          |
+| `skip_css_string`     | Function | The end of a quoted string.                                          |
+| `skip_css_url`        | Function | The end of an unquoted `url(...)` address.                           |
+| `warn_problems`       | Function | Turns sentences about a damaged file into warnings.                  |
+| `warn_scan_problems`  | Function | Turns the problems of a scan into warnings.                          |
+"""
+
+
+# >>> src/simplibs/extractor_css/logic/css_comment_spans.py
+from simplibs.text import Span
+from simplibs.validate import validate_call
+# Inners
+from ._helpers import find_comments
+
+
+@validate_call
+def css_comment_spans(text: str, *, line_comments: bool = False, keep_license: bool = False) -> list[Span]:
+    """Find the comments of a stylesheet.
+
+    Args:
+        text: The source.
+        line_comments: Also treat `// ...` as a comment (SCSS and Less).
+        keep_license: Leave out the comments that tools keep (`/*! ... */`, `@license`, `@preserve`).
+
+    Returns:
+        A span for each comment, from the blanks in front of it to its end; an empty list for a file
+        that looks damaged (a comment or a string that is never closed), with a warning.
+    """
+
+    # 1. The comments the scanner found, licences aside if they are to stay
+    comments, _ = find_comments(text, line_comments=line_comments, keep_license=keep_license)
+
+    return comments
+
+
+_DESIGN_NOTES = """
+# css_comment_spans — Where the Comments Are
+
+## Purpose
+The spans of the comments, for anything that wants to look at them or cut them.
+`strip_css_comments` also knows which of them need a space left behind; this
+function reports every one that is to be cut.
+
+## Never Raises
+The scanner has no syntax it refuses: whatever the text is, it gets an answer.
+A file that looks damaged is answered with no spans and a warning, so a step
+that cuts them leaves the file as it is.
+"""
+
+
+# >>> src/simplibs/extractor_css/logic/strip_css_comments.py
+from simplibs.validate import validate_call
+# Inners
+from ._helpers import find_comments, remove_with_gaps
+
+
+@validate_call
+def strip_css_comments(text: str, *, line_comments: bool = False, keep_license: bool = False) -> str:
+    """Remove the comments of a stylesheet.
+
+    Args:
+        text: The source.
+        line_comments: Also remove `// ...` comments (SCSS and Less).
+        keep_license: Keep the comments that tools keep (`/*! ... */`, `@license`, `@preserve`).
+
+    Returns:
+        The text without comments. A line that held only a comment disappears, and a comment between
+        two tokens leaves a space (`0/**/auto` is `0 auto`). A file that looks damaged (a comment or
+        a string that is never closed) comes back unchanged, with a warning.
+    """
+
+    # 1. Which comments go, and which of them must leave a space
+    comments, glued = find_comments(text, line_comments=line_comments, keep_license=keep_license)
+
+    # 2. Cut them
+    return remove_with_gaps(text, comments, glued)
+
+
+_DESIGN_NOTES = """
+# strip_css_comments — The Comments Out, The Strings Untouched
+
+## Purpose
+A step of the profiles `css/code-clean`, `css/code-no-imports` and
+`css/src-clean`.
+
+## Options
+`line_comments` is for SCSS and Less: the profiles give those suffixes a step
+with it on, and a plain `.css` file a step with it off, because the step sees
+only the text and cannot tell them apart itself. `keep_license` is off by
+default, so the default result has no comments at all.
+
+## A Damaged File
+It is returned as it is, and the warning makes the extractor call the file
+`partial`. The step never cuts on a basis it does not trust.
+
+## Idempotent
+A second run finds nothing and returns the very same text.
+
+## Known Limits
+See `scan_css`: SCSS interpolation with an unclosed quote makes the file look
+damaged.
+"""
+
+
+# >>> src/simplibs/extractor_css/logic/remove_css_imports.py
+from simplibs.text import remove_spans
+from simplibs.validate import validate_call
+# Inners
+from ._helpers import find_import_spans, scan_checked
+
+
+@validate_call
+def remove_css_imports(text: str, *, line_comments: bool = False) -> str:
+    """Remove the statements that pull in other stylesheets: `@import`, `@use` and `@forward`.
+
+    Args:
+        text: The source.
+        line_comments: Also read `// ...` as a comment (SCSS and Less), so an `@import` in one is left alone.
+
+    Returns:
+        The text without those statements; the lines they stood on disappear. A file that looks damaged
+        (a comment or a string that is never closed) comes back unchanged, with a warning.
+    """
+
+    # 1. Read the file; a damaged one is left as it is
+    scan = scan_checked(text, line_comments=line_comments)
+    if scan is None:
+        return text
+
+    # 2. Each statement that begins a line in code is a range; cut them
+    return remove_spans(text, find_import_spans(text, scan))
+
+
+_DESIGN_NOTES = """
+# remove_css_imports — The Logic Without Its Dependencies
+
+## Purpose
+A step of the profile `css/code-no-imports`: what a stylesheet needs from
+other files is the part of its text that says least about the stylesheet
+itself.
+
+## `@use` and `@forward`
+They are the module statements of SCSS and mean the same as an import:
+"this file needs that one". A profile without imports leaves them out too,
+and there is no option for the difference: nobody asks for `@import` to go
+and `@use` to stay.
+
+## By the Scan, Not by a Line Pattern
+Where a statement begins is found by a pattern; where it ends is found
+by walking to the first semicolon that is not inside a string or an address.
+That is why `@import url("a;b.css");` is one statement, and why an import
+inside a comment is never cut.
+
+## Needs No Order
+Comments are known to the scan, so the step gives the same result before or
+after `strip_css_comments`.
+"""
+
+
+# >>> src/simplibs/extractor_css/logic/css_outline.py
+from simplibs.types import int_positive
+from simplibs.validate import validate_call
+# Inners
+from ._helpers import build_outline, scan_checked, warn_problems
+
+
+@validate_call
+def css_outline(text: str, *, line_comments: bool = False, max_depth: int_positive | None = None) -> str:
+    """Write an overview of a stylesheet: the headers of its blocks, without the declarations.
+
+    Args:
+        text: The source.
+        line_comments: Also read `// ...` as a comment (SCSS and Less).
+        max_depth: How many levels of nesting to list (`1` is the top level only); `None` lists all.
+
+    Returns:
+        One line for each selector or at-rule that opens a block, indented by two spaces for each
+        level; an empty string for a file with no block. A file that looks damaged (a comment or a
+        string that is never closed, braces that do not pair up) comes back unchanged, with a warning.
+
+    Example:
+        css_outline("@media print { .a, .b { color: red; } }")
+        # '@media print\\n  .a, .b\\n'
+    """
+
+    # 1. Read the file; a damaged one is left as it is
+    scan = scan_checked(text, line_comments=line_comments)
+    if scan is None:
+        return text
+
+    # 2. The headers of the blocks
+    lines, problems = build_outline(text, scan, max_depth)
+
+    # 3. Braces that do not pair up mean the nesting cannot be trusted
+    if problems:
+        warn_problems(problems)
+        return text
+
+    return "\n".join(lines) + "\n" if lines else ""
+
+
+_DESIGN_NOTES = """
+# css_outline — The Shape of a Stylesheet in a Few Lines
+
+## Purpose
+The step of the profile `css/outline`: what a stylesheet styles, without how
+it does it. For handing a large project to a reader with a limited window,
+the list of selectors is most of what is needed to ask the right questions.
+
+## What Is Listed
+Every block header: selectors, `@media`, `@supports`, `@keyframes`,
+`@font-face`, `@layer`, and for the preprocessors `@mixin`, `@function` and
+the like. Declarations and at-rules without a block (`@charset`, `@import`,
+`@include x;`) are not listed.
+
+## Written From the Text
+The headers are the text of the stylesheet with comments removed and blanks
+collapsed; nothing is rewritten, so `.a:not(.b) > .c` stays as it was.
+
+## A Damaged File
+The whole text is returned, as `python_outline` does for a source it cannot
+parse, so the reader sees the file and the report says why it is not an
+outline.
+"""
+
+
+# >>> src/simplibs/extractor_css/logic/__init__.py
+from .css_comment_spans import css_comment_spans
+from .css_outline import css_outline
+from .remove_css_imports import remove_css_imports
+from .strip_css_comments import strip_css_comments
+
+
+_DESIGN_NOTES = """
+# logic — The Steps That Read Stylesheets
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component            | Type     | Description                                                     |
+| :------------------- | :------- | :-------------------------------------------------------------- |
+| `css_comment_spans`  | Function | The spans of the comments (by the scanner).                     |
+| `css_outline`        | Function | The headers of the blocks, indented by depth.                   |
+| `remove_css_imports` | Function | Removes `@import`, `@use` and `@forward`.                       |
+| `strip_css_comments` | Function | Removes the comments.                                           |
+| `_helpers`           | Private  | The scanner and the parts it is made of.                        |
+
+## Layering & Design
+- A stylesheet is read by a scanner that knows strings and addresses; it is not a parser and cannot fail.
+- A file that looks damaged is left as it is and reported by a warning, so the extractor calls it `partial`.
+- Each step is a function of a text and returns a text; the `Action` wrappers come in `actions`.
+- The steps import only `constants`; the ranges they find are `simplibs.text.Span`.
+"""

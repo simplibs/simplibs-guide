@@ -1,0 +1,1053 @@
+# TEXT TESTY / BATCH 7 — actions/ (30 akcí, jeden soubor na akci)
+# Cesty zrcadlí src/simplibs/text/actions/<doména>/<Akce>.py pod tests/.
+# Soubory jsou generované podle jedné tabulky; každý má stejnou kostru:
+#   1) kontrakt přes assert_action (vstup/výstup, chybné vstupy, typy, chybná konfigurace),
+#   2) akce dává přesně to, co funkce, pro stejné texty a stejné volby.
+
+
+# >>> tests/actions/case/test_SplitWords.py
+
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import SplitWords
+from simplibs.text.logic.case import split_words
+
+SAMPLES = ['myVarName', 'my var', '']
+
+
+def test_split_words_contract(subtests) -> None:
+    """Verify the execution and construction contract of the SplitWords action."""
+    assert_action(
+        subtests,
+        SplitWords(),
+        valid_values=SAMPLES,
+        expected_outputs=[['my', 'Var', 'Name'], ['my', 'var'], []],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=list[str],
+        verbose=False,
+    )
+
+
+def test_split_words_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = SplitWords()
+
+    for text in SAMPLES:
+        assert action(text) == split_words(text)
+
+
+# >>> tests/actions/case/test_ToCamelCase.py
+
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import ToCamelCase
+from simplibs.text.logic.case import to_camel_case
+
+SAMPLES = ['myVarName', 'my var', '']
+
+
+def test_to_camel_case_contract(subtests) -> None:
+    """Verify the execution and construction contract of the ToCamelCase action."""
+    assert_action(
+        subtests,
+        ToCamelCase(),
+        valid_values=SAMPLES,
+        expected_outputs=['myVarName', 'myVar', ''],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        verbose=False,
+    )
+
+
+def test_to_camel_case_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = ToCamelCase()
+
+    for text in SAMPLES:
+        assert action(text) == to_camel_case(text)
+
+
+# >>> tests/actions/case/test_ToKebabCase.py
+
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import ToKebabCase
+from simplibs.text.logic.case import to_kebab_case
+
+SAMPLES = ['myVarName', 'my var', '']
+
+
+def test_to_kebab_case_contract(subtests) -> None:
+    """Verify the execution and construction contract of the ToKebabCase action."""
+    assert_action(
+        subtests,
+        ToKebabCase(),
+        valid_values=SAMPLES,
+        expected_outputs=['my-var-name', 'my-var', ''],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        verbose=False,
+    )
+
+
+def test_to_kebab_case_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = ToKebabCase()
+
+    for text in SAMPLES:
+        assert action(text) == to_kebab_case(text)
+
+
+# >>> tests/actions/case/test_ToPascalCase.py
+
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import ToPascalCase
+from simplibs.text.logic.case import to_pascal_case
+
+SAMPLES = ['myVarName', 'my var', '']
+
+
+def test_to_pascal_case_contract(subtests) -> None:
+    """Verify the execution and construction contract of the ToPascalCase action."""
+    assert_action(
+        subtests,
+        ToPascalCase(),
+        valid_values=SAMPLES,
+        expected_outputs=['MyVarName', 'MyVar', ''],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        verbose=False,
+    )
+
+
+def test_to_pascal_case_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = ToPascalCase()
+
+    for text in SAMPLES:
+        assert action(text) == to_pascal_case(text)
+
+
+# >>> tests/actions/case/test_ToSnakeCase.py
+
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import ToSnakeCase
+from simplibs.text.logic.case import to_snake_case
+
+SAMPLES = ['myVarName', 'my var', '']
+
+
+def test_to_snake_case_contract(subtests) -> None:
+    """Verify the execution and construction contract of the ToSnakeCase action."""
+    assert_action(
+        subtests,
+        ToSnakeCase(),
+        valid_values=SAMPLES,
+        expected_outputs=['my_var_name', 'my_var', ''],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        verbose=False,
+    )
+
+
+def test_to_snake_case_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = ToSnakeCase()
+
+    for text in SAMPLES:
+        assert action(text) == to_snake_case(text)
+
+
+# >>> tests/actions/clean/test_KeepAscii.py
+
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import KeepAscii
+from simplibs.text.logic.clean import keep_ascii
+
+SAMPLES = ['P\u0159\xedli\u0161, caf\xe9!', 'plain', '']
+
+
+def test_keep_ascii_contract(subtests) -> None:
+    """Verify the execution and construction contract of the KeepAscii action."""
+    assert_action(
+        subtests,
+        KeepAscii(),
+        valid_values=SAMPLES,
+        expected_outputs=['Pli, caf!', 'plain', ''],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        verbose=False,
+    )
+
+
+def test_keep_ascii_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = KeepAscii()
+
+    for text in SAMPLES:
+        assert action(text) == keep_ascii(text)
+
+
+# >>> tests/actions/clean/test_NormalizeUnicode.py
+
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import NormalizeUnicode
+from simplibs.text.logic.clean import normalize_unicode
+
+SAMPLES = ['\xe9', 'abc', '']
+
+
+def test_normalize_unicode_contract(subtests) -> None:
+    """Verify the execution and construction contract of the NormalizeUnicode action."""
+    assert_action(
+        subtests,
+        NormalizeUnicode(form="NFD"),
+        valid_values=SAMPLES,
+        expected_outputs=['e\u0301', 'abc', ''],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        action_class=NormalizeUnicode,
+        invalid_init_params=[((), {"form": "nfc"}), ((), {"form": 5}), ((), {"form": None})],
+        verbose=False,
+    )
+
+
+def test_normalize_unicode_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = NormalizeUnicode(form="NFD")
+
+    for text in SAMPLES:
+        assert action(text) == normalize_unicode(text, form="NFD")
+
+
+# >>> tests/actions/clean/test_RemoveDiacritics.py
+
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import RemoveDiacritics
+from simplibs.text.logic.clean import remove_diacritics
+
+SAMPLES = ['P\u0159\xedli\u0161, caf\xe9!', 'plain', '']
+
+
+def test_remove_diacritics_contract(subtests) -> None:
+    """Verify the execution and construction contract of the RemoveDiacritics action."""
+    assert_action(
+        subtests,
+        RemoveDiacritics(),
+        valid_values=SAMPLES,
+        expected_outputs=['Prilis, cafe!', 'plain', ''],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        verbose=False,
+    )
+
+
+def test_remove_diacritics_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = RemoveDiacritics()
+
+    for text in SAMPLES:
+        assert action(text) == remove_diacritics(text)
+
+
+# >>> tests/actions/clean/test_RemoveNonAlphanumeric.py
+
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import RemoveNonAlphanumeric
+from simplibs.text.logic.clean import remove_non_alphanumeric
+
+SAMPLES = ['a-b c', 'abc', '\n!']
+
+
+def test_remove_non_alphanumeric_contract(subtests) -> None:
+    """Verify the execution and construction contract of the RemoveNonAlphanumeric action."""
+    assert_action(
+        subtests,
+        RemoveNonAlphanumeric(keep_whitespace=False),
+        valid_values=SAMPLES,
+        expected_outputs=['abc', 'abc', ''],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        action_class=RemoveNonAlphanumeric,
+        invalid_init_params=[((), {"keep_whitespace": "x"}), ((), {"keep_whitespace": None})],
+        verbose=False,
+    )
+
+
+def test_remove_non_alphanumeric_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = RemoveNonAlphanumeric(keep_whitespace=False)
+
+    for text in SAMPLES:
+        assert action(text) == remove_non_alphanumeric(text, keep_whitespace=False)
+
+
+# >>> tests/actions/clean/test_RemovePunctuation.py
+
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import RemovePunctuation
+from simplibs.text.logic.clean import remove_punctuation
+
+SAMPLES = ['P\u0159\xedli\u0161, caf\xe9!', 'plain', '']
+
+
+def test_remove_punctuation_contract(subtests) -> None:
+    """Verify the execution and construction contract of the RemovePunctuation action."""
+    assert_action(
+        subtests,
+        RemovePunctuation(),
+        valid_values=SAMPLES,
+        expected_outputs=['P\u0159\xedli\u0161 caf\xe9', 'plain', ''],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        verbose=False,
+    )
+
+
+def test_remove_punctuation_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = RemovePunctuation()
+
+    for text in SAMPLES:
+        assert action(text) == remove_punctuation(text)
+
+
+# >>> tests/actions/clean/test_RemoveSymbols.py
+
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import RemoveSymbols
+from simplibs.text.logic.clean import remove_symbols
+
+SAMPLES = ['P\u0159\xedli\u0161, caf\xe9!', 'plain', '']
+
+
+def test_remove_symbols_contract(subtests) -> None:
+    """Verify the execution and construction contract of the RemoveSymbols action."""
+    assert_action(
+        subtests,
+        RemoveSymbols(),
+        valid_values=SAMPLES,
+        expected_outputs=['P\u0159\xedli\u0161, caf\xe9!', 'plain', ''],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        verbose=False,
+    )
+
+
+def test_remove_symbols_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = RemoveSymbols()
+
+    for text in SAMPLES:
+        assert action(text) == remove_symbols(text)
+
+
+# >>> tests/actions/clean/test_ReplacePunctuation.py
+
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import ReplacePunctuation
+from simplibs.text.logic.clean import replace_punctuation
+
+SAMPLES = ['a,b', 'a b', '!']
+
+
+def test_replace_punctuation_contract(subtests) -> None:
+    """Verify the execution and construction contract of the ReplacePunctuation action."""
+    assert_action(
+        subtests,
+        ReplacePunctuation(replacement="_"),
+        valid_values=SAMPLES,
+        expected_outputs=['a_b', 'a b', '_'],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        action_class=ReplacePunctuation,
+        invalid_init_params=[((), {"replacement": 5}), ((), {"replacement": None})],
+        verbose=False,
+    )
+
+
+def test_replace_punctuation_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = ReplacePunctuation(replacement="_")
+
+    for text in SAMPLES:
+        assert action(text) == replace_punctuation(text, replacement="_")
+
+
+# >>> tests/actions/decorate/test_AddLineNumbers.py
+
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import AddLineNumbers
+from simplibs.text.logic.decorate import add_line_numbers
+
+SAMPLES = ['a\nb', 'x', '']
+
+
+def test_add_line_numbers_contract(subtests) -> None:
+    """Verify the execution and construction contract of the AddLineNumbers action."""
+    assert_action(
+        subtests,
+        AddLineNumbers(start=5),
+        valid_values=SAMPLES,
+        expected_outputs=['5: a\n6: b', '5: x', ''],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        action_class=AddLineNumbers,
+        invalid_init_params=[((), {"start": -1}), ((), {"start": "x"}), ((), {"template": 5}), ((), {"width": 0}), ((), {"width": "x"})],
+        verbose=False,
+    )
+
+
+def test_add_line_numbers_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = AddLineNumbers(start=5)
+
+    for text in SAMPLES:
+        assert action(text) == add_line_numbers(text, start=5)
+
+
+# >>> tests/actions/decorate/test_Indent.py
+
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import Indent
+from simplibs.text.logic.decorate import indent
+
+SAMPLES = ['a\nb', '  x', '']
+
+
+def test_indent_contract(subtests) -> None:
+    """Verify the execution and construction contract of the Indent action."""
+    assert_action(
+        subtests,
+        Indent(prefix=2),
+        valid_values=SAMPLES,
+        expected_outputs=['  a\n  b', '    x', ''],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        action_class=Indent,
+        invalid_init_params=[((), {"prefix": -1}), ((), {"prefix": None}), ((), {"prefix": 1.5})],
+        verbose=False,
+    )
+
+
+def test_indent_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = Indent(prefix=2)
+
+    for text in SAMPLES:
+        assert action(text) == indent(text, prefix=2)
+
+
+# >>> tests/actions/decorate/test_Truncate.py
+
+import pytest
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ParamError, ValidationError
+from simplibs.text.actions import Truncate
+from simplibs.text.logic.decorate import truncate
+
+SAMPLES = ['a\nb\nc', 'short', '']
+
+
+def test_truncate_contract(subtests) -> None:
+    """Verify the execution and construction contract of the Truncate action."""
+    assert_action(
+        subtests,
+        Truncate(max_lines=1),
+        valid_values=SAMPLES,
+        expected_outputs=['a\n\u2026 (truncated)', 'short', ''],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        action_class=Truncate,
+        invalid_init_params=[((), {"max_lines": 0}), ((), {"max_chars": "x"}), ((), {"max_chars": 0}), ((), {"marker": 5})],
+        verbose=False,
+    )
+
+
+def test_truncate_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = Truncate(max_lines=1)
+
+    for text in SAMPLES:
+        assert action(text) == truncate(text, max_lines=1)
+
+
+def test_truncate_without_a_limit_fails_when_it_is_called_not_when_it_is_built() -> None:
+    """The limit is checked by the function, so `Truncate()` can be built and only its use is refused."""
+    step = Truncate()
+    with pytest.raises(ParamError):
+        step("abc")
+
+
+# >>> tests/actions/decorate/test_Wrap.py
+
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import Wrap
+from simplibs.text.logic.decorate import wrap
+
+SAMPLES = ['aaa bbb ccc', 'short', '']
+
+
+def test_wrap_contract(subtests) -> None:
+    """Verify the execution and construction contract of the Wrap action."""
+    assert_action(
+        subtests,
+        Wrap(width=5),
+        valid_values=SAMPLES,
+        expected_outputs=['aaa\nbbb\nccc', 'short', ''],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        action_class=Wrap,
+        invalid_init_params=[((), {"width": 0}), ((), {"width": "x"}), ((), {"break_long_words": "x"})],
+        verbose=False,
+    )
+
+
+def test_wrap_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = Wrap(width=5)
+
+    for text in SAMPLES:
+        assert action(text) == wrap(text, width=5)
+
+
+# >>> tests/actions/keep/test_KeepBetween.py
+
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import KeepBetween
+from simplibs.text.logic.keep import keep_between
+
+SAMPLES = ['[a] x [b]', 'no markers', '']
+
+
+def test_keep_between_contract(subtests) -> None:
+    """Verify the execution and construction contract of the KeepBetween action."""
+    assert_action(
+        subtests,
+        KeepBetween(start="[", end="]"),
+        valid_values=SAMPLES,
+        expected_outputs=['[a]\n[b]', '', ''],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        action_class=KeepBetween,
+        invalid_init_params=[((), {}), ((), {"start": "", "end": "]"}), ((), {"start": "[", "end": 5}), ((), {"start": "[", "end": "]", "include_markers": "x"}), ((), {"start": "[", "end": "]", "flags": "x"}), ((), {"start": "[", "end": "]", "separator": 5})],
+        verbose=False,
+    )
+
+
+def test_keep_between_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = KeepBetween(start="[", end="]")
+
+    for text in SAMPLES:
+        assert action(text) == keep_between(text, start="[", end="]")
+
+
+# >>> tests/actions/keep/test_KeepLineRange.py
+
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import KeepLineRange
+from simplibs.text.logic.keep import keep_line_range
+
+SAMPLES = ['a\nb\nc\nd', 'one', '']
+
+
+def test_keep_line_range_contract(subtests) -> None:
+    """Verify the execution and construction contract of the KeepLineRange action."""
+    assert_action(
+        subtests,
+        KeepLineRange(start=2, end=3),
+        valid_values=SAMPLES,
+        expected_outputs=['b\nc', '', ''],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        action_class=KeepLineRange,
+        invalid_init_params=[((), {"start": 0}), ((), {"start": "x"}), ((), {"end": 0}), ((), {"end": "x"})],
+        verbose=False,
+    )
+
+
+def test_keep_line_range_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = KeepLineRange(start=2, end=3)
+
+    for text in SAMPLES:
+        assert action(text) == keep_line_range(text, start=2, end=3)
+
+
+# >>> tests/actions/keep/test_KeepLinesMatching.py
+
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import KeepLinesMatching
+from simplibs.text.logic.keep import keep_lines_matching
+
+SAMPLES = ['a\nb\nab', 'b', 'a\n']
+
+
+def test_keep_lines_matching_contract(subtests) -> None:
+    """Verify the execution and construction contract of the KeepLinesMatching action."""
+    assert_action(
+        subtests,
+        KeepLinesMatching(pattern="a"),
+        valid_values=SAMPLES,
+        expected_outputs=['a\nab', '', 'a\n'],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        action_class=KeepLinesMatching,
+        invalid_init_params=[((), {}), ((), {"pattern": ""}), ((), {"pattern": 5}), ((), {"pattern": "a", "flags": "x"})],
+        verbose=False,
+    )
+
+
+def test_keep_lines_matching_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = KeepLinesMatching(pattern="a")
+
+    for text in SAMPLES:
+        assert action(text) == keep_lines_matching(text, pattern="a")
+
+
+# >>> tests/actions/keep/test_KeepMatches.py
+
+import re
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import KeepMatches
+from simplibs.text.logic.keep import keep_matches
+
+SAMPLES = ['a1b22', 'none', '']
+
+
+def test_keep_matches_contract(subtests) -> None:
+    """Verify the execution and construction contract of the KeepMatches action."""
+    assert_action(
+        subtests,
+        KeepMatches(pattern=re.compile(r"\d+")),
+        valid_values=SAMPLES,
+        expected_outputs=['1\n22', '', ''],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        action_class=KeepMatches,
+        invalid_init_params=[((), {}), ((), {"pattern": ""}), ((), {"pattern": 5}), ((), {"pattern": "a", "separator": 5}), ((), {"pattern": "a", "flags": "x"})],
+        verbose=False,
+    )
+
+
+def test_keep_matches_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = KeepMatches(pattern=re.compile(r"\d+"))
+
+    for text in SAMPLES:
+        assert action(text) == keep_matches(text, pattern=re.compile(r"\d+"))
+
+
+# >>> tests/actions/remove/test_Dedent.py
+
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import Dedent
+from simplibs.text.logic.remove import dedent
+
+SAMPLES = ['  a  \n\n  b  \n\n', 'plain', '']
+
+
+def test_dedent_contract(subtests) -> None:
+    """Verify the execution and construction contract of the Dedent action."""
+    assert_action(
+        subtests,
+        Dedent(),
+        valid_values=SAMPLES,
+        expected_outputs=['a  \n\nb  \n\n', 'plain', ''],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        verbose=False,
+    )
+
+
+def test_dedent_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = Dedent()
+
+    for text in SAMPLES:
+        assert action(text) == dedent(text)
+
+
+# >>> tests/actions/remove/test_RemoveEmptyLines.py
+
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import RemoveEmptyLines
+from simplibs.text.logic.remove import remove_empty_lines
+
+SAMPLES = ['  a  \n\n  b  \n\n', 'plain', '']
+
+
+def test_remove_empty_lines_contract(subtests) -> None:
+    """Verify the execution and construction contract of the RemoveEmptyLines action."""
+    assert_action(
+        subtests,
+        RemoveEmptyLines(),
+        valid_values=SAMPLES,
+        expected_outputs=['  a  \n  b  \n', 'plain', ''],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        verbose=False,
+    )
+
+
+def test_remove_empty_lines_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = RemoveEmptyLines()
+
+    for text in SAMPLES:
+        assert action(text) == remove_empty_lines(text)
+
+
+# >>> tests/actions/remove/test_RemoveLinesMatching.py
+
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import RemoveLinesMatching
+from simplibs.text.logic.remove import remove_lines_matching
+
+SAMPLES = ['a\nTODO\nb', 'none', 'TODO']
+
+
+def test_remove_lines_matching_contract(subtests) -> None:
+    """Verify the execution and construction contract of the RemoveLinesMatching action."""
+    assert_action(
+        subtests,
+        RemoveLinesMatching(pattern="TODO"),
+        valid_values=SAMPLES,
+        expected_outputs=['a\nb', 'none', ''],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        action_class=RemoveLinesMatching,
+        invalid_init_params=[((), {}), ((), {"pattern": ""}), ((), {"pattern": 5}), ((), {"pattern": "a", "flags": "x"})],
+        verbose=False,
+    )
+
+
+def test_remove_lines_matching_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = RemoveLinesMatching(pattern="TODO")
+
+    for text in SAMPLES:
+        assert action(text) == remove_lines_matching(text, pattern="TODO")
+
+
+# >>> tests/actions/remove/test_RemoveMatches.py
+
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import RemoveMatches
+from simplibs.text.logic.remove import remove_matches
+
+SAMPLES = ['axb', 'abc', 'x\nx\n']
+
+
+def test_remove_matches_contract(subtests) -> None:
+    """Verify the execution and construction contract of the RemoveMatches action."""
+    assert_action(
+        subtests,
+        RemoveMatches(pattern="x"),
+        valid_values=SAMPLES,
+        expected_outputs=['ab', 'abc', ''],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        action_class=RemoveMatches,
+        invalid_init_params=[((), {}), ((), {"pattern": ""}), ((), {"pattern": 5}), ((), {"pattern": "a", "flags": "x"}), ((), {"pattern": "a", "drop_emptied_lines": "x"})],
+        verbose=False,
+    )
+
+
+def test_remove_matches_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = RemoveMatches(pattern="x")
+
+    for text in SAMPLES:
+        assert action(text) == remove_matches(text, pattern="x")
+
+
+# >>> tests/actions/remove/test_RemoveSpans.py
+
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import RemoveSpans
+from simplibs.text.logic.remove import remove_spans
+
+SAMPLES = ['abc', 'xy', '\nabc']
+
+
+def test_remove_spans_contract(subtests) -> None:
+    """Verify the execution and construction contract of the RemoveSpans action."""
+    assert_action(
+        subtests,
+        RemoveSpans(spans=[(0, 1)]),
+        valid_values=SAMPLES,
+        expected_outputs=['bc', 'y', 'abc'],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        action_class=RemoveSpans,
+        invalid_init_params=[((), {}), ((), {"spans": 5}), ((), {"spans": [(1, 2, 3)]}), ((), {"spans": ["ab"]}), ((), {"spans": [(0, 1)], "drop_emptied_lines": "x"})],
+        verbose=False,
+    )
+
+
+def test_remove_spans_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = RemoveSpans(spans=[(0, 1)])
+
+    for text in SAMPLES:
+        assert action(text) == remove_spans(text, spans=[(0, 1)])
+
+
+# >>> tests/actions/remove/test_SqueezeBlankLines.py
+
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import SqueezeBlankLines
+from simplibs.text.logic.remove import squeeze_blank_lines
+
+SAMPLES = ['a\n\n\n\nb', 'a\nb', '']
+
+
+def test_squeeze_blank_lines_contract(subtests) -> None:
+    """Verify the execution and construction contract of the SqueezeBlankLines action."""
+    assert_action(
+        subtests,
+        SqueezeBlankLines(max_consecutive=2),
+        valid_values=SAMPLES,
+        expected_outputs=['a\n\n\nb', 'a\nb', ''],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        action_class=SqueezeBlankLines,
+        invalid_init_params=[((), {"max_consecutive": -1}), ((), {"max_consecutive": "x"}), ((), {"max_consecutive": None})],
+        verbose=False,
+    )
+
+
+def test_squeeze_blank_lines_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = SqueezeBlankLines(max_consecutive=2)
+
+    for text in SAMPLES:
+        assert action(text) == squeeze_blank_lines(text, max_consecutive=2)
+
+
+# >>> tests/actions/remove/test_StripTrailingSpaces.py
+
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import StripTrailingSpaces
+from simplibs.text.logic.remove import strip_trailing_spaces
+
+SAMPLES = ['  a  \n\n  b  \n\n', 'plain', '']
+
+
+def test_strip_trailing_spaces_contract(subtests) -> None:
+    """Verify the execution and construction contract of the StripTrailingSpaces action."""
+    assert_action(
+        subtests,
+        StripTrailingSpaces(),
+        valid_values=SAMPLES,
+        expected_outputs=['  a\n\n  b\n\n', 'plain', ''],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        verbose=False,
+    )
+
+
+def test_strip_trailing_spaces_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = StripTrailingSpaces()
+
+    for text in SAMPLES:
+        assert action(text) == strip_trailing_spaces(text)
+
+
+# >>> tests/actions/remove/test_TrimBlankEdges.py
+
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import TrimBlankEdges
+from simplibs.text.logic.remove import trim_blank_edges
+
+SAMPLES = ['  a  \n\n  b  \n\n', 'plain', '']
+
+
+def test_trim_blank_edges_contract(subtests) -> None:
+    """Verify the execution and construction contract of the TrimBlankEdges action."""
+    assert_action(
+        subtests,
+        TrimBlankEdges(),
+        valid_values=SAMPLES,
+        expected_outputs=['  a  \n\n  b  \n', 'plain', ''],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        verbose=False,
+    )
+
+
+def test_trim_blank_edges_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = TrimBlankEdges()
+
+    for text in SAMPLES:
+        assert action(text) == trim_blank_edges(text)
+
+
+# >>> tests/actions/replace/test_MapLines.py
+
+import pytest
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import MapLines
+from simplibs.text.logic.replace import map_lines
+
+SAMPLES = ['a\nb', 'X', '']
+
+
+def test_map_lines_contract(subtests) -> None:
+    """Verify the execution and construction contract of the MapLines action."""
+    assert_action(
+        subtests,
+        MapLines(func=str.upper),
+        valid_values=SAMPLES,
+        expected_outputs=['A\nB', 'X', ''],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        action_class=MapLines,
+        invalid_init_params=[((), {}), ((), {"func": 5}), ((), {"func": "upper"})],
+        verbose=False,
+    )
+
+
+def test_map_lines_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = MapLines(func=str.upper)
+
+    for text in SAMPLES:
+        assert action(text) == map_lines(text, func=str.upper)
+
+
+def test_map_lines_the_function_is_called_for_every_line() -> None:
+    """The configured function is the one the action uses."""
+    seen: list[str] = []
+
+    def remember(line: str) -> str:
+        seen.append(line)
+        return line
+
+    MapLines(func=remember)("a\n\nb\n")
+
+    assert seen == ["a", "", "b"]
+
+
+# >>> tests/actions/replace/test_ReplaceMatches.py
+
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ValidationError
+from simplibs.text.actions import ReplaceMatches
+from simplibs.text.logic.replace import replace_matches
+
+SAMPLES = ['aaa', 'xyz', 'a.a']
+
+
+def test_replace_matches_contract(subtests) -> None:
+    """Verify the execution and construction contract of the ReplaceMatches action."""
+    assert_action(
+        subtests,
+        ReplaceMatches(pattern="a", replacement="b"),
+        valid_values=SAMPLES,
+        expected_outputs=['bbb', 'xyz', 'b.b'],
+        invalid_values=[5, None, b"x"],
+        expected_exception_type=ValidationError,
+        expected_input_type=str,
+        expected_output_type=str,
+        action_class=ReplaceMatches,
+        invalid_init_params=[((), {}), ((), {"pattern": "a"}), ((), {"pattern": "", "replacement": "x"}), ((), {"pattern": "a", "replacement": 5}), ((), {"pattern": "a", "replacement": "b", "count": -1}), ((), {"pattern": "a", "replacement": "b", "flags": "x"})],
+        verbose=False,
+    )
+
+
+def test_replace_matches_gives_what_the_function_gives() -> None:
+    """The action is the function in a pipeline step: same text in, same result out."""
+    action = ReplaceMatches(pattern="a", replacement="b")
+
+    for text in SAMPLES:
+        assert action(text) == replace_matches(text, pattern="a", replacement="b")
+

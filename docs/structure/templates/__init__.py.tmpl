@@ -1,0 +1,28 @@
+# TODO(simplibs): TEMPLATE of the root __init__.py. Re-import what leaves the library, list the same names in __all__, write the three
+# notes below, and delete this header. Rules and reasons: README_GUIDE_CODE.md (chapters 9 and 10).
+#
+# The root exports the functions and the public types; the domain folders with their own __all__ (rules, actions) are not re-imported here:
+#
+#     from .logic.<group> import <function_one>
+#     from .annotations import <TypeName>
+
+__all__ = [
+    # TODO(simplibs): per group a comment saying what the group does, then its names in quotes, for example "function_one", "TypeName"
+]
+
+
+_DESIGN_NOTES = """
+# simplibs-@@NAME@@ — Package Root
+
+## Purpose
+TODO(simplibs): what the library does, in one sentence.
+
+## What the Root Exports
+TODO(simplibs): everything that comes from the logic sub-packages, and the public types.
+
+## What the Root Deliberately Does NOT Export
+TODO(simplibs): the domain folders with their own __all__ and the internal types, each with the reason.
+
+## `__all__`
+TODO(simplibs): usually "Defined here and in the domain folders only."
+"""

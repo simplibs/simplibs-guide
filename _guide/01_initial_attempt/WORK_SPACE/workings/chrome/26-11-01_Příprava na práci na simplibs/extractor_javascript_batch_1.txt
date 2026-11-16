@@ -1,0 +1,1076 @@
+# >>> src/simplibs/extractor_javascript/__init__.py
+from .logic import (
+    js_comment_spans,
+    remove_js_imports,
+    remove_js_requires,
+    strip_js_comments,
+    strip_js_exports,
+)
+from .plugin import register_all
+
+
+__all__ = [
+    # steps
+    "js_comment_spans",
+    "remove_js_imports",
+    "remove_js_requires",
+    "strip_js_comments",
+    "strip_js_exports",
+    # add-on of the extractor
+    "register_all",
+]
+
+
+_DESIGN_NOTES = """
+# simplibs-extractor-javascript — Package Root
+
+## Purpose
+The add-on that teaches `simplibs-extractor` about JavaScript and TypeScript
+(React included): file rules for such projects, the steps that clean the
+source (comments, imports, requires, exports) and four ready profiles.
+Install it and the profiles are there:
+
+    simplibs-extractor javascript src-clean my_project
+
+## What the Root Exports
+The steps as plain functions (`str -> str`) and `register_all` (the target of
+the entry point `simplibs.extractor.plugins`):
+
+    from simplibs.extractor_javascript import strip_js_comments, remove_js_imports
+
+## What the Root Deliberately Does NOT Export
+Four domain folders with their own `__all__`, imported through their domain:
+
+    from simplibs.extractor_javascript.actions import StripJsComments
+    from simplibs.extractor_javascript.file_rules import JS_BASE, build_js_base
+    from simplibs.extractor_javascript.presets import JS_CLEAN
+    from simplibs.extractor_javascript.profiles import JS_SRC_CLEAN
+
+and the internals: `_helpers/` inside `logic`.
+
+## Spans
+The steps find ranges of characters as `simplibs.text.Span`. The type is not
+defined here, it is taken from `simplibs-text`.
+
+## Layering
+`constants` ← `file_rules` ← `logic` ← `actions` ← `presets` ← `profiles` ← `plugin`.
+Each layer imports only from the layers on its left; the root imports from the ones it exports.
+
+## `__all__`
+Defined here and in the domain folders (`actions`, `file_rules`, `presets`,
+`profiles`) only; the layers inside them use plain imports.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/constants/JS_SUFFIXES.py
+from typing import Final
+
+
+JS_SUFFIXES: Final[tuple[str, ...]] = (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs")
+"""The suffixes of JavaScript and TypeScript source files."""
+
+
+_DESIGN_NOTES = """
+# JS_SUFFIXES — What Counts as JavaScript or TypeScript
+
+## Purpose
+The JavaScript rules choose files by these suffixes and the JavaScript
+profiles choose the steps by them (the extractor gives a step the text only,
+never the path).
+
+## `.mjs` and `.cjs`
+ES modules and CommonJS files with an explicit module type. The old code did
+not know them.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/constants/JS_TEST_DIR_NAMES.py
+from typing import Final
+
+
+JS_TEST_DIR_NAMES: Final[tuple[str, ...]] = ("__tests__", "__mocks__", "e2e", "tests", "test", "coverage")
+"""Names of folders that hold JavaScript and TypeScript tests, mocks and coverage reports."""
+
+
+_DESIGN_NOTES = """
+# JS_TEST_DIR_NAMES — Where JavaScript Tests Live
+
+## Purpose
+Used by `JS_TESTS`. `coverage` is not a test, but it is generated from them
+and has no place in a reading of the source.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/constants/JS_CONFIG_NAMES.py
+from typing import Final
+
+
+JS_CONFIG_NAMES: Final[tuple[str, ...]] = (
+    "package.json",
+    "package-lock.json",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    "tsconfig.json",
+    "next.config.js",
+    "next.config.ts",
+    "tailwind.config.js",
+    "tailwind.config.ts",
+    "postcss.config.js",
+    "vite.config.ts",
+    "webpack.config.js",
+    "babel.config.js",
+    "jest.config.js",
+    "jest.config.ts",
+    ".eslintrc.js",
+    ".prettierrc",
+)
+"""File names of JavaScript and TypeScript project configuration."""
+
+
+_DESIGN_NOTES = """
+# JS_CONFIG_NAMES — Tooling, Not Components
+
+## Purpose
+Used by `JS_CONFIG`. Build, lint and test tool settings.
+
+## The Dot Files
+`.eslintrc.js` and `.prettierrc` start with a dot, so `build_js_base()` already
+leaves them out; they are named here so the strict exclusion is complete for
+a profile with an own, wider `include`.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/constants/JS_ASSET_DIR_NAMES.py
+from typing import Final
+
+
+JS_ASSET_DIR_NAMES: Final[tuple[str, ...]] = ("public", "static", "assets")
+"""Names of folders that hold files served as they are (images, fonts, static scripts)."""
+
+
+_DESIGN_NOTES = """
+# JS_ASSET_DIR_NAMES — Served, Not Compiled
+
+## Purpose
+Used by `JS_STRICT_EXCLUDE`. A script in `public/` is copied to the site
+untouched; it is not part of the application's source.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/constants/JS_OUTPUT_DIR_NAMES.py
+from typing import Final
+
+
+JS_OUTPUT_DIR_NAMES: Final[tuple[str, ...]] = ("build", "dist", "out", ".next")
+"""Names of folders that hold generated build output of a JavaScript project."""
+
+
+_DESIGN_NOTES = """
+# JS_OUTPUT_DIR_NAMES — Generated, Not Written
+
+## Purpose
+The names behind `OUTPUT_DIRS`. Build output repeats the source in another
+shape; reading it twice only costs tokens.
+
+## `.next`
+The build folder of Next.js. It starts with a dot, but `build_js_base()` only
+leaves out dot FILES, so without this name the compiled pages inside would be
+read as source.
+
+## Own List
+The library keeps its own list instead of borrowing one: what counts as
+build output differs from language to language, and each add-on decides it
+for its own language.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/constants/JS_DEPENDENCY_DIR_NAMES.py
+from typing import Final
+
+
+JS_DEPENDENCY_DIR_NAMES: Final[tuple[str, ...]] = ("node_modules",)
+"""Names of folders that hold installed packages of a JavaScript project."""
+
+
+_DESIGN_NOTES = """
+# JS_DEPENDENCY_DIR_NAMES — Other People's Code
+
+## Purpose
+The names behind `DEPENDENCY_DIRS`. `node_modules` holds tens of thousands of
+files that are not the project.
+
+## Why Its Own Constant
+The old code listed `node_modules` among the version-control folders. It is
+not version control, and version control now comes from `simplibs-path`.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/constants/__init__.py
+from .JS_ASSET_DIR_NAMES import JS_ASSET_DIR_NAMES
+from .JS_CLOSING_TAG import JS_CLOSING_TAG
+from .JS_CONFIG_NAMES import JS_CONFIG_NAMES
+from .JS_DEPENDENCY_DIR_NAMES import JS_DEPENDENCY_DIR_NAMES
+from .JS_EXPORT_DEFAULT_NAME_PATTERN import JS_EXPORT_DEFAULT_NAME_PATTERN
+from .JS_EXPORT_KEYWORD_PATTERN import JS_EXPORT_KEYWORD_PATTERN
+from .JS_EXPORT_LIST_PATTERN import JS_EXPORT_LIST_PATTERN
+from .JS_IMPORT_PATTERN import JS_IMPORT_PATTERN
+from .JS_OUTPUT_DIR_NAMES import JS_OUTPUT_DIR_NAMES
+from .JS_REGEX_KEYWORDS import JS_REGEX_KEYWORDS
+from .JS_REQUIRE_PATTERN import JS_REQUIRE_PATTERN
+from .JS_SEPARATORS import JS_SEPARATORS
+from .JS_SUFFIXES import JS_SUFFIXES
+from .JS_TEST_DIR_NAMES import JS_TEST_DIR_NAMES
+
+
+_DESIGN_NOTES = """
+# constants — Fixed Values of simplibs-extractor-javascript
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component                        | Type     | Description                                             |
+| :------------------------------- | :------- | :------------------------------------------------------ |
+| `JS_ASSET_DIR_NAMES`             | Constant | Folders of files served as they are.                    |
+| `JS_CLOSING_TAG`                 | Pattern  | What follows the `<` of a JSX closing tag.              |
+| `JS_CONFIG_NAMES`                | Constant | File names of JavaScript tooling configuration.         |
+| `JS_DEPENDENCY_DIR_NAMES`        | Constant | Folders of installed packages.                          |
+| `JS_EXPORT_DEFAULT_NAME_PATTERN` | Pattern  | `export default Name;`.                                 |
+| `JS_EXPORT_KEYWORD_PATTERN`      | Pattern  | `export` / `export default` before a named declaration. |
+| `JS_EXPORT_LIST_PATTERN`         | Pattern  | `export { a }`, `export * from "m"`.                    |
+| `JS_IMPORT_PATTERN`              | Pattern  | An ES `import` statement.                               |
+| `JS_OUTPUT_DIR_NAMES`            | Constant | Folders of generated build output.                      |
+| `JS_REGEX_KEYWORDS`              | Constant | Words after which a slash starts a regular expression.  |
+| `JS_REQUIRE_PATTERN`             | Pattern  | A CommonJS `const x = require("m")`.                    |
+| `JS_SEPARATORS`                  | Constant | Characters that keep two tokens apart.                  |
+| `JS_SUFFIXES`                    | Constant | Suffixes of JavaScript and TypeScript files.            |
+| `JS_TEST_DIR_NAMES`              | Constant | Folders of JavaScript tests, mocks and coverage.        |
+
+## Layering & Design
+- Every value is a tuple, a set, a plain string or a compiled pattern: the rules and the steps are built from them.
+- The names of version-control folders are not here: they come from `IGNORE_VCS` of `simplibs-path`.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/file_rules/atomic/DOT_NAME.py
+from typing import Final
+from simplibs.path.rules import NameIs
+from simplibs.rules import Rule, StartsWith
+
+
+DOT_NAME: Final[Rule] = NameIs(StartsWith("."))
+"""The file name starts with a dot (`.env`, `.eslintrc.js`)."""
+
+
+_DESIGN_NOTES = """
+# DOT_NAME — Hidden by Convention
+
+## Purpose
+Dot files are settings and tool state, not source. Used by `build_js_base()`.
+
+## Name Only
+Only the name of the file is judged. A visible file inside a `.cache` folder
+is not hidden by this rule (the strict exclusions look at folders).
+"""
+
+
+# >>> src/simplibs/extractor_javascript/file_rules/atomic/INDEX_NAME.py
+from typing import Final
+from simplibs.path.rules import NameIs
+from simplibs.rules import Rule, StartsWith
+
+
+INDEX_NAME: Final[Rule] = NameIs(StartsWith("index."))
+"""The file name is `index` with any suffix (`index.js`, `index.tsx`)."""
+
+
+_DESIGN_NOTES = """
+# INDEX_NAME — The Door of a Folder
+
+## Purpose
+`index.*` usually only re-exports, but a root `index.js` is often the entry
+of the whole application. `build_js_base()` decides by its `include_index` option.
+
+## The Dot Is Part of the Prefix
+`index.` and not `index`, so `indexer.js` and `index-utils.ts` are not index
+files.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/file_rules/atomic/UNDERSCORE_NAME.py
+from typing import Final
+from simplibs.path.rules import NameIs
+from simplibs.rules import Rule, StartsWith
+
+
+UNDERSCORE_NAME: Final[Rule] = NameIs(StartsWith("_"))
+"""The file name starts with an underscore (`_app.tsx`, `_helpers.js`)."""
+
+
+_DESIGN_NOTES = """
+# UNDERSCORE_NAME — Private by Convention
+
+## Purpose
+In JavaScript projects a leading underscore marks a private helper, and in
+Next.js `_app.tsx` and `_document.tsx` are central. `build_js_base()` decides
+by its `include_underscore` option whether they are taken.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/file_rules/atomic/VCS_DIRS.py
+from typing import Final
+from simplibs.path import IGNORE_VCS
+from simplibs.path.rules import AnyParentNameIs
+from simplibs.rules import IsIn, Rule
+
+
+VCS_DIRS: Final[Rule] = AnyParentNameIs(IsIn(IGNORE_VCS))
+"""The file lies inside a version-control folder (`.git`, `.svn`, `.hg`, `.bzr`)."""
+
+
+_DESIGN_NOTES = """
+# VCS_DIRS — Not the Project's Own Files
+
+## Purpose
+Part of the strict JavaScript exclusion. The names are `IGNORE_VCS` of
+`simplibs-path`: version control is the same for every language, so the
+library borrows the list instead of keeping its own.
+
+## What Changed From the Old Code
+The old list `VCS_DIR_NAMES` held also `node_modules` and `tmp`. Neither is
+version control: `node_modules` has its own rule (`DEPENDENCY_DIRS`), and
+`tmp` is dropped.
+
+## Whole Names Only
+`IsIn` compares a folder name as a whole, so `.github` is not `.git`.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/file_rules/atomic/DEPENDENCY_DIRS.py
+from typing import Final
+from simplibs.path.rules import AnyParentNameIs
+from simplibs.rules import IsIn, Rule
+# Outers
+from ...constants import JS_DEPENDENCY_DIR_NAMES
+
+
+DEPENDENCY_DIRS: Final[Rule] = AnyParentNameIs(IsIn(JS_DEPENDENCY_DIR_NAMES))
+"""The file lies inside a folder of installed packages (`node_modules`)."""
+
+
+_DESIGN_NOTES = """
+# DEPENDENCY_DIRS — Other People's Code
+
+## Purpose
+Part of the strict JavaScript exclusion. See `JS_DEPENDENCY_DIR_NAMES`.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/file_rules/atomic/OUTPUT_DIRS.py
+from typing import Final
+from simplibs.path.rules import AnyParentNameIs
+from simplibs.rules import IsIn, Rule
+# Outers
+from ...constants import JS_OUTPUT_DIR_NAMES
+
+
+OUTPUT_DIRS: Final[Rule] = AnyParentNameIs(IsIn(JS_OUTPUT_DIR_NAMES))
+"""The file lies inside a build-output folder."""
+
+
+_DESIGN_NOTES = """
+# OUTPUT_DIRS — Generated Files
+
+## Purpose
+Part of the strict JavaScript exclusion. See `JS_OUTPUT_DIR_NAMES`.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/file_rules/atomic/__init__.py
+from .DEPENDENCY_DIRS import DEPENDENCY_DIRS
+from .DOT_NAME import DOT_NAME
+from .INDEX_NAME import INDEX_NAME
+from .OUTPUT_DIRS import OUTPUT_DIRS
+from .UNDERSCORE_NAME import UNDERSCORE_NAME
+from .VCS_DIRS import VCS_DIRS
+
+
+_DESIGN_NOTES = """
+# atomic — The Shared Pieces of the File Rules
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component         | Type | Description                                                  |
+| :---------------- | :--- | :----------------------------------------------------------- |
+| `DEPENDENCY_DIRS` | Rule | A folder above the file holds installed packages.            |
+| `DOT_NAME`        | Rule | The name starts with a dot.                                  |
+| `INDEX_NAME`      | Rule | The name is `index.` plus a suffix.                          |
+| `OUTPUT_DIRS`     | Rule | A folder above the file is a build-output folder.            |
+| `UNDERSCORE_NAME` | Rule | The name starts with an underscore.                          |
+| `VCS_DIRS`        | Rule | A folder above the file is a version-control folder.         |
+
+## Layering & Design
+- Every piece is one rule of one idea; the `javascript` folder only combines them.
+- The rules about folders use `AnyParentNameIs` of `simplibs-path` and `IsIn` of `simplibs-rules`.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/file_rules/javascript/JS_FILES.py
+from typing import Final
+from simplibs.path.rules import HasSuffix
+from simplibs.rules import Rule
+# Outers
+from ...constants import JS_SUFFIXES
+
+
+JS_FILES: Final[Rule] = HasSuffix(*JS_SUFFIXES)
+"""The file is JavaScript or TypeScript (`.js .jsx .ts .tsx .mjs .cjs`)."""
+
+
+_DESIGN_NOTES = """
+# JS_FILES — By Suffix Alone
+
+## Purpose
+The core of `build_js_base()`. HasSuffix compares case-insensitively and takes
+several suffixes at once.
+
+## JavaScript, TypeScript and React
+The rule takes every JavaScript and TypeScript file, JSX and TSX included: a
+React application and a Node project belong here alike.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/file_rules/javascript/build_js_base.py
+from simplibs.rules import Rule
+from simplibs.validate import validate_call
+# Outers
+from ..atomic import DOT_NAME, INDEX_NAME, UNDERSCORE_NAME
+# Inners
+from .JS_FILES import JS_FILES
+
+
+@validate_call
+def build_js_base(*, include_index: bool = True, include_underscore: bool = True) -> Rule:
+    """Build the rule that picks the JavaScript and TypeScript files worth reading.
+
+    Args:
+        include_index: Take `index.*` files. Switch off to leave out the files that only re-export.
+        include_underscore: Take files whose name starts with `_` (`_app.tsx`). Switch off for private helpers only.
+
+    Returns:
+        A rule on the path relative to the source folder.
+    """
+
+    # 1. The core: JavaScript and TypeScript files that are not hidden
+    rule = JS_FILES & ~DOT_NAME
+
+    # 2. The two kinds the old code always dropped, unless asked to leave them out
+    if not include_underscore:
+        rule = rule & ~UNDERSCORE_NAME
+    if not include_index:
+        rule = rule & ~INDEX_NAME
+
+    return rule
+
+
+_DESIGN_NOTES = """
+# build_js_base — Which JavaScript Files Are Source
+
+## Purpose
+The `include` of every JavaScript profile, with two switches.
+
+## What Changed From the Old `ReactBase`
+The old rule dropped every `index.*` and every `_*` file. In a real project
+that loses the root `index.js` (the entry of the application) and Next.js
+`pages/_app.tsx`. Both are taken by default now; the switches bring back the
+old behaviour.
+
+## Why the Name Starts With `build_`
+The constant `JS_BASE` has its own file. On Windows and macOS two files whose
+names differ only by case (`js_base.py`, `JS_BASE.py`) are the same file, so
+the function got a name that differs by more than the case.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/file_rules/javascript/JS_BASE.py
+from typing import Final
+from simplibs.rules import Rule
+# Inners
+from .build_js_base import build_js_base
+
+
+JS_BASE: Final[Rule] = build_js_base()
+"""The default rule for JavaScript and TypeScript files worth reading: `index.*` and `_*` included."""
+
+
+_DESIGN_NOTES = """
+# JS_BASE — The Default Choice of JavaScript Files
+
+## Purpose
+`build_js_base()` with its defaults, built once. Every JavaScript profile of
+this library uses it as `include`.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/file_rules/javascript/JS_TESTS.py
+from typing import Final
+from simplibs.path.rules import AnyParentNameIs, NameIs
+from simplibs.rules import IsIn, Regex, Rule
+# Outers
+from ...constants import JS_TEST_DIR_NAMES
+
+
+JS_TESTS: Final[Rule] = (
+    NameIs(Regex(r"(^|[._-])(test|spec)s?([._-]|$)"))
+    | AnyParentNameIs(IsIn(JS_TEST_DIR_NAMES))
+)
+"""The file is a JavaScript test: by its name (`a.test.js`, `a.spec.ts`) or by its folder (`__tests__/`)."""
+
+
+_DESIGN_NOTES = """
+# JS_TESTS — A Test Is Named `test` or `spec` as a Whole Word
+
+## Purpose
+Part of the strict JavaScript exclusion.
+
+## Why a Pattern
+`test` or `spec` (with an optional `s`) must stand alone in the name:
+at the start, or after `.`, `-`, `_`, and followed by one of them or by the
+end. `App.test.tsx`, `a.spec.ts` and `test-utils.js` are tests; `latest.js`,
+`contest.tsx` and `inspector.ts` are not.
+
+## Or Inside a Test Folder
+`__tests__`, `__mocks__`, `e2e`, `tests`, `test` and `coverage`.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/file_rules/javascript/JS_CONFIG.py
+from typing import Final
+from simplibs.path.rules import NameIs
+from simplibs.rules import IsIn, Rule
+# Outers
+from ...constants import JS_CONFIG_NAMES
+
+
+JS_CONFIG: Final[Rule] = NameIs(IsIn(JS_CONFIG_NAMES))
+"""The file is JavaScript tooling configuration (`package.json`, `tsconfig.json`, `vite.config.ts`...)."""
+
+
+_DESIGN_NOTES = """
+# JS_CONFIG — Tooling, Not Components
+
+## Purpose
+Part of the strict JavaScript exclusion. See `JS_CONFIG_NAMES`.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/file_rules/javascript/JS_ASSET_DIRS.py
+from typing import Final
+from simplibs.path.rules import AnyParentNameIs
+from simplibs.rules import IsIn, Rule
+# Outers
+from ...constants import JS_ASSET_DIR_NAMES
+
+
+JS_ASSET_DIRS: Final[Rule] = AnyParentNameIs(IsIn(JS_ASSET_DIR_NAMES))
+"""The file lies inside a folder of files served as they are (`public`, `static`, `assets`)."""
+
+
+_DESIGN_NOTES = """
+# JS_ASSET_DIRS — Copied, Not Compiled
+
+## Purpose
+Part of the strict JavaScript exclusion. See `JS_ASSET_DIR_NAMES`.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/file_rules/javascript/JS_STRICT_EXCLUDE.py
+from typing import Final
+from simplibs.path.rules import NameIs
+from simplibs.rules import EndsWith, Rule
+# Outers
+from ..atomic import DEPENDENCY_DIRS, OUTPUT_DIRS, VCS_DIRS
+# Inners
+from .JS_ASSET_DIRS import JS_ASSET_DIRS
+from .JS_CONFIG import JS_CONFIG
+from .JS_TESTS import JS_TESTS
+
+
+JS_STRICT_EXCLUDE: Final[Rule] = (
+    JS_TESTS
+    | JS_CONFIG
+    | NameIs(EndsWith(".d.ts"))
+    | VCS_DIRS
+    | DEPENDENCY_DIRS
+    | OUTPUT_DIRS
+    | JS_ASSET_DIRS
+)
+"""Everything that is JavaScript-looking but not the application's own logic: tests, configuration, type declarations, assets, installed packages, build output."""
+
+
+_DESIGN_NOTES = """
+# JS_STRICT_EXCLUDE — Only What the Application Does
+
+## Purpose
+The `exclude` of the profile `javascript/src-clean`.
+
+## Type Declarations
+A `.d.ts` file only describes the types of code that exists elsewhere.
+
+## Installed Packages
+`node_modules` has its own rule here (`DEPENDENCY_DIRS`), because the library
+no longer counts it among the version-control folders.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/file_rules/javascript/__init__.py
+from .JS_ASSET_DIRS import JS_ASSET_DIRS
+from .JS_BASE import JS_BASE
+from .JS_CONFIG import JS_CONFIG
+from .JS_FILES import JS_FILES
+from .JS_STRICT_EXCLUDE import JS_STRICT_EXCLUDE
+from .JS_TESTS import JS_TESTS
+from .build_js_base import build_js_base
+
+
+_DESIGN_NOTES = """
+# javascript — File Rules for JavaScript and TypeScript Projects
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component           | Type     | Description                                                      |
+| :------------------ | :------- | :--------------------------------------------------------------- |
+| `JS_ASSET_DIRS`     | Rule     | Inside a folder of files served as they are.                     |
+| `JS_BASE`           | Rule     | The default choice of JavaScript and TypeScript files.           |
+| `JS_CONFIG`         | Rule     | Tooling configuration files.                                     |
+| `JS_FILES`          | Rule     | Files with a JavaScript or TypeScript suffix.                    |
+| `JS_STRICT_EXCLUDE` | Rule     | Tests, configuration, type declarations, assets, packages, build output. |
+| `JS_TESTS`          | Rule     | Test files, by name or by folder.                                |
+| `build_js_base`     | Function | Builds the base rule; switches for `index.*` and `_*` files.     |
+"""
+
+
+# >>> src/simplibs/extractor_javascript/file_rules/__init__.py
+from .atomic import (
+    DEPENDENCY_DIRS,
+    DOT_NAME,
+    INDEX_NAME,
+    OUTPUT_DIRS,
+    UNDERSCORE_NAME,
+    VCS_DIRS,
+)
+from .javascript import (
+    JS_ASSET_DIRS,
+    JS_BASE,
+    JS_CONFIG,
+    JS_FILES,
+    JS_STRICT_EXCLUDE,
+    JS_TESTS,
+    build_js_base,
+)
+
+
+__all__ = [
+    # atomic
+    "DEPENDENCY_DIRS",
+    "DOT_NAME",
+    "INDEX_NAME",
+    "OUTPUT_DIRS",
+    "UNDERSCORE_NAME",
+    "VCS_DIRS",
+    # javascript
+    "JS_ASSET_DIRS",
+    "JS_BASE",
+    "JS_CONFIG",
+    "JS_FILES",
+    "JS_STRICT_EXCLUDE",
+    "JS_TESTS",
+    "build_js_base",
+]
+
+
+_DESIGN_NOTES = """
+# simplibs.extractor_javascript.file_rules — Which Files Are Worth Reading
+
+## Purpose
+Rules on the path of a file, relative to the source folder. The profiles use
+them as `include` and `exclude`; they compose with `&`, `|` and `~`, so a
+program can build its own selection from them:
+
+    from simplibs.extractor_javascript.file_rules import JS_BASE, JS_TESTS
+    only_tests = JS_BASE & JS_TESTS
+
+## Domain Folder
+`file_rules/` has its own `__all__` and is not re-exported from the package root.
+
+## Internal Components Registry
+
+| Component    | Type    | Description                                                        |
+| :----------- | :------ | :----------------------------------------------------------------- |
+| `atomic`     | Package | The shared pieces: dot names, index, underscore, VCS folders...    |
+| `javascript` | Package | Rules for JavaScript and TypeScript projects.                      |
+
+## Layering & Design
+- `atomic` ← `javascript`.
+- Every rule is built once, when the package is imported.
+- A rule about the folders above a file is `AnyParentNameIs` of `simplibs-path`; a set of names is `IsIn` of `simplibs-rules`.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/logic/__init__.py
+from .js_comment_spans import js_comment_spans
+from .remove_js_imports import remove_js_imports
+from .remove_js_requires import remove_js_requires
+from .strip_js_comments import strip_js_comments
+from .strip_js_exports import strip_js_exports
+
+
+_DESIGN_NOTES = """
+# logic — The Steps That Read JavaScript and TypeScript
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component            | Type     | Description                                                       |
+| :------------------- | :------- | :---------------------------------------------------------------- |
+| `js_comment_spans`   | Function | The spans of the comments (by the scanner).                       |
+| `remove_js_imports`  | Function | Removes ES `import` statements.                                   |
+| `remove_js_requires` | Function | Removes CommonJS `require` declarations.                          |
+| `strip_js_comments`  | Function | Removes the comments.                                             |
+| `strip_js_exports`   | Function | Removes what only exports; keeps declarations.                    |
+| `_helpers`           | Private  | The scanner and the parts it is made of.                          |
+
+## Layering & Design
+- JavaScript is read by a scanner that knows strings, templates and regular expressions; it is not a parser and cannot fail.
+- Statements are found by line patterns, and only those that start in code count.
+- Each step is a function of a text and returns a text; the `Action` wrappers come in `actions`.
+- The steps import only `constants`; the ranges they find are `simplibs.text.Span`.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/actions/__init__.py
+from .RemoveJsImports import RemoveJsImports
+from .RemoveJsRequires import RemoveJsRequires
+from .StripJsComments import StripJsComments
+from .StripJsExports import StripJsExports
+
+
+__all__ = [
+    "RemoveJsImports",
+    "RemoveJsRequires",
+    "StripJsComments",
+    "StripJsExports",
+]
+
+
+_DESIGN_NOTES = """
+# simplibs.extractor_javascript.actions — The Steps as Pipeline Actions
+
+## Purpose
+Every step of `logic/` as an `Action` of `simplibs-actions`, so it can be
+chained with `>>` and used as the `steps` of an extractor profile.
+
+    from simplibs.extractor_javascript.actions import StripJsComments, RemoveJsImports
+    steps = StripJsComments() >> RemoveJsImports()
+
+## Domain Folder
+`actions/` has its own `__all__` and is not re-exported from the package root:
+a function and an action are different kinds of thing and stay visibly
+different at the import line.
+
+## Thin Wrappers
+Each action is `create_action(function, main_param="text", ...)`.
+
+## Internal Components Registry
+
+| Component          | Type   | Description                            |
+| :----------------- | :----- | :------------------------------------- |
+| `RemoveJsImports`  | Action | Over `remove_js_imports`.              |
+| `RemoveJsRequires` | Action | Over `remove_js_requires`.             |
+| `StripJsComments`  | Action | Over `strip_js_comments`.              |
+| `StripJsExports`   | Action | Over `strip_js_exports`.               |
+"""
+
+
+# >>> src/simplibs/extractor_javascript/presets/__init__.py
+from .JS_CLEAN import JS_CLEAN
+from .JS_NO_IMPORTS import JS_NO_IMPORTS
+
+
+__all__ = [
+    "JS_CLEAN",
+    "JS_NO_IMPORTS",
+]
+
+
+_DESIGN_NOTES = """
+# simplibs.extractor_javascript.presets — Ready-Made Pipeline Steps
+
+## Purpose
+Chains of actions that the profiles use, built once.
+
+    from simplibs.extractor_javascript.presets import JS_CLEAN
+    steps = JS_CLEAN
+
+## Domain Folder
+`presets/` has its own `__all__` and is not re-exported from the package root.
+It stands to the right of `actions` (it uses them) and to the left of `profiles`.
+
+## Internal Components Registry
+
+| Component       | Type   | Description                                                      |
+| :-------------- | :----- | :--------------------------------------------------------------- |
+| `JS_CLEAN`      | Preset | JavaScript and TypeScript without comments, whitespace tidied.   |
+| `JS_NO_IMPORTS` | Preset | JavaScript logic only, compact.                                  |
+"""
+
+
+# >>> src/simplibs/extractor_javascript/profiles/JS_CODE_CLEAN.py
+from typing import Final
+from simplibs.extractor import Profile, by_suffix
+# Outers
+from ..constants import JS_SUFFIXES
+from ..file_rules import JS_BASE
+from ..presets import JS_CLEAN
+
+
+JS_CODE_CLEAN: Final[Profile] = Profile(
+    system="javascript",
+    name="code-clean",
+    description="JavaScript and TypeScript without comments and extra blank lines (imports and exports stay)",
+    include=JS_BASE,
+    steps=by_suffix(JS_CLEAN, JS_SUFFIXES),
+    output_name="javascript_code_clean.md",
+)
+"""The profile `javascript/code-clean`."""
+
+
+_DESIGN_NOTES = """
+# JS_CODE_CLEAN — `javascript/code-clean`
+
+## Purpose
+The old `REACT_CODE_CLEAN`. JSDoc goes with the other comments.
+
+## Output
+`javascript_code_clean.md`. The step is chosen by file type, with the same
+pipeline for all six JavaScript and TypeScript suffixes.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/profiles/JS_CODE_NO_IMPORTS.py
+from typing import Final
+from simplibs.extractor import Profile, by_suffix
+# Outers
+from ..constants import JS_SUFFIXES
+from ..file_rules import JS_BASE
+from ..presets import JS_NO_IMPORTS
+
+
+JS_CODE_NO_IMPORTS: Final[Profile] = Profile(
+    system="javascript",
+    name="code-no-imports",
+    description="Pure logic: no imports, requires, exports, comments or blank lines",
+    include=JS_BASE,
+    steps=by_suffix(JS_NO_IMPORTS, JS_SUFFIXES),
+    output_name="javascript_code_no_imports.md",
+)
+"""The profile `javascript/code-no-imports`."""
+
+
+_DESIGN_NOTES = """
+# JS_CODE_NO_IMPORTS — `javascript/code-no-imports`
+
+## Purpose
+The old `REACT_CODE_CLEAN_NO_IMPORTS`.
+
+## Output
+`javascript_code_no_imports.md`.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/profiles/JS_DATA_ALL.py
+from typing import Final
+from simplibs.extractor import Profile
+# Outers
+from ..file_rules import JS_BASE
+
+
+JS_DATA_ALL: Final[Profile] = Profile(
+    system="javascript",
+    name="data-all",
+    description="Every relevant JavaScript and TypeScript file, as it is",
+    include=JS_BASE,
+    output_name="javascript_data_all.md",
+)
+"""The profile `javascript/data-all`."""
+
+
+_DESIGN_NOTES = """
+# JS_DATA_ALL — `javascript/data-all`
+
+## Purpose
+The old `REACT_DATA_ALL`: the files selected by `JS_BASE`, untouched.
+
+## Output
+`javascript_data_all.md`.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/profiles/JS_SRC_CLEAN.py
+from typing import Final
+from simplibs.extractor import Profile, by_suffix
+# Outers
+from ..constants import JS_SUFFIXES
+from ..file_rules import JS_BASE, JS_STRICT_EXCLUDE
+from ..presets import JS_CLEAN
+
+
+JS_SRC_CLEAN: Final[Profile] = Profile(
+    system="javascript",
+    name="src-clean",
+    description="Like code-clean, without tests, configuration, type declarations, assets and build folders",
+    include=JS_BASE,
+    exclude=JS_STRICT_EXCLUDE,
+    steps=by_suffix(JS_CLEAN, JS_SUFFIXES),
+    output_name="javascript_src_clean.md",
+)
+"""The profile `javascript/src-clean`."""
+
+
+_DESIGN_NOTES = """
+# JS_SRC_CLEAN — `javascript/src-clean`
+
+## Purpose
+The old strict React filter made visible: only the application's own source.
+
+## Output
+`javascript_src_clean.md`.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/profiles/JS_PROFILES.py
+from typing import Final
+from simplibs.extractor import Profile
+# Inners
+from .JS_CODE_CLEAN import JS_CODE_CLEAN
+from .JS_CODE_NO_IMPORTS import JS_CODE_NO_IMPORTS
+from .JS_DATA_ALL import JS_DATA_ALL
+from .JS_SRC_CLEAN import JS_SRC_CLEAN
+
+
+JS_PROFILES: Final[tuple[Profile, ...]] = (
+    JS_CODE_CLEAN,
+    JS_CODE_NO_IMPORTS,
+    JS_DATA_ALL,
+    JS_SRC_CLEAN,
+)
+"""The profiles of the system `javascript`."""
+
+
+_DESIGN_NOTES = """
+# JS_PROFILES — The `javascript` System
+
+## Purpose
+The profiles of one system in the order the listing commands show them.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/profiles/__init__.py
+from .JS_CODE_CLEAN import JS_CODE_CLEAN
+from .JS_CODE_NO_IMPORTS import JS_CODE_NO_IMPORTS
+from .JS_DATA_ALL import JS_DATA_ALL
+from .JS_PROFILES import JS_PROFILES
+from .JS_SRC_CLEAN import JS_SRC_CLEAN
+
+
+__all__ = [
+    "JS_CODE_CLEAN",
+    "JS_CODE_NO_IMPORTS",
+    "JS_DATA_ALL",
+    "JS_PROFILES",
+    "JS_SRC_CLEAN",
+]
+
+
+_DESIGN_NOTES = """
+# simplibs.extractor_javascript.profiles — The Profiles Themselves
+
+## Purpose
+The four profiles as `Profile` objects of the extractor. Registering them is
+the job of `register_all`; having them as objects lets a program use one
+directly or build its own on top of it.
+
+    from simplibs.extractor_javascript.profiles import JS_SRC_CLEAN
+    from dataclasses import replace
+    mine = replace(JS_SRC_CLEAN, name="mine", output_name="mine.md")
+
+## Domain Folder
+`profiles/` has its own `__all__` and is not re-exported from the package root.
+
+## Internal Components Registry
+
+| Component            | Type    | Description                                               |
+| :------------------- | :------ | :-------------------------------------------------------- |
+| `JS_CODE_CLEAN`      | Profile | `javascript/code-clean`: comments removed.                |
+| `JS_CODE_NO_IMPORTS` | Profile | `javascript/code-no-imports`: the logic only.             |
+| `JS_DATA_ALL`        | Profile | `javascript/data-all`: every file as it is.               |
+| `JS_PROFILES`        | Tuple   | All four profiles, in the order the listings show them.   |
+| `JS_SRC_CLEAN`       | Profile | `javascript/src-clean`: the application's own code, cleaned. |
+
+## Layering & Design
+- `by_suffix` (one step for a family of file types) is a tool of `simplibs-extractor`.
+"""
+
+
+# >>> src/simplibs/extractor_javascript/plugin/register_all.py
+from simplibs.extractor import register_profile
+from simplibs.validate import validate_call
+# Outers
+from ..profiles import JS_PROFILES
+
+
+@validate_call
+def register_all(*, replace_existing: bool = True) -> list[str]:
+    """Register every profile of this library in the registry of the extractor.
+
+    The extractor calls it, with no arguments, for every installed add-on
+    (entry-point group `simplibs.extractor.plugins`).
+
+    Args:
+        replace_existing: Replace a profile that already has the key (the default, so calling it twice changes nothing).
+
+    Returns:
+        The keys of the registered profiles (`"javascript/code-clean"`...).
+
+    Raises:
+        StateError: A key is taken and `replace_existing` is `False`.
+    """
+
+    # 1. Register each profile
+    keys: list[str] = []
+    for profile in JS_PROFILES:
+        registered = register_profile(profile, replace_existing=replace_existing)
+        keys.append(registered.key)
+
+    return keys
+
+
+_DESIGN_NOTES = """
+# register_all — What the Entry Point Calls
+
+## Purpose
+`pip install simplibs-extractor-javascript` is the whole installation: the
+entry point `javascript = "simplibs.extractor_javascript:register_all"` makes
+the extractor find this function, and the four profiles appear in
+`--list-systems`.
+
+## The Rules of an Add-On Function
+It takes no required argument, registers with `replace_existing=True`, only
+registers (no scanning, no network, no printing) and uses only the public API
+of the extractor (`Profile`, `register_profile`).
+"""

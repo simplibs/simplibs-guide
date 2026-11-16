@@ -1,0 +1,56 @@
+<!-- TODO(simplibs): TEMPLATE of CHANGELOG.md. Fill in every TODO(simplibs), delete the blocks the library does not need, and delete this comment.
+     Rules and reasons: README_GUIDE_STRUCTURE.md. One bullet is one line. A later release is a new `## [x.y.z] - date` section above this one. -->
+
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/),
+and this project adheres to [Semantic Versioning](https://semver.org/).
+
+---
+
+## [0.1.0] - TODO(simplibs): the release date as YYYY-MM-DD
+
+### ✨ Added
+
+#### TODO(simplibs): the first domain, named after the folder that holds it
+
+* TODO(simplibs): one bullet per public function or class: `name(parameter, *, option)` — what it does, in one line
+
+<!-- TODO(simplibs): repeat the #### block for every domain of the library, then delete this comment -->
+
+#### Exceptions
+
+* TODO(simplibs): whether the library defines exceptions of its own; otherwise which exceptions of `simplibs-exception` it raises, and when
+* Error names: TODO(simplibs): every name from the code in backticks, separated by commas, no more and no less (the list of README > Exceptions)
+
+#### Typing
+
+* `py.typed` marker — the package ships its type information (declared in `package-data`, so it is part of the built wheel)
+
+#### Documentation
+
+* Main `README.md` with a quick start in four levels, the package structure, a quick reference and the table of error names
+* Detailed references in `docs/`: TODO(simplibs): the names of the helper READMEs in backticks, with what each describes
+
+#### Tests & CI
+
+* Test suite with 100 % coverage
+* GitHub Actions workflow (`.github/workflows/tests.yml`) running the test suite with coverage on Linux, Windows and macOS with Python 3.11, 3.12, 3.13 and 3.14, and a `tests` badge in the README
+* `dev` extra: `pytest>=9.0` and `pytest-cov>=5.0`
+
+#### Dependencies
+
+* TODO(simplibs): one bullet per runtime dependency, in the order of `pyproject.toml`: `simplibs-x` — what it is used for
+
+---
+
+## Legend
+
+* 🔄 **Changed** — modifications to existing functionality
+* ✨ **Added** — new features and components
+* 🐛 **Fixed** — bug fixes
+* 📋 **Improved** — enhancements to existing features
+* ⚠️ **Deprecated** — deprecated functionality (not used yet in this project)
+* 🗑️ **Removed** — removed functionality (not used yet in this project)

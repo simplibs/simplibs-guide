@@ -1,0 +1,591 @@
+# >>> src/simplibs/extractor_html/logic/_helpers/Ranges.py
+from bisect import bisect_left
+from collections.abc import Iterable
+from simplibs.text import Span
+
+
+class Ranges:
+    """A set of ranges of a text that can be asked whether a stretch of the text touches one of them.
+
+    Args:
+        spans: The ranges; they may overlap and may come in any order.
+    """
+
+    __slots__ = ("_spans", "_starts")
+
+    def __init__(self, spans: Iterable[Span]) -> None:
+
+        # 1. Sorted, and ranges that overlap or touch merged into one, so a question costs a binary search
+        merged: list[Span] = []
+        for start, end in sorted(spans):
+            if merged and start <= merged[-1][1]:
+                merged[-1] = (merged[-1][0], max(end, merged[-1][1]))
+            else:
+                merged.append((start, end))
+        self._spans = merged
+        self._starts = [start for start, _ in merged]
+
+    def touches(self, start: int, end: int) -> bool:
+        """Say whether the stretch `start:end` of the text has something in common with one of the ranges."""
+
+        # 1. The last range that begins before the stretch ends has the largest end of all that can reach it
+        index = bisect_left(self._starts, end) - 1
+        return index >= 0 and self._spans[index][1] > start
+
+
+_DESIGN_NOTES = """
+# Ranges — Where Whitespace Must Not Be Touched
+
+## Purpose
+The whitespace steps work line by line and must leave alone every line that
+has a part in a range where whitespace has a meaning (the content of `pre`
+and `textarea`, a `script`, a `style`, a verbatim block). They ask this object
+once for each line.
+
+## Why Merged
+A `{% verbatim %}` inside a `<pre>` gives two ranges, one inside the other.
+Merged, the ranges are sorted and apart, so the last one that begins before a
+stretch ends is the only one that can reach it.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/find_protected_spans.py
+from simplibs.text import Span
+# Inners
+from .HtmlScan import HtmlScan
+
+
+def find_protected_spans(scan: HtmlScan) -> list[Span]:
+    """Collect the ranges of a page where the whitespace steps must not change anything.
+
+    Args:
+        scan: The result of `scan_html`.
+
+    Returns:
+        The content of `pre` and `textarea`, the content of every `script` and `style` with content, and the
+        verbatim blocks of a template.
+    """
+
+    # 1. Places where a space is shown to the reader
+    spans = list(scan.preserved)
+
+    # 2. Code of another language: its own steps decide what to do with its whitespace
+    spans.extend(block.span for block in scan.blocks)
+
+    # 3. Text that a template engine passes on as it is
+    spans.extend(scan.verbatim)
+
+    return spans
+
+
+_DESIGN_NOTES = """
+# find_protected_spans — What the Whitespace Steps Leave Alone
+
+## Purpose
+`cleanup_html_whitespace` and `compact_html` tidy the lines of a page. These
+ranges are the exceptions.
+
+## `pre` and `textarea`
+A browser shows the spaces and the line breaks inside them as they are.
+
+## `script` and `style`
+Whether the blank lines of a script may go is a question for the steps of the
+language of the script (`apply_to_html_blocks` gives them the content). A line
+break inside a template string of JavaScript is part of the string, and the
+whitespace steps of HTML cannot know where one is.
+
+## Verbatim Blocks
+`{% verbatim %}` and `{% raw %}` pass their content to the output as it is; it
+is often a piece of code shown in a manual.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/tidy_lines.py
+# Inners
+from .Ranges import Ranges
+
+
+def tidy_lines(text: str, protected: Ranges, *, keep_blank_line: bool) -> str:
+    """Trim the end of every line and reduce the blank lines, except in the lines that touch a protected range.
+
+    Args:
+        text: The source.
+        protected: The ranges that must not change.
+        keep_blank_line: `True` to keep one blank line where there were several (in the middle of the
+            text); `False` to drop every blank line.
+
+    Returns:
+        The tidied text. A line that touches a protected range is returned exactly as it was.
+    """
+
+    # 1. Lines without their breaks; a final line break is put back at the end
+    has_final_break = text.endswith("\n")
+    lines = text.split("\n")
+    if has_final_break:
+        lines.pop()
+
+    result: list[str] = []
+    pending_blank: str | None = None
+    offset = 0
+
+    for line in lines:
+
+        # 2. Where this line lies in the text, with its break
+        start = offset
+        offset += len(line) + 1
+
+        # 3. A line with a protected part is kept as it is; a blank line owed before it is paid
+        if protected.touches(start, offset):
+            if pending_blank is not None:
+                result.append(pending_blank)
+                pending_blank = None
+            result.append(line)
+            continue
+
+        # 4. The end of the line is trimmed; a carriage return of a Windows line break stays
+        carriage = "\r" if line.endswith("\r") else ""
+        body = (line[:-1] if carriage else line).rstrip(" \t")
+
+        # 5. A blank line is dropped, or reduced to one that is written only if text follows
+        if not body.strip():
+            if keep_blank_line and result and pending_blank is None:
+                pending_blank = carriage
+            continue
+
+        # 6. A line with text: the blank line it was owed first
+        if pending_blank is not None:
+            result.append(pending_blank)
+            pending_blank = None
+        result.append(body + carriage)
+
+    # 7. Blank lines at the end are not written (the one still owed is dropped)
+    tidied = "\n".join(result)
+    return tidied + "\n" if has_final_break and result else tidied
+
+
+_DESIGN_NOTES = """
+# tidy_lines — The Lines of a Page, Tidied
+
+## Purpose
+The shared work of the two whitespace steps: the blanks at the end of each
+line go, and the blank lines go or are reduced to one.
+
+## The Protected Lines
+A line that has any part in a protected range is returned untouched, and a
+blank line owed in front of it is paid first, so the spacing around a `<pre>`
+is kept as it was reduced to.
+
+## The Edges
+There is no blank line at the start or at the end of the result, and a text
+that ended with a line break still does. A text of blank lines only is empty.
+
+## Windows Line Breaks
+The carriage return in front of a line break is kept: the step trims blanks,
+it does not change the kind of line break of the file.
+
+## Known Limits
+A quoted attribute value or a template tag that spans lines is tidied as any
+other text: trailing blanks inside it go.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/replace_spans.py
+from collections.abc import Sequence
+from simplibs.text import Span
+
+
+def replace_spans(text: str, replacements: Sequence[tuple[Span, str]]) -> str:
+    """Put a new text in place of each of some ranges.
+
+    Args:
+        text: The source.
+        replacements: Pairs of a range and its new text, in the order of the text, without overlaps.
+
+    Returns:
+        The text with the ranges replaced; `text` itself when there is nothing to replace.
+    """
+
+    # 1. Nothing to do
+    if not replacements:
+        return text
+
+    # 2. What lies between the ranges is kept, each range gives way to its new text
+    pieces: list[str] = []
+    previous = 0
+    for (start, end), new_text in replacements:
+        pieces.append(text[previous:start])
+        pieces.append(new_text)
+        previous = end
+    pieces.append(text[previous:])
+
+    return "".join(pieces)
+
+
+_DESIGN_NOTES = """
+# replace_spans — Put Something Else in the Same Place
+
+## Purpose
+`remove_spans` of `simplibs-text` only removes. The block step has to put the
+cleaned content of every `script` and `style` where the original was.
+
+## Order
+The ranges come in the order of the page, as the scanner finds them, so a
+single pass is enough.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/raise_block_result_invalid.py
+from typing import Any, NoReturn
+from simplibs.exception.exceptions import ParamError
+
+
+def raise_block_result_invalid(kind: str, result: Any) -> NoReturn:
+    """Report a step for a `script` or `style` block that did not return a text.
+
+    Args:
+        kind: `"script"` or `"style"`.
+        result: What the step returned.
+
+    Raises:
+        ParamError: Always.
+    """
+
+    # 1. Name the step, say what was expected and what came back
+    raise ParamError(
+        label=f"the step for a {kind} block",
+        expected="a function that takes the text of the block and returns a str",
+        value=result,
+        problem="it returned something that is not a str",
+        how_to_fix="Give a step that returns the new text of the block (an action of simplibs-text does).",
+    )
+
+
+_DESIGN_NOTES = """
+# raise_block_result_invalid — The Step Gave Back the Wrong Thing
+
+## Purpose
+The steps of a block are given by the caller: a lambda, a function or a whole
+pipeline. The text would otherwise fail deep in a `join` with a message about
+`str` and `NoneType`, far from the cause. The error names the block and the
+step.
+
+## Why Not a Check of the Argument
+Every function with the right signature is a step for this one; what it
+returns is known only when it is called.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/__init__.py
+from .HtmlBlock import HtmlBlock
+from .HtmlScan import HtmlScan
+from .Ranges import Ranges
+from .TemplateScan import TemplateScan
+from .TemplateTag import TemplateTag
+from .blank_spans import blank_spans
+from .find_blanks_start import find_blanks_start
+from .find_block_language import find_block_language
+from .find_comments import find_comments
+from .find_protected_spans import find_protected_spans
+from .find_template_import_spans import find_template_import_spans
+from .fit_removal_span import fit_removal_span
+from .is_license_comment import is_license_comment
+from .line_of import line_of
+from .raise_block_result_invalid import raise_block_result_invalid
+from .replace_spans import replace_spans
+from .scan_checked import scan_checked
+from .scan_html import scan_html
+from .scan_templates import scan_templates
+from .scan_templates_checked import scan_templates_checked
+from .skip_html_comment import skip_html_comment
+from .skip_html_tag import skip_html_tag
+from .tidy_lines import tidy_lines
+from .warn_problems import warn_problems
+
+
+_DESIGN_NOTES = """
+# _helpers — The Scanners and Their Parts
+
+Private. Plain imports, no `__all__`.
+
+## Internal Components Registry
+
+| Component                    | Type     | Description                                                          |
+| :--------------------------- | :------- | :------------------------------------------------------------------- |
+| `HtmlBlock`                  | Class    | The content of a `script` or `style` element, and its language.      |
+| `HtmlScan`                   | Class    | Comments, blocks, preserved ranges and problems of one pass.         |
+| `Ranges`                     | Class    | Ranges that a stretch of the text can be asked to touch.             |
+| `TemplateScan`               | Class    | Template comments, verbatim blocks, tags and the blanked text.       |
+| `TemplateTag`                | Class    | One `{% ... %}` tag: name, span, arguments.                          |
+| `blank_spans`                | Function | Replaces ranges with blanks, keeping every offset.                   |
+| `find_blanks_start`          | Function | Moves back over the blanks in front of a comment.                    |
+| `find_block_language`        | Function | Is the content of a `script` or `style` code, and of what language?  |
+| `find_comments`              | Function | Scans and chooses the HTML comments a step cuts.                     |
+| `find_protected_spans`       | Function | The ranges where the whitespace steps change nothing.                |
+| `find_template_import_spans` | Function | The ranges of the import tags of a template.                         |
+| `fit_removal_span`           | Function | The cut of one comment or tag.                                       |
+| `is_license_comment`         | Function | Is this a comment that tools keep?                                   |
+| `line_of`                    | Function | The line of an offset.                                               |
+| `raise_block_result_invalid` | Function | Reports a block step that did not return a text.                     |
+| `replace_spans`              | Function | Puts a new text in place of each of some ranges.                     |
+| `scan_checked`               | Function | Scans a page; gives `None` and warns when it looks damaged.          |
+| `scan_html`                  | Function | One pass over a page.                                                |
+| `scan_templates`             | Function | One pass over the template constructs of a page.                     |
+| `scan_templates_checked`     | Function | Scans the constructs; gives `None` and warns when they look damaged. |
+| `skip_html_comment`          | Function | The end of a comment.                                                |
+| `skip_html_tag`              | Function | The end of a tag, quoted values included.                            |
+| `tidy_lines`                 | Function | Trims the line ends and reduces the blank lines, sparing protected lines. |
+| `warn_problems`              | Function | Turns sentences about a damaged page into warnings.                  |
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/apply_to_html_blocks.py
+from collections.abc import Callable
+from simplibs.validate import validate_call
+# Outers
+from ..annotations import TemplateEngine
+# Inners
+from ._helpers import raise_block_result_invalid, replace_spans, scan_checked
+
+
+@validate_call
+def apply_to_html_blocks(
+    text: str,
+    *,
+    script: Callable[[str], str] | None = None,
+    style: Callable[[str], str] | None = None,
+    engine: TemplateEngine | None = None,
+) -> str:
+    """Run a step on the code inside the `script` and `style` elements of a page.
+
+    Args:
+        text: The source.
+        script: The step for the content of each `<script>` that holds JavaScript (no `type`, `module`,
+            `text/javascript`...). `None` leaves them as they are.
+        style: The step for the content of each `<style>` that holds CSS. `None` leaves them as they are.
+        engine: The template language of the page (`"django"` or `"jinja"`); `None` for a page that is only HTML.
+
+    Returns:
+        The page with the content of those elements replaced by what the steps returned. A `script` that holds
+        JSON or a template of a framework is not touched. A page that looks damaged (a comment, a tag or a
+        `script` that is never closed) comes back unchanged, with a warning.
+
+    Raises:
+        ParamError: A step returned something that is not a text.
+
+    Example:
+        apply_to_html_blocks("<style>a{}</style>", style=str.upper)
+        # '<style>A{}</style>'
+    """
+
+    # 1. Read the page; a damaged one is left as it is
+    scan = scan_checked(text, engine=engine)
+    if scan is None:
+        return text
+
+    # 2. Each block of code gets the step of its kind
+    steps = {"script": script, "style": style}
+    replacements = []
+    for block in scan.blocks:
+        step = steps[block.kind]
+        if step is None or block.language is None:
+            continue
+
+        start, end = block.span
+        content = text[start:end]
+        result = step(content)
+        if not isinstance(result, str):
+            raise_block_result_invalid(block.kind, result)
+        if result != content:
+            replacements.append((block.span, result))
+
+    # 3. Put the new content where the old one was
+    return replace_spans(text, replacements)
+
+
+_DESIGN_NOTES = """
+# apply_to_html_blocks — Another Language Inside a Page
+
+## Purpose
+A page holds JavaScript in `<script>` and CSS in `<style>`. The steps that
+clean them exist (the JavaScript and CSS add-ons); this one gives them the
+right piece of the page and puts the result back. It knows nothing about what
+the steps do: they are parameters, so the steps of other add-ons are used
+without this library depending on them.
+
+## Steps Are Functions of a Text
+Any `str -> str` is a step: a function, a lambda, an action, a whole pipeline
+(`StripJsComments() >> RemoveJsImports()`).
+
+## Only Code
+A block whose `type` says it is not code (`application/json`, `importmap`, a
+template of a framework) is data, and the step never sees it. A block with
+nothing in it (`<script src="a.js"></script>`) is not offered either.
+
+## The Content Only
+A step gets what stands between `>` and `</script`, and nothing more, so a
+line comment at the end of an inline script cannot reach the end tag.
+
+## Templates
+With an `engine` the page is read with the template constructs blanked, so
+`{{ x }}` or a `{% if %}` inside a start tag does not hide the block. The
+step is given the original content, template tags and all.
+
+## What It Does Not Touch
+The attributes that hold code (`style="..."`, `onclick="..."`) are not blocks
+and stay as they are.
+
+## Errors
+A step that raises is not caught: the exception reaches the caller as it was.
+A step that returns something other than a text is reported by name.
+
+## A Damaged Page
+It is returned as it is, with a warning, so the extractor calls the file
+`partial`.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/cleanup_html_whitespace.py
+from simplibs.validate import validate_call
+# Outers
+from ..annotations import TemplateEngine
+# Inners
+from ._helpers import Ranges, find_protected_spans, scan_checked, tidy_lines
+
+
+@validate_call
+def cleanup_html_whitespace(text: str, *, engine: TemplateEngine | None = None) -> str:
+    """Tidy the whitespace of a page without changing how it looks: trailing blanks go, runs of blank lines become one.
+
+    Args:
+        text: The source.
+        engine: The template language of the page (`"django"` or `"jinja"`); `None` for a page that is only HTML.
+
+    Returns:
+        The page with no blanks at the ends of the lines and no more than one blank line in a row, and none
+        at the start or at the end. The lines that touch the content of `pre`, `textarea`, `script`, `style`
+        or a verbatim block are left exactly as they were. A page that looks damaged comes back unchanged,
+        with a warning.
+    """
+
+    # 1. Read the page; a damaged one is left as it is
+    scan = scan_checked(text, engine=engine)
+    if scan is None:
+        return text
+
+    # 2. Tidy every line that has no part in a protected range
+    return tidy_lines(text, Ranges(find_protected_spans(scan)), keep_blank_line=True)
+
+
+_DESIGN_NOTES = """
+# cleanup_html_whitespace — Tidy, and Leave the `pre` Alone
+
+## Purpose
+The step of the profiles that clean pages. The general cleaning of
+`simplibs-text` does not know HTML: it would trim the lines of a `<pre>` and
+change what the reader sees. This one reads the page first.
+
+## What Is Safe
+Between tags a browser treats a run of blanks and line breaks as one space, so
+the blanks at the end of a line and the extra blank lines between elements
+change nothing on screen.
+
+## What Is Left Alone
+`pre`, `textarea`, `script`, `style` and verbatim blocks (see `find_protected_spans`).
+
+## Idempotent
+A second run finds nothing to tidy.
+
+## Known Limits
+Inline text is judged as the other text: `a  <b>b</b>` keeps its two spaces,
+because the step trims line ends only; it never joins or splits lines.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/compact_html.py
+from simplibs.validate import validate_call
+# Outers
+from ..annotations import TemplateEngine
+# Inners
+from ._helpers import Ranges, find_protected_spans, scan_checked, tidy_lines
+
+
+@validate_call
+def compact_html(text: str, *, engine: TemplateEngine | None = None) -> str:
+    """Remove every blank line of a page and the trailing blanks of its lines, without changing how it looks.
+
+    Args:
+        text: The source.
+        engine: The template language of the page (`"django"` or `"jinja"`); `None` for a page that is only HTML.
+
+    Returns:
+        The page with no blank lines and no blanks at the ends of the lines. The lines that touch the content of
+        `pre`, `textarea`, `script`, `style` or a verbatim block are left exactly as they were. A page that looks
+        damaged comes back unchanged, with a warning.
+    """
+
+    # 1. Read the page; a damaged one is left as it is
+    scan = scan_checked(text, engine=engine)
+    if scan is None:
+        return text
+
+    # 2. Tidy every line that has no part in a protected range, dropping all the blank ones
+    return tidy_lines(text, Ranges(find_protected_spans(scan)), keep_blank_line=False)
+
+
+_DESIGN_NOTES = """
+# compact_html — The Page Without Air
+
+## Purpose
+The step of the profiles that reduce a page to its content: the same as
+`cleanup_html_whitespace`, but no blank line survives. It is the counterpart
+of the `COMPACT` preset of `simplibs-text` for pages.
+
+## Same Care
+The protected ranges are the same as for the gentler step.
+
+## Idempotent
+A second run finds nothing to drop.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/__init__.py
+from .apply_to_html_blocks import apply_to_html_blocks
+from .cleanup_html_whitespace import cleanup_html_whitespace
+from .compact_html import compact_html
+from .html_comment_spans import html_comment_spans
+from .strip_html_comments import strip_html_comments
+from .templates import (
+    remove_template_imports,
+    strip_template_comments,
+    template_comment_spans,
+)
+
+
+_DESIGN_NOTES = """
+# logic — The Steps That Read Pages
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component                  | Type     | Description                                                          |
+| :------------------------- | :------- | :------------------------------------------------------------------- |
+| `apply_to_html_blocks`     | Function | Runs the given steps on the code inside `script` and `style`.        |
+| `cleanup_html_whitespace`  | Function | Trims line ends, reduces blank lines to one; spares `pre` and the like. |
+| `compact_html`             | Function | Drops every blank line; spares `pre` and the like.                   |
+| `html_comment_spans`       | Function | The spans of the HTML comments (by the scanner).                     |
+| `remove_template_imports`  | Function | Removes `{% load %}`, `{% import %}` and `{% from %}`.               |
+| `strip_html_comments`      | Function | Removes the HTML comments.                                           |
+| `strip_template_comments`  | Function | Removes the template comments.                                       |
+| `template_comment_spans`   | Function | The spans of the template comments.                                  |
+| `templates`                | Package  | The steps for Django and Jinja templates.                            |
+| `_helpers`                 | Private  | The scanners and the parts they are made of.                         |
+
+## Layering & Design
+- A page is read by a scanner that knows tags, quoted values and raw text; it is not a parser and cannot fail.
+- A template is read first, by its own scanner, and the page is then read with the template constructs blanked.
+- A file that looks damaged is left as it is and reported by a warning, so the extractor calls it `partial`.
+- Each step is a function of a text and returns a text; the `Action` wrappers come in `actions`.
+- The steps import only `constants` and `annotations`; the ranges they find are `simplibs.text.Span`.
+- The steps for the code inside a page are given as parameters: the library does not depend on the JavaScript or CSS add-on.
+"""

@@ -1,0 +1,1161 @@
+# >>> tests/decorators/validate_call/_helpers/test_compile_parameter_rules.py
+import inspect
+from typing import Callable
+
+import pytest
+
+# Tested helper and exceptions
+from simplibs.exception import ParamError
+from simplibs.rules import HasLength, greater_than, is_integer
+from simplibs.rules.base_class import Rule
+from simplibs.rules.containers import AllOf
+from simplibs.rules.predicates.logic import UserRule
+from simplibs.validate.decorators.validate_call._helpers.compile_parameter_rules import (
+    compile_parameter_rules,
+)
+
+
+def sample_func(a: int, b: str, c=10, *, _validate_call: bool = True):
+    pass
+
+
+def unannotated_func(a, b):
+    pass
+
+
+def variadic_func(a: int, *args: int, **kwargs: str):
+    pass
+
+
+def variadic_union_func(*sources: inspect.Parameter | Callable):
+    pass
+
+
+def unannotated_variadic_func(*args, **kwargs):
+    pass
+
+
+# ============================================================================
+# Regular parameters
+# ============================================================================
+
+def test_compile_parameter_rules_annotated_parameters() -> None:
+    """Verify rules are compiled for annotated parameters and bypass parameter is skipped."""
+    sig = inspect.signature(sample_func)
+    compiled = compile_parameter_rules(sample_func, sig, check=None, overrides={})
+
+    assert "a" in compiled
+    assert "b" in compiled
+    assert "c" not in compiled  # Unannotated parameter is skipped
+    assert "_validate_call" not in compiled  # Reserved bypass switch is not compiled
+    assert isinstance(compiled["a"], Rule)
+
+
+def test_compile_parameter_rules_with_check_filter() -> None:
+    """Verify check filter restricts compilation to specified parameters only."""
+    sig = inspect.signature(sample_func)
+    compiled = compile_parameter_rules(sample_func, sig, check=("a",), overrides={})
+
+    assert "a" in compiled
+    assert "b" not in compiled
+
+
+def test_compile_parameter_rules_with_overrides() -> None:
+    """Verify overrides combine with existing annotations via AllOf and wrap plain callables."""
+    sig = inspect.signature(sample_func)
+    override_rule = greater_than(0)
+    custom_pred = lambda x: x > 0
+
+    compiled = compile_parameter_rules(
+        sample_func,
+        sig,
+        check=None,
+        overrides={"a": override_rule, "c": custom_pred},
+    )
+
+    # Parameter 'a' has both annotation (int) and override (greater_than) -> must be AllOf
+    assert isinstance(compiled["a"], AllOf)
+
+    # Parameter 'c' had no annotation, received callable override -> wrapped in UserRule
+    assert "c" in compiled
+    assert isinstance(compiled["c"], UserRule)
+
+
+def test_compile_parameter_rules_raises_on_checked_param_without_rule() -> None:
+    """Verify ParamError is raised when check filter names a parameter without annotation or override."""
+    sig = inspect.signature(unannotated_func)
+
+    with pytest.raises(ParamError) as exc_info:
+        compile_parameter_rules(unannotated_func, sig, check=("a",), overrides={})
+
+    assert exc_info.value.error_name == "VALIDATE_CALL_NO_RULE_FOR_PARAM_ERROR"
+
+
+def test_compile_parameter_rules_regular_parameter_rule_describes_the_value_itself() -> None:
+    """Verify a regular parameter keeps its annotation as-is (no collection wrapping)."""
+    sig = inspect.signature(variadic_func)
+    compiled = compile_parameter_rules(variadic_func, sig, check=None, overrides={})
+
+    assert compiled["a"].is_valid(5) is True
+    assert compiled["a"].is_valid("5") is False
+    assert compiled["a"].is_valid((5,)) is False  # a is a single int, not a tuple
+
+
+# ============================================================================
+# Variadic parameters (*args / **kwargs)
+# ============================================================================
+
+def test_compile_parameter_rules_var_positional_annotation_describes_each_item() -> None:
+    """Verify `*args: int` compiles to a rule that accepts a tuple of ints."""
+    sig = inspect.signature(variadic_func)
+    compiled = compile_parameter_rules(variadic_func, sig, check=None, overrides={})
+
+    assert "args" in compiled
+    assert compiled["args"].is_valid((1, 2, 3)) is True
+    assert compiled["args"].is_valid(()) is True  # No extra arguments is valid
+    assert compiled["args"].is_valid((1, "x")) is False  # One bad item is enough
+
+
+def test_compile_parameter_rules_var_positional_rejects_non_tuple() -> None:
+    """Verify the compiled `*args` rule describes a tuple, not a bare item."""
+    sig = inspect.signature(variadic_func)
+    compiled = compile_parameter_rules(variadic_func, sig, check=None, overrides={})
+
+    assert compiled["args"].is_valid(5) is False
+
+
+def test_compile_parameter_rules_var_keyword_annotation_describes_each_value() -> None:
+    """Verify `**kwargs: str` compiles to a rule that accepts a dict of strings."""
+    sig = inspect.signature(variadic_func)
+    compiled = compile_parameter_rules(variadic_func, sig, check=None, overrides={})
+
+    assert "kwargs" in compiled
+    assert compiled["kwargs"].is_valid({"x": "a", "y": "b"}) is True
+    assert compiled["kwargs"].is_valid({}) is True
+    assert compiled["kwargs"].is_valid({"x": 1}) is False
+
+
+def test_compile_parameter_rules_var_positional_with_union_annotation() -> None:
+    """Verify a union annotation is applied to every item of `*args`."""
+    sig = inspect.signature(variadic_union_func)
+    compiled = compile_parameter_rules(variadic_union_func, sig, check=None, overrides={})
+
+    param = inspect.Parameter("x", inspect.Parameter.POSITIONAL_ONLY)
+    assert compiled["sources"].is_valid((len, param)) is True
+    assert compiled["sources"].is_valid((len, 5)) is False
+
+
+def test_compile_parameter_rules_var_positional_override_applies_to_whole_tuple() -> None:
+    """Verify an override on `*args` sees the whole tuple and combines via AllOf."""
+    sig = inspect.signature(variadic_func)
+    compiled = compile_parameter_rules(
+        variadic_func,
+        sig,
+        check=None,
+        overrides={"args": HasLength(min_length=1)},
+    )
+
+    assert isinstance(compiled["args"], AllOf)
+    assert compiled["args"].is_valid((1,)) is True
+    assert compiled["args"].is_valid(()) is False  # Collection-level rule fires
+    assert compiled["args"].is_valid(("x",)) is False  # Item-level annotation still applies
+
+
+def test_compile_parameter_rules_unannotated_variadic_parameters_are_skipped() -> None:
+    """Verify unannotated `*args` / `**kwargs` get no rule."""
+    sig = inspect.signature(unannotated_variadic_func)
+    compiled = compile_parameter_rules(unannotated_variadic_func, sig, check=None, overrides={})
+
+    assert "args" not in compiled
+    assert "kwargs" not in compiled
+
+
+def test_compile_parameter_rules_checked_unannotated_variadic_raises() -> None:
+    """Verify naming an unannotated `*args` in check without an override raises ParamError."""
+    sig = inspect.signature(unannotated_variadic_func)
+
+    with pytest.raises(ParamError) as exc_info:
+        compile_parameter_rules(unannotated_variadic_func, sig, check=("args",), overrides={})
+
+    assert exc_info.value.error_name == "VALIDATE_CALL_NO_RULE_FOR_PARAM_ERROR"
+
+# >>> tests/decorators/validate_call/_helpers/test_resolve_parameter_annotation.py
+import inspect
+
+import pytest
+
+# Tested helper
+from simplibs.validate.decorators.validate_call._helpers.resolve_parameter_annotation import (
+    resolve_parameter_annotation,
+)
+
+
+def _param(func, name: str) -> inspect.Parameter:
+    """Return one parameter of the given function."""
+    return inspect.signature(func).parameters[name]
+
+
+def regular(a: int, b: int | str, /, c: float, *, d: list[int]): ...
+def variadic(*args: int, **kwargs: str): ...
+def variadic_union(*args: int | str, **kwargs: int | None): ...
+def variadic_generic(*args: list[int], **kwargs: dict[str, int]): ...
+
+
+# ============================================================================
+# Regular parameters stay untouched
+# ============================================================================
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("a", int),            # positional-only
+        ("b", int | str),      # positional-only, union
+        ("c", float),          # positional-or-keyword
+        ("d", list[int]),      # keyword-only
+    ],
+)
+def test_resolve_parameter_annotation_regular_parameter_is_unchanged(name, expected) -> None:
+    """Verify non-variadic parameters keep their annotation exactly."""
+    assert resolve_parameter_annotation(_param(regular, name)) == expected
+
+
+# ============================================================================
+# Variadic parameters
+# ============================================================================
+
+def test_resolve_parameter_annotation_var_positional() -> None:
+    """Verify `*args: int` resolves to tuple[int, ...]."""
+    assert resolve_parameter_annotation(_param(variadic, "args")) == tuple[int, ...]
+
+
+def test_resolve_parameter_annotation_var_keyword() -> None:
+    """Verify `**kwargs: str` resolves to dict[str, str]."""
+    assert resolve_parameter_annotation(_param(variadic, "kwargs")) == dict[str, str]
+
+
+def test_resolve_parameter_annotation_var_positional_union() -> None:
+    """Verify a union annotation is kept whole inside the tuple."""
+    assert resolve_parameter_annotation(_param(variadic_union, "args")) == tuple[int | str, ...]
+
+
+def test_resolve_parameter_annotation_var_keyword_union() -> None:
+    """Verify a union annotation is kept whole inside the dict."""
+    assert resolve_parameter_annotation(_param(variadic_union, "kwargs")) == dict[str, int | None]
+
+
+def test_resolve_parameter_annotation_var_positional_generic_item() -> None:
+    """Verify a generic item annotation is nested, not flattened."""
+    assert resolve_parameter_annotation(_param(variadic_generic, "args")) == tuple[list[int], ...]
+
+
+def test_resolve_parameter_annotation_var_keyword_generic_item() -> None:
+    """Verify a generic value annotation is nested, not flattened."""
+    assert resolve_parameter_annotation(_param(variadic_generic, "kwargs")) == dict[str, dict[str, int]]
+
+# >>> tests/decorators/validate_call/_helpers/test_find_iterable_parameters.py
+import inspect
+import typing
+from collections.abc import Iterable
+from typing import Annotated, Optional
+
+# Tested helper
+from simplibs.validate.decorators.validate_call._helpers.find_iterable_parameters import (
+    find_iterable_parameters,
+)
+
+
+def _find(func, validated=None) -> tuple[str, ...]:
+    """Run the helper on a function; by default every parameter counts as validated."""
+    sig = inspect.signature(func)
+    names = frozenset(sig.parameters) if validated is None else frozenset(validated)
+    return find_iterable_parameters(sig, names)
+
+
+# ============================================================================
+# What is found
+# ============================================================================
+
+def test_find_iterable_parameters_plain_iterable_of_t() -> None:
+    """Verify Iterable[T] is found."""
+    def func(xs: Iterable[int]): ...
+    assert _find(func) == ("xs",)
+
+
+def test_find_iterable_parameters_typing_alias() -> None:
+    """Verify typing.Iterable[T] is found as well as collections.abc.Iterable[T]."""
+    def func(xs: typing.Iterable[int]): ...
+    assert _find(func) == ("xs",)
+
+
+def test_find_iterable_parameters_union_with_none() -> None:
+    """Verify Iterable[T] | None is found."""
+    def func(xs: Iterable[int] | None = None): ...
+    assert _find(func) == ("xs",)
+
+
+def test_find_iterable_parameters_optional() -> None:
+    """Verify Optional[Iterable[T]] is found."""
+    def func(xs: Optional[Iterable[int]] = None): ...
+    assert _find(func) == ("xs",)
+
+
+def test_find_iterable_parameters_annotated() -> None:
+    """Verify Annotated[Iterable[T], ...] is found."""
+    def func(xs: Annotated[Iterable[int], "meta"]): ...
+    assert _find(func) == ("xs",)
+
+
+def test_find_iterable_parameters_annotated_union() -> None:
+    """Verify Annotated wrapping a union with Iterable[T] is found."""
+    def func(xs: Annotated[Iterable[int] | None, "meta"] = None): ...
+    assert _find(func) == ("xs",)
+
+
+def test_find_iterable_parameters_keyword_only_and_order() -> None:
+    """Verify keyword-only parameters are found and signature order is kept."""
+    def func(b: Iterable[int], a: int, *, c: Iterable[str]): ...
+    assert _find(func) == ("b", "c")
+
+
+# ============================================================================
+# What is not found
+# ============================================================================
+
+def test_find_iterable_parameters_bare_iterable_is_ignored() -> None:
+    """Verify bare Iterable is never rejected, so it is never converted."""
+    def func(xs: Iterable): ...
+    assert _find(func) == ()
+
+
+def test_find_iterable_parameters_other_collections_are_ignored() -> None:
+    """Verify list[T], tuple[T, ...], set[T] and plain types are ignored."""
+    def func(a: list[int], b: tuple[int, ...], c: set[int], d: int): ...
+    assert _find(func) == ()
+
+
+def test_find_iterable_parameters_nested_iterable_is_ignored() -> None:
+    """Verify Iterable[T] nested inside another annotation is not searched (known limit)."""
+    def func(xs: list[Iterable[int]]): ...
+    assert _find(func) == ()
+
+
+def test_find_iterable_parameters_string_annotation_is_ignored() -> None:
+    """Verify forward-reference (string) annotations are not resolved (known limit)."""
+    def func(xs: "Iterable[int]"): ...
+    assert _find(func) == ()
+
+
+def test_find_iterable_parameters_unannotated_is_ignored() -> None:
+    """Verify unannotated parameters are skipped without error."""
+    def func(xs, ys=None): ...
+    assert _find(func) == ()
+
+
+def test_find_iterable_parameters_variadic_are_ignored() -> None:
+    """Verify `*args` / `**kwargs` are skipped: their annotation describes items, not the collection."""
+    def func(*args: Iterable[int], **kwargs: Iterable[int]): ...
+    assert _find(func) == ()
+
+
+def test_find_iterable_parameters_not_validated_is_ignored() -> None:
+    """Verify only parameters that have a compiled rule are considered."""
+    def func(a: Iterable[int], b: Iterable[int]): ...
+    assert _find(func, validated=("b",)) == ("b",)
+
+
+def test_find_iterable_parameters_bypass_parameter_is_ignored() -> None:
+    """Verify the reserved '_validate_call' switch is never reported."""
+    def func(xs: Iterable[int], *, _validate_call: bool = True): ...
+    assert _find(func) == ("xs",)
+
+
+def test_find_iterable_parameters_empty_signature() -> None:
+    """Verify a function without parameters yields an empty tuple."""
+    def func(): ...
+    assert _find(func) == ()
+
+# >>> tests/decorators/validate_call/_helpers/test_materialize_iterator_arguments.py
+import inspect
+
+# Tested helper
+from simplibs.validate.decorators.validate_call._helpers.materialize_iterator_arguments import (
+    materialize_iterator_arguments,
+)
+
+
+def func(xs, ys=None, *, zs=None): ...
+
+
+def _bind(*args, **kwargs) -> inspect.BoundArguments:
+    """Bind arguments to the sample signature."""
+    return inspect.signature(func).bind(*args, **kwargs)
+
+
+# ============================================================================
+# Conversion
+# ============================================================================
+
+def test_materialize_iterator_arguments_converts_generator() -> None:
+    """Verify a generator is replaced by a tuple with all of its items, in order."""
+    bound = _bind(x for x in range(4))
+
+    assert materialize_iterator_arguments(bound, ("xs",)) is True
+    assert bound.arguments["xs"] == (0, 1, 2, 3)
+    assert isinstance(bound.arguments["xs"], tuple)
+
+
+def test_materialize_iterator_arguments_converts_plain_iterator() -> None:
+    """Verify iter(...) and map(...) objects are converted too."""
+    bound = _bind(iter([1, 2]), ys=map(str, [3, 4]))
+
+    assert materialize_iterator_arguments(bound, ("xs", "ys")) is True
+    assert bound.arguments["xs"] == (1, 2)
+    assert bound.arguments["ys"] == ("3", "4")
+
+
+def test_materialize_iterator_arguments_converts_keyword_only() -> None:
+    """Verify keyword-only arguments are converted."""
+    bound = _bind([1], zs=iter([5, 6]))
+
+    assert materialize_iterator_arguments(bound, ("zs",)) is True
+    assert bound.arguments["zs"] == (5, 6)
+
+
+def test_materialize_iterator_arguments_empty_iterator_becomes_empty_tuple() -> None:
+    """Verify an empty iterator still counts as a conversion and gives ()."""
+    bound = _bind(iter([]))
+
+    assert materialize_iterator_arguments(bound, ("xs",)) is True
+    assert bound.arguments["xs"] == ()
+
+
+# ============================================================================
+# Untouched values
+# ============================================================================
+
+def test_materialize_iterator_arguments_leaves_reiterable_collections_alone() -> None:
+    """Verify list, tuple, set, range and dict keep their identity."""
+    values = [1, 2], (1, 2), {1, 2}, range(3), {"a": 1}
+    for value in values:
+        bound = _bind(value)
+
+        assert materialize_iterator_arguments(bound, ("xs",)) is False
+        assert bound.arguments["xs"] is value
+
+
+def test_materialize_iterator_arguments_leaves_strings_alone() -> None:
+    """Verify a string (iterable, but not an iterator) is not converted."""
+    bound = _bind("abc")
+
+    assert materialize_iterator_arguments(bound, ("xs",)) is False
+    assert bound.arguments["xs"] == "abc"
+
+
+def test_materialize_iterator_arguments_ignores_names_not_listed() -> None:
+    """Verify an iterator under a name that is not eligible stays an iterator."""
+    iterator = iter([1, 2])
+    bound = _bind([0], ys=iterator)
+
+    assert materialize_iterator_arguments(bound, ("xs",)) is False
+    assert bound.arguments["ys"] is iterator
+
+
+def test_materialize_iterator_arguments_missing_argument_is_not_added() -> None:
+    """Verify a listed name that was not passed (and not defaulted) is skipped."""
+    bound = _bind([1])
+
+    assert materialize_iterator_arguments(bound, ("ys",)) is False
+    assert "ys" not in bound.arguments
+
+
+def test_materialize_iterator_arguments_no_names_is_noop() -> None:
+    """Verify an empty name tuple changes nothing."""
+    iterator = iter([1])
+    bound = _bind(iterator)
+
+    assert materialize_iterator_arguments(bound, ()) is False
+    assert bound.arguments["xs"] is iterator
+
+
+# ============================================================================
+# Mixed
+# ============================================================================
+
+def test_materialize_iterator_arguments_converts_only_the_iterators() -> None:
+    """Verify the return value is True when at least one argument changed and the rest stays."""
+    keep = [1, 2]
+    bound = _bind(keep, ys=iter([3]))
+
+    assert materialize_iterator_arguments(bound, ("xs", "ys")) is True
+    assert bound.arguments["xs"] is keep
+    assert bound.arguments["ys"] == (3,)
+
+
+def test_materialize_iterator_arguments_result_can_be_iterated_repeatedly() -> None:
+    """Verify the produced tuple is re-iterable (the point of the conversion)."""
+    bound = _bind(x for x in range(3))
+    materialize_iterator_arguments(bound, ("xs",))
+
+    assert list(bound.arguments["xs"]) == [0, 1, 2]
+    assert list(bound.arguments["xs"]) == [0, 1, 2]
+
+
+def test_materialize_iterator_arguments_updates_bound_args_and_kwargs() -> None:
+    """Verify bound.args / bound.kwargs (used for the final call) reflect the conversion."""
+    bound = _bind(iter([1, 2]), zs=iter([3]))
+    materialize_iterator_arguments(bound, ("xs", "zs"))
+
+    assert bound.args == ((1, 2),)
+    assert bound.kwargs == {"zs": (3,)}
+
+# >>> tests/decorators/validate_call/_validations/test_raise_no_iterable_parameter.py
+import pytest
+
+# Tested helper and exceptions
+from simplibs.exception import ParamError
+from simplibs.validate.decorators.validate_call._validations.raise_no_iterable_parameter import (
+    raise_no_iterable_parameter,
+)
+
+
+def sample_func(a: int):
+    pass
+
+
+def test_raise_no_iterable_parameter_raises_param_error() -> None:
+    """Verify the helper always raises ParamError."""
+    with pytest.raises(ParamError):
+        raise_no_iterable_parameter(sample_func)
+
+
+def test_raise_no_iterable_parameter_error_name() -> None:
+    """Verify the raised exception carries the dedicated error name."""
+    with pytest.raises(ParamError) as exc_info:
+        raise_no_iterable_parameter(sample_func)
+
+    assert exc_info.value.error_name == "VALIDATE_CALL_NO_ITERABLE_PARAM_ERROR"
+
+
+def test_raise_no_iterable_parameter_works_for_lambdas_and_methods() -> None:
+    """Verify any callable with a __qualname__ can be reported."""
+    class Holder:
+        def method(self, x: int): ...
+
+    for func in (lambda x: x, Holder.method, Holder().method):
+        with pytest.raises(ParamError):
+            raise_no_iterable_parameter(func)
+
+# >>> tests/decorators/validate_call/test_validate_call.py
+import inspect
+from collections.abc import Iterable
+from typing import Callable
+
+import pytest
+
+# Tested decorator and exceptions
+from simplibs.exception import ParamError, ValidationError
+from simplibs.rules import HasLength, greater_than
+from simplibs.validate.decorators.validate_call.validate_call import validate_call
+
+
+# ============================================================================
+# Synchronous Functions Testing
+# ============================================================================
+
+def test_validate_call_bare_decorator_success() -> None:
+    """Verify bare @validate_call passes valid arguments on sync functions."""
+
+    @validate_call
+    def add(a: int, b: int) -> int:
+        return a + b
+
+    assert add(2, 3) == 5
+
+
+def test_validate_call_bare_decorator_failure() -> None:
+    """Verify bare @validate_call raises ValidationError on invalid arguments."""
+
+    @validate_call
+    def add(a: int, b: int) -> int:
+        return a + b
+
+    with pytest.raises(ValidationError):
+        add(2, "3")
+
+
+def test_validate_call_with_check_filter() -> None:
+    """Verify check parameter restricts validation to specified parameters only."""
+
+    @validate_call(check=("a",))
+    def process(a: int, b: str) -> str:
+        return f"{a}-{b}"
+
+    # 'a' is validated (int), 'b' is ignored even though it receives invalid type
+    assert process(10, 123) == "10-123"
+
+    with pytest.raises(ValidationError):
+        process("invalid", "ok")
+
+
+def test_validate_call_with_overrides() -> None:
+    """Verify overrides add custom validation logic to parameters."""
+
+    @validate_call(overrides={"b": greater_than(0)})
+    def divide(a: int, b) -> float:
+        return a / b
+
+    assert divide(10, 2) == 5.0
+
+    with pytest.raises(ValidationError):
+        divide(10, -1)
+
+
+def test_validate_call_sync_return_validation_success() -> None:
+    """Verify check_return=True validates valid return values."""
+
+    @validate_call(check_return=True)
+    def greet(name: str) -> str:
+        return f"Hello, {name}"
+
+    assert greet("Alice") == "Hello, Alice"
+
+
+def test_validate_call_sync_return_validation_failure() -> None:
+    """Verify check_return=True raises ValidationError on invalid return values."""
+
+    @validate_call(check_return=True)
+    def bad_calculator(a: int) -> int:
+        return "not an int"  # Type violation
+
+    with pytest.raises(ValidationError):
+        bad_calculator(5)
+
+
+def test_validate_call_check_return_missing_annotation_raises() -> None:
+    """Verify ParamError is raised at decoration time when check_return=True lacks return annotation."""
+
+    with pytest.raises(ParamError) as exc_info:
+
+        @validate_call(check_return=True)
+        def no_return_annotation(a: int):
+            return a
+
+    assert exc_info.value.error_name == "VALIDATE_CALL_NO_RULE_FOR_RETURN_ERROR"
+
+
+def test_validate_call_per_call_bypass_switch() -> None:
+    """Verify reserved '_validate_call' parameter skips validation when set to False."""
+
+    @validate_call
+    def process(data: int, *, _validate_call: bool = True) -> int:
+        return data
+
+    # Normal execution with validation
+    assert process(10) == 10
+    with pytest.raises(ValidationError):
+        process("not_an_int")
+
+    # Opt-out bypassing validation
+    assert process("not_an_int", _validate_call=False) == "not_an_int"
+
+
+# ============================================================================
+# Asynchronous Functions Testing
+# ============================================================================
+
+@pytest.mark.asyncio
+async def test_validate_call_async_success() -> None:
+    """Verify @validate_call works seamlessly on async functions."""
+
+    @validate_call
+    async def async_add(a: int, b: int) -> int:
+        return a + b
+
+    result = await async_add(5, 5)
+    assert result == 10
+
+
+@pytest.mark.asyncio
+async def test_validate_call_async_param_failure() -> None:
+    """Verify parameter validation fails before async function execution."""
+
+    @validate_call
+    async def async_add(a: int, b: int) -> int:
+        return a + b
+
+    with pytest.raises(ValidationError):
+        await async_add("invalid", 5)
+
+
+@pytest.mark.asyncio
+async def test_validate_call_async_return_validation() -> None:
+    """Verify check_return=True validates awaited return values in async functions."""
+
+    @validate_call(check_return=True)
+    async def async_fetch(valid: bool) -> str:
+        if valid:
+            return "data"
+        return 12345
+
+    assert await async_fetch(True) == "data"
+
+    with pytest.raises(ValidationError):
+        await async_fetch(False)
+
+
+@pytest.mark.asyncio
+async def test_validate_call_async_bypass_switch() -> None:
+    """Verify bypass switch works properly on async functions."""
+
+    @validate_call
+    async def async_process(data: int, *, _validate_call: bool = True) -> int:
+        return data
+
+    assert await async_process(10) == 10
+    assert await async_process("not_an_int", _validate_call=False) == "not_an_int"
+
+
+def test_validate_call_prevents_double_wrapping() -> None:
+    """Verify that decorating a function multiple times with @validate_call unwraps previous layers."""
+
+    @validate_call
+    @validate_call
+    def add(a: int, b: int) -> int:
+        return a + b
+
+    # Funkce by měla bez problémů projít a neprovádět zdvojené vnitřní operace
+    assert add(2, 3) == 5
+    with pytest.raises(ValidationError):
+        add(2, "3")
+
+    # Ověříme, že wrapper má nastavený marker
+    assert getattr(add, "_is_validate_call_wrapper", False) is True
+
+
+def test_validate_call_validates_default_arguments() -> None:
+    """Verify bound.apply_defaults() ensures invalid default values trigger ValidationError on call."""
+
+    @validate_call
+    def func_with_bad_default(a: int = "invalid_default") -> str:
+        return str(a)
+
+    # Volání bez argumentů musí selhat na validaci výchozí hodnoty
+    with pytest.raises(ValidationError):
+        func_with_bad_default()
+
+
+# ============================================================================
+# Variadic parameters (*args / **kwargs)
+# ============================================================================
+
+def test_validate_call_var_positional_success() -> None:
+    """Verify `*args: int` validates every item, not the tuple as a whole."""
+
+    @validate_call
+    def total(*numbers: int) -> int:
+        return sum(numbers)
+
+    assert total(1, 2, 3) == 6
+
+
+def test_validate_call_var_positional_empty() -> None:
+    """Verify calling without any variadic arguments is valid."""
+
+    @validate_call
+    def total(*numbers: int) -> int:
+        return sum(numbers)
+
+    assert total() == 0
+
+
+def test_validate_call_var_positional_failure() -> None:
+    """Verify one invalid item in `*args` raises ValidationError."""
+
+    @validate_call
+    def total(*numbers: int) -> int:
+        return sum(numbers)
+
+    with pytest.raises(ValidationError):
+        total(1, "2", 3)
+
+
+def test_validate_call_var_positional_union_annotation() -> None:
+    """Verify the natural `*sources: A | B` annotation works without tuple[...] or a bare `*`."""
+
+    @validate_call
+    def count(*param_sources: inspect.Parameter | Callable) -> int:
+        return len(param_sources)
+
+    parameter = inspect.Parameter("x", inspect.Parameter.POSITIONAL_ONLY)
+    assert count(len, parameter) == 2
+
+    with pytest.raises(ValidationError):
+        count(len, 5)
+
+
+def test_validate_call_var_positional_mixed_with_regular_parameters() -> None:
+    """Verify regular parameters and `*args` are validated side by side."""
+
+    @validate_call
+    def join(sep: str, *parts: str) -> str:
+        return sep.join(parts)
+
+    assert join("-", "a", "b") == "a-b"
+
+    with pytest.raises(ValidationError):
+        join(1, "a")  # regular parameter fails
+
+    with pytest.raises(ValidationError):
+        join("-", "a", 2)  # variadic item fails
+
+
+def test_validate_call_var_keyword_success() -> None:
+    """Verify `**kwargs: int` validates every value."""
+
+    @validate_call
+    def collect(**options: int) -> dict:
+        return options
+
+    assert collect(a=1, b=2) == {"a": 1, "b": 2}
+    assert collect() == {}
+
+
+def test_validate_call_var_keyword_failure() -> None:
+    """Verify one invalid value in `**kwargs` raises ValidationError."""
+
+    @validate_call
+    def collect(**options: int) -> dict:
+        return options
+
+    with pytest.raises(ValidationError):
+        collect(a=1, b="2")
+
+
+def test_validate_call_var_positional_override_sees_whole_tuple() -> None:
+    """Verify an override on `*args` is a collection-level rule (e.g. at least one item)."""
+
+    @validate_call(overrides={"numbers": HasLength(min_length=1)})
+    def total(*numbers: int) -> int:
+        return sum(numbers)
+
+    assert total(1, 2) == 3
+
+    with pytest.raises(ValidationError):
+        total()  # empty tuple violates the override
+
+    with pytest.raises(ValidationError):
+        total("x")  # annotation still applies to each item
+
+
+def test_validate_call_unannotated_variadic_parameters_are_skipped() -> None:
+    """Verify unannotated `*args` / `**kwargs` are passed through unvalidated."""
+
+    @validate_call
+    def loose(a: int, *args, **kwargs) -> tuple:
+        return a, args, kwargs
+
+    assert loose(1, "x", 2.5, k="v") == (1, ("x", 2.5), {"k": "v"})
+
+
+def test_validate_call_check_filter_can_select_variadic_parameter() -> None:
+    """Verify `check` may name a variadic parameter and restricts validation to it."""
+
+    @validate_call(check=("numbers",))
+    def process(label: str, *numbers: int) -> int:
+        return sum(numbers)
+
+    assert process(123, 1, 2) == 3  # 'label' is not checked
+
+    with pytest.raises(ValidationError):
+        process("ok", 1, "2")
+
+
+def test_validate_call_var_positional_bypass_switch() -> None:
+    """Verify the bypass switch also skips variadic validation."""
+
+    @validate_call
+    def total(*numbers: int, _validate_call: bool = True) -> tuple:
+        return numbers
+
+    assert total("x", _validate_call=False) == ("x",)
+
+    with pytest.raises(ValidationError):
+        total("x")
+
+
+@pytest.mark.asyncio
+async def test_validate_call_async_var_positional() -> None:
+    """Verify `*args` validation works on async functions."""
+
+    @validate_call
+    async def total(*numbers: int) -> int:
+        return sum(numbers)
+
+    assert await total(1, 2) == 3
+
+    with pytest.raises(ValidationError):
+        await total(1, "2")
+
+
+@pytest.mark.asyncio
+async def test_validate_call_async_var_keyword() -> None:
+    """Verify `**kwargs` validation works on async functions."""
+
+    @validate_call
+    async def collect(**options: int) -> dict:
+        return options
+
+    assert await collect(a=1) == {"a": 1}
+
+    with pytest.raises(ValidationError):
+        await collect(a="1")
+
+
+# ============================================================================
+# Iterable[T] — default behavior (iterators are rejected)
+# ============================================================================
+
+def test_validate_call_iterable_rejects_one_shot_iterator_by_default() -> None:
+    """Verify a generator passed to Iterable[T] is rejected instead of silently exhausted."""
+
+    @validate_call
+    def total(items: Iterable[int]) -> int:
+        return sum(items)
+
+    with pytest.raises(ValidationError):
+        total(x for x in range(3))
+
+
+def test_validate_call_iterable_accepts_reiterable_collections_by_default() -> None:
+    """Verify list, tuple, set and range pass Iterable[T] unchanged."""
+
+    @validate_call
+    def total(items: Iterable[int]) -> int:
+        return sum(items)
+
+    assert total([1, 2]) == 3
+    assert total((1, 2)) == 3
+    assert total({1, 2}) == 3
+    assert total(range(3)) == 3
+
+
+def test_validate_call_bare_iterable_accepts_iterator_by_default() -> None:
+    """Verify bare Iterable does no item check, so an iterator stays lazy and intact."""
+
+    @validate_call
+    def first(items: Iterable) -> int:
+        return next(iter(items))
+
+    iterator = iter([7, 8])
+    assert first(iterator) == 7
+    assert next(iterator) == 8  # nothing was consumed by validation
+
+
+# ============================================================================
+# materialize_iterators=True
+# ============================================================================
+
+def test_validate_call_materialize_iterators_function_receives_tuple() -> None:
+    """Verify an iterator is consumed once and the function receives all items as a tuple."""
+
+    @validate_call(materialize_iterators=True)
+    def collect(items: Iterable[int]) -> object:
+        return items
+
+    assert collect(x for x in range(3)) == (0, 1, 2)
+    assert isinstance(collect(iter([1])), tuple)
+
+
+def test_validate_call_materialize_iterators_result_is_reiterable() -> None:
+    """Verify the function can iterate the received value more than once."""
+
+    @validate_call(materialize_iterators=True)
+    def twice(items: Iterable[int]) -> int:
+        return sum(items) + sum(items)
+
+    assert twice(x for x in range(4)) == 12
+
+
+def test_validate_call_materialize_iterators_keyword_argument() -> None:
+    """Verify conversion works for iterators passed by keyword, including keyword-only."""
+
+    @validate_call(materialize_iterators=True)
+    def collect(*, items: Iterable[int]) -> object:
+        return items
+
+    assert collect(items=iter([1, 2])) == (1, 2)
+
+
+def test_validate_call_materialize_iterators_validates_items() -> None:
+    """Verify converted items are still validated against T."""
+
+    @validate_call(materialize_iterators=True)
+    def total(items: Iterable[int]) -> int:
+        return sum(items)
+
+    with pytest.raises(ValidationError):
+        total(x for x in [1, "2"])
+
+
+def test_validate_call_materialize_iterators_keeps_defaults_working() -> None:
+    """Verify the final call still gets default values correctly after conversion."""
+
+    @validate_call(materialize_iterators=True)
+    def total(items: Iterable[int], bonus: int = 5) -> int:
+        return sum(items) + bonus
+
+    assert total(iter([1, 2])) == 8
+    assert total(iter([1, 2]), 10) == 13
+    assert total(iter([1, 2]), bonus=1) == 4
+
+
+def test_validate_call_materialize_iterators_optional_annotation() -> None:
+    """Verify `Iterable[T] | None` converts an iterator and still accepts None."""
+
+    @validate_call(materialize_iterators=True)
+    def collect(items: Iterable[int] | None = None) -> object:
+        return items
+
+    assert collect(iter([1, 2])) == (1, 2)
+    assert collect(None) is None
+    assert collect() is None
+
+
+def test_validate_call_materialize_iterators_keeps_collections_untouched() -> None:
+    """Verify a list passed with the flag on reaches the function as the same list object."""
+
+    @validate_call(materialize_iterators=True)
+    def collect(items: Iterable[int]) -> object:
+        return items
+
+    data = [1, 2, 3]
+    assert collect(data) is data
+
+
+def test_validate_call_materialize_iterators_leaves_bare_iterable_lazy() -> None:
+    """Verify only Iterable[T] parameters are converted; a bare Iterable stays a lazy iterator."""
+
+    @validate_call(materialize_iterators=True)
+    def pair(typed: Iterable[int], lazy: Iterable) -> tuple:
+        return typed, lazy
+
+    lazy = iter([1, 2])
+    typed_result, lazy_result = pair(iter([3]), lazy)
+
+    assert typed_result == (3,)
+    assert lazy_result is lazy
+
+
+def test_validate_call_materialize_iterators_bypass_switch_passes_through() -> None:
+    """Verify with `_validate_call=False` nothing is validated and nothing is converted."""
+
+    @validate_call(materialize_iterators=True)
+    def collect(items: Iterable[int], *, _validate_call: bool = True) -> object:
+        return items
+
+    iterator = iter([1, 2])
+    assert collect(iterator, _validate_call=False) is iterator
+
+
+def test_validate_call_materialize_iterators_with_return_validation() -> None:
+    """Verify the flag combines with check_return=True."""
+
+    @validate_call(materialize_iterators=True, check_return=True)
+    def total(items: Iterable[int]) -> int:
+        return sum(items)
+
+    assert total(x for x in range(4)) == 6
+
+
+def test_validate_call_materialize_iterators_with_check_filter() -> None:
+    """Verify the flag works when `check` still includes the Iterable[T] parameter."""
+
+    @validate_call(materialize_iterators=True, check=("items",))
+    def total(items: Iterable[int], other: str) -> int:
+        return sum(items)
+
+    assert total(iter([1, 2]), 123) == 3  # 'other' is not checked
+
+
+@pytest.mark.asyncio
+async def test_validate_call_materialize_iterators_async() -> None:
+    """Verify conversion also works on async functions."""
+
+    @validate_call(materialize_iterators=True)
+    async def collect(items: Iterable[int]) -> object:
+        return items
+
+    assert await collect(iter([1, 2])) == (1, 2)
+
+    with pytest.raises(ValidationError):
+        await collect(iter(["x"]))
+
+
+def test_validate_call_materialize_iterators_without_flag_each_call_is_independent() -> None:
+    """Verify enabling the flag on one function does not leak to another decorated function."""
+
+    @validate_call(materialize_iterators=True)
+    def with_flag(items: Iterable[int]) -> object:
+        return items
+
+    @validate_call
+    def without_flag(items: Iterable[int]) -> object:
+        return items
+
+    assert with_flag(iter([1])) == (1,)
+
+    with pytest.raises(ValidationError):
+        without_flag(iter([1]))
+
+
+# ============================================================================
+# materialize_iterators=True — decoration-time guard
+# ============================================================================
+
+def test_validate_call_materialize_iterators_without_iterable_parameter_raises() -> None:
+    """Verify the flag on a function without any Iterable[T] parameter fails at decoration."""
+
+    with pytest.raises(ParamError) as exc_info:
+
+        @validate_call(materialize_iterators=True)
+        def plain(a: int) -> int:
+            return a
+
+    assert exc_info.value.error_name == "VALIDATE_CALL_NO_ITERABLE_PARAM_ERROR"
+
+
+def test_validate_call_materialize_iterators_with_only_bare_iterable_raises() -> None:
+    """Verify bare Iterable is not enough for the flag to have an effect."""
+
+    with pytest.raises(ParamError) as exc_info:
+
+        @validate_call(materialize_iterators=True)
+        def lazy(items: Iterable) -> None:
+            return None
+
+    assert exc_info.value.error_name == "VALIDATE_CALL_NO_ITERABLE_PARAM_ERROR"
+
+
+def test_validate_call_materialize_iterators_excluded_by_check_raises() -> None:
+    """Verify the flag raises when `check` removes the only Iterable[T] parameter."""
+
+    with pytest.raises(ParamError) as exc_info:
+
+        @validate_call(materialize_iterators=True, check=("k",))
+        def total(items: Iterable[int], k: int) -> int:
+            return k
+
+    assert exc_info.value.error_name == "VALIDATE_CALL_NO_ITERABLE_PARAM_ERROR"
+
+
+def test_validate_call_materialize_iterators_variadic_iterable_raises() -> None:
+    """Verify `*xs: Iterable[int]` is not converted (known limit), so the flag has nothing to do."""
+
+    with pytest.raises(ParamError) as exc_info:
+
+        @validate_call(materialize_iterators=True)
+        def gather(*groups: Iterable[int]) -> int:
+            return 0
+
+    assert exc_info.value.error_name == "VALIDATE_CALL_NO_ITERABLE_PARAM_ERROR"
+

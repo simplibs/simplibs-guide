@@ -1,0 +1,750 @@
+# EXTRACTOR TESTY / BATCH 3 — logic/select (all_of, any_of, resolve_profile, resolve_ignore_names, resolve_config, select_sources)
+# Cesty zrcadlí src/simplibs/extractor/... pod tests/.
+
+
+# >>> tests/logic/select/test_all_of.py
+
+from simplibs.rules import IsTyping, Rule
+from simplibs.rules.testing import assert_rule_contract
+from simplibs.extractor.logic.select import all_of
+
+
+def test_no_rule_gives_none() -> None:
+    assert all_of() is None
+
+
+def test_only_nones_give_none() -> None:
+    assert all_of(None) is None
+    assert all_of(None, None, None) is None
+
+
+def test_one_rule_is_returned_as_it_is() -> None:
+    """Nothing to combine, nothing is wrapped."""
+    rule = IsTyping(int)
+    assert all_of(rule) is rule
+    assert all_of(None, rule, None) is rule
+
+
+def test_two_rules_need_both_to_pass() -> None:
+    combined = all_of(IsTyping(int), IsTyping(bool))
+    assert isinstance(combined, Rule)
+    assert combined(True) is True        # a bool is an int and a bool
+    assert combined(1) is False          # an int, but not a bool
+    assert combined("x") is False
+
+
+def test_none_between_rules_is_ignored() -> None:
+    combined = all_of(IsTyping(int), None, IsTyping(bool))
+    assert combined(True) is True
+    assert combined(1) is False
+
+
+def test_three_rules_need_all_three() -> None:
+    combined = all_of(IsTyping(int), IsTyping(bool), IsTyping(object))
+    assert combined(True) is True
+    assert combined(1) is False
+
+
+def test_combined_rule_is_a_well_formed_rule(subtests) -> None:
+    """The result keeps the whole Rule contract (booleans, validate modes, diagnostic card)."""
+    assert_rule_contract(
+        subtests,
+        all_of(IsTyping(int), IsTyping(bool)),
+        valid_values=[True, False],
+        invalid_values=[1, "x", None],
+        verbose=False,
+    )
+
+
+# >>> tests/logic/select/test_any_of.py
+
+from simplibs.rules import IsTyping, Rule
+from simplibs.rules.testing import assert_rule_contract
+from simplibs.extractor.logic.select import any_of
+
+
+def test_no_rule_gives_none() -> None:
+    assert any_of() is None
+
+
+def test_only_nones_give_none() -> None:
+    assert any_of(None) is None
+    assert any_of(None, None, None) is None
+
+
+def test_one_rule_is_returned_as_it_is() -> None:
+    """Nothing to combine, nothing is wrapped."""
+    rule = IsTyping(int)
+    assert any_of(rule) is rule
+    assert any_of(None, rule, None) is rule
+
+
+def test_two_rules_need_one_to_pass() -> None:
+    combined = any_of(IsTyping(int), IsTyping(str))
+    assert isinstance(combined, Rule)
+    assert combined(1) is True
+    assert combined("a") is True
+    assert combined(1.5) is False
+
+
+def test_none_between_rules_is_ignored() -> None:
+    combined = any_of(IsTyping(int), None, IsTyping(str))
+    assert combined(1) is True
+    assert combined("a") is True
+    assert combined(None) is False
+
+
+def test_three_rules_need_one_of_three() -> None:
+    combined = any_of(IsTyping(int), IsTyping(str), IsTyping(float))
+    assert combined(1.5) is True
+    assert combined(b"x") is False
+
+
+def test_combined_rule_is_a_well_formed_rule(subtests) -> None:
+    """The result keeps the whole Rule contract (booleans, validate modes, diagnostic card)."""
+    assert_rule_contract(
+        subtests,
+        any_of(IsTyping(int), IsTyping(str)),
+        valid_values=[1, "a"],
+        invalid_values=[1.5, None, b"x"],
+        verbose=False,
+    )
+
+
+# >>> tests/logic/select/test_resolve_profile.py
+
+import pytest
+from simplibs.exception import NotFoundError
+from simplibs.exception.testing import assert_exception_function
+from simplibs.extractor.definitions import Profile
+from simplibs.extractor.logic.select import resolve_profile
+from simplibs.extractor.registry import register_profile
+from simplibs.extractor.registry._helpers import GENERIC_ALL
+
+
+def test_none_gives_the_built_in_profile() -> None:
+    assert resolve_profile(None) is GENERIC_ALL
+
+
+def test_a_profile_is_returned_as_it_is() -> None:
+    """Even a profile that was never registered is used directly."""
+    profile = Profile("python", "unregistered")
+    assert resolve_profile(profile) is profile
+
+
+def test_a_profile_wins_over_a_registered_one_with_the_same_key() -> None:
+    registered = register_profile(Profile("python", "code", description="registered"))
+    given = Profile("python", "code", description="given")
+    assert resolve_profile(given) is given
+    assert resolve_profile(given) is not registered
+
+
+def test_a_key_gives_the_registered_profile() -> None:
+    registered = register_profile(Profile("python", "code"))
+    assert resolve_profile("python/code") is registered
+
+
+def test_the_default_key_gives_the_built_in_profile() -> None:
+    assert resolve_profile("generic/all") is GENERIC_ALL
+
+
+def test_an_unknown_key_gives_a_not_found_card(subtests) -> None:
+    assert_exception_function(
+        subtests,
+        resolve_profile,
+        invalid_params=("python/missing",),
+        valid_params=("generic/all",),
+        exception_type=NotFoundError,
+        error_name="EXTRACTOR_PROFILE_NOT_FOUND",
+        label="profile 'python/missing'",
+        value="python/missing",
+        verbose=False,
+    )
+
+
+# >>> tests/logic/select/test_resolve_ignore_names.py
+
+import pytest
+from simplibs.file import IGNORE_DRAFTS
+from simplibs.path import DEFAULT_IGNORE_NAMES
+from simplibs.extractor.logic.select import resolve_ignore_names
+
+
+def test_none_gives_the_default_names_plus_drafts() -> None:
+    assert resolve_ignore_names(None) == DEFAULT_IGNORE_NAMES | IGNORE_DRAFTS
+
+
+def test_default_contains_both_parts() -> None:
+    names = resolve_ignore_names(None)
+    assert DEFAULT_IGNORE_NAMES <= names
+    assert IGNORE_DRAFTS <= names
+
+
+def test_default_is_a_set_of_names() -> None:
+    names = resolve_ignore_names(None)
+    assert isinstance(names, (set, frozenset))
+    assert all(isinstance(name, str) for name in names)
+
+
+def test_a_choice_replaces_the_default_completely() -> None:
+    chosen = frozenset({"build"})
+    assert resolve_ignore_names(chosen) is chosen
+    assert resolve_ignore_names(chosen) == frozenset({"build"})
+
+
+def test_an_empty_choice_means_ignore_nothing() -> None:
+    """An empty set is a real choice (falsy, but not None) - it must not fall back to the default."""
+    assert resolve_ignore_names(frozenset()) == frozenset()
+
+
+# >>> tests/logic/select/test_resolve_config.py
+
+import dataclasses
+from pathlib import Path
+import pytest
+from simplibs.exception import NotFoundError, ParamError, ValidationError
+from simplibs.exception.testing import assert_exception_function
+from simplibs.path import normalize_path
+from simplibs.extractor.constants import DEFAULT_OUTPUT_NAME
+from simplibs.extractor.definitions import ExtractionConfig, Profile, Resolved
+from simplibs.extractor.logic.select import resolve_config
+from simplibs.extractor.registry import register_profile
+from simplibs.extractor.registry._helpers import GENERIC_ALL
+
+CONFIG_FIELDS = (
+    "add_tree", "dry_run", "exclude", "format", "ignore_names", "include", "max_file_size",
+    "overwrite", "profile", "recursive", "skip_paths", "source", "target", "title",
+)
+
+
+@pytest.fixture
+def source(tmp_path) -> Path:
+    folder = tmp_path / "project"
+    folder.mkdir()
+    return folder
+
+
+# ---------------------------------------------------------------- the happy path
+
+def test_source_alone_is_enough(source) -> None:
+    resolved = resolve_config(None, {"source": source})
+    assert isinstance(resolved, Resolved)
+    assert resolved.profile is GENERIC_ALL
+    assert resolved.format == "markdown"
+
+
+def test_source_is_normalized(source) -> None:
+    resolved = resolve_config(None, {"source": str(source)})
+    assert resolved.config.source == normalize_path(source)
+    assert isinstance(resolved.config.source, Path)
+    assert resolved.config.source.is_absolute()
+
+
+def test_relative_source_is_resolved_against_the_working_folder(source, monkeypatch) -> None:
+    monkeypatch.chdir(source.parent)
+    resolved = resolve_config(None, {"source": "project"})
+    assert resolved.config.source == normalize_path(source)
+
+
+def test_default_target_is_the_profile_output_inside_the_source(source) -> None:
+    resolved = resolve_config(None, {"source": source})
+    assert resolved.config.target == resolved.config.source / DEFAULT_OUTPUT_NAME
+
+
+def test_default_target_follows_the_output_name_of_the_profile(source) -> None:
+    profile = Profile("python", "dump", output_name="dump.txt")
+    resolved = resolve_config(None, {"source": source, "profile": profile})
+    assert resolved.config.target == resolved.config.source / "dump.txt"
+
+
+def test_given_target_is_normalized(source, monkeypatch) -> None:
+    monkeypatch.chdir(source)
+    resolved = resolve_config(None, {"source": source, "target": "out.md"})
+    assert resolved.config.target == normalize_path("out.md")
+    assert resolved.config.target.is_absolute()
+
+
+def test_other_fields_are_kept(source) -> None:
+    resolved = resolve_config(
+        None, {"source": source, "title": "My code", "dry_run": True, "overwrite": "unique", "add_tree": False}
+    )
+    assert resolved.config.title == "My code"
+    assert resolved.config.dry_run is True
+    assert resolved.config.overwrite == "unique"
+    assert resolved.config.add_tree is False
+
+
+# ---------------------------------------------------------------- profile and format
+
+def test_profile_key_gives_the_registered_profile(source) -> None:
+    registered = register_profile(Profile("python", "code"))
+    assert resolve_config(None, {"source": source, "profile": "python/code"}).profile is registered
+
+
+def test_profile_object_is_used_as_it_is(source) -> None:
+    profile = Profile("python", "unregistered")
+    assert resolve_config(None, {"source": source, "profile": profile}).profile is profile
+
+
+def test_format_of_the_profile_is_the_default(source) -> None:
+    profile = Profile("python", "plain-one", format="plain")
+    assert resolve_config(None, {"source": source, "profile": profile}).format == "plain"
+
+
+def test_format_of_the_config_wins_over_the_profile(source) -> None:
+    profile = Profile("python", "plain-one", format="plain")
+    assert resolve_config(None, {"source": source, "profile": profile, "format": "markdown"}).format == "markdown"
+
+
+def test_unknown_profile_gives_a_not_found_card(source, subtests) -> None:
+    assert_exception_function(
+        subtests,
+        lambda key: resolve_config(None, {"source": source, "profile": key}),
+        invalid_params=("python/missing",),
+        valid_params=("generic/all",),
+        exception_type=NotFoundError,
+        error_name="EXTRACTOR_PROFILE_NOT_FOUND",
+        value="python/missing",
+        verbose=False,
+    )
+
+
+def test_unregistered_format_of_the_config_gives_a_config_invalid_card(source, subtests) -> None:
+    assert_exception_function(
+        subtests,
+        lambda name: resolve_config(None, {"source": source, "format": name}),
+        invalid_params=("pdf",),
+        valid_params=("plain",),
+        exception_type=ParamError,
+        error_name="EXTRACTOR_CONFIG_INVALID",
+        label="parameter 'format'",
+        value="pdf",
+        problem="No renderer is registered for the format 'pdf'.",
+        verbose=False,
+    )
+
+
+def test_unregistered_format_of_the_profile_is_found_too(source, subtests) -> None:
+    profile = Profile("python", "pdf-one", format="pdf")
+    assert_exception_function(
+        subtests,
+        lambda: resolve_config(None, {"source": source, "profile": profile}),
+        invalid_params=(),
+        exception_type=ParamError,
+        error_name="EXTRACTOR_CONFIG_INVALID",
+        value="pdf",
+        verbose=False,
+    )
+
+
+# ---------------------------------------------------------------- the source
+
+def test_missing_source_folder_gives_a_not_found_card(tmp_path, subtests) -> None:
+    missing = tmp_path / "missing"
+    assert_exception_function(
+        subtests,
+        lambda path: resolve_config(None, {"source": path}),
+        invalid_params=(missing,),
+        valid_params=(tmp_path,),
+        exception_type=NotFoundError,
+        error_name="EXTRACTOR_SOURCE_NOT_FOUND",
+        label=f"source '{normalize_path(missing)}'",
+        value=str(normalize_path(missing)),
+        verbose=False,
+    )
+
+
+def test_a_file_is_not_a_source(tmp_path, subtests) -> None:
+    file = tmp_path / "a.txt"
+    file.write_text("x", encoding="utf-8")
+    assert_exception_function(
+        subtests,
+        lambda path: resolve_config(None, {"source": path}),
+        invalid_params=(file,),
+        exception_type=NotFoundError,
+        error_name="EXTRACTOR_SOURCE_NOT_FOUND",
+        verbose=False,
+    )
+
+
+# ---------------------------------------------------------------- parameters that are not config fields
+
+def test_the_known_parameters_are_exactly_the_config_fields() -> None:
+    """The set of fields is the public list of parameters of extract(); a change must be a deliberate one."""
+    assert tuple(sorted(field.name for field in dataclasses.fields(ExtractionConfig))) == CONFIG_FIELDS
+
+
+def test_unknown_parameter_gives_a_config_invalid_card(source, subtests) -> None:
+    assert_exception_function(
+        subtests,
+        lambda overrides: resolve_config(None, overrides),
+        invalid_params=({"source": source, "sourc": 1},),
+        valid_params=({"source": source},),
+        exception_type=ParamError,
+        error_name="EXTRACTOR_CONFIG_INVALID",
+        label="extraction parameters",
+        value=["sourc"],
+        problem="Unknown parameter(s): sourc.",
+        expected="Only these parameters: " + ", ".join(CONFIG_FIELDS) + ".",
+        verbose=False,
+    )
+
+
+def test_every_unknown_parameter_is_named_sorted(source, subtests) -> None:
+    assert_exception_function(
+        subtests,
+        lambda overrides: resolve_config(None, overrides),
+        invalid_params=({"source": source, "zeta": 1, "alpha": 2},),
+        exception_type=ParamError,
+        error_name="EXTRACTOR_CONFIG_INVALID",
+        value=["alpha", "zeta"],
+        problem="Unknown parameter(s): alpha, zeta.",
+        verbose=False,
+    )
+
+
+def test_unknown_parameter_is_found_even_with_a_ready_config(source) -> None:
+    with pytest.raises(ParamError):
+        resolve_config(ExtractionConfig(source=source), {"typo": 1})
+
+
+def test_unknown_parameter_is_reported_before_a_missing_source(subtests) -> None:
+    assert_exception_function(
+        subtests,
+        lambda overrides: resolve_config(None, overrides),
+        invalid_params=({"typo": 1},),
+        exception_type=ParamError,
+        error_name="EXTRACTOR_CONFIG_INVALID",
+        label="extraction parameters",
+        verbose=False,
+    )
+
+
+# ---------------------------------------------------------------- no config and no source
+
+@pytest.mark.parametrize("overrides", [{}, {"dry_run": True}, {"title": "T"}])
+def test_no_config_and_no_source_gives_a_config_invalid_card(subtests, overrides) -> None:
+    assert_exception_function(
+        subtests,
+        lambda values: resolve_config(None, values),
+        invalid_params=(overrides,),
+        exception_type=ParamError,
+        error_name="EXTRACTOR_CONFIG_INVALID",
+        label="parameter 'source'",
+        value=None,
+        problem="No config and no 'source' were given.",
+        expected="An ExtractionConfig, or at least source='path/to/folder'.",
+        how_to_fix="Pass a config, or pass source=... as a keyword.",
+        verbose=False,
+    )
+
+
+# ---------------------------------------------------------------- a ready config with overrides
+
+def test_ready_config_without_overrides_is_resolved_as_it_is(source) -> None:
+    config = ExtractionConfig(source=source, title="T")
+    resolved = resolve_config(config, {})
+    assert resolved.config.title == "T"
+    assert resolved.config.source == normalize_path(source)
+
+
+def test_overrides_change_the_ready_config(source) -> None:
+    config = ExtractionConfig(source=source, dry_run=False, title="T")
+    resolved = resolve_config(config, {"dry_run": True})
+    assert resolved.config.dry_run is True
+    assert resolved.config.title == "T"
+
+
+def test_ready_config_itself_is_not_changed(source) -> None:
+    config = ExtractionConfig(source=source)
+    resolve_config(config, {"dry_run": True})
+    assert config.dry_run is False
+    assert config.source == source
+
+
+def test_a_bad_override_is_rejected_like_a_bad_config_value(source) -> None:
+    with pytest.raises(ValidationError):
+        resolve_config(ExtractionConfig(source=source), {"overwrite": "force"})
+
+
+def test_a_bad_value_without_a_config_is_rejected_too(source) -> None:
+    with pytest.raises(ValidationError):
+        resolve_config(None, {"source": source, "overwrite": "force"})
+
+
+def test_the_source_can_be_overridden(source, tmp_path) -> None:
+    other = tmp_path / "other"
+    other.mkdir()
+    resolved = resolve_config(ExtractionConfig(source=source), {"source": other})
+    assert resolved.config.source == normalize_path(other)
+
+
+# >>> tests/logic/select/test_select_sources.py
+
+from pathlib import Path
+from unittest.mock import MagicMock
+import pytest
+from simplibs.file import IGNORE_DRAFTS
+from simplibs.path import DEFAULT_IGNORE_NAMES, normalize_path
+from simplibs.rules import IsTyping, Rule
+from simplibs.extractor.definitions import Profile
+from simplibs.extractor.logic.select import resolve_config, select_sources
+
+ALWAYS = IsTyping(Path)       # every relative path is a Path: always true
+NEVER = ~IsTyping(Path)       # always false
+
+PROJECT_FILES = {"a.py", "b.txt", "sub/c.py", "sub/deep/d.md"}
+
+
+def _build(root: Path, with_housekeeping: bool = True) -> Path:
+    """A small project; the folders git and Python leave behind are optional."""
+    for name in PROJECT_FILES:
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"text of {name}\n", encoding="utf-8")
+    if with_housekeeping:
+        (root / ".git").mkdir()
+        (root / ".git" / "config").write_text("x\n", encoding="utf-8")
+        (root / "__pycache__").mkdir()
+        (root / "__pycache__" / "x.pyc").write_text("x\n", encoding="utf-8")
+    return root
+
+
+@pytest.fixture
+def project(tmp_path) -> Path:
+    root = tmp_path / "project"
+    root.mkdir()
+    return _build(root)
+
+
+def _select(root: Path, **overrides) -> list[Path]:
+    return select_sources(resolve_config(None, {"source": root, **overrides}))
+
+
+def _relatives(root: Path, selected: list[Path]) -> set[str]:
+    base = normalize_path(root)
+    return {path.relative_to(base).as_posix() for path in selected}
+
+
+@pytest.fixture
+def needs_standard_ignores():
+    """The housekeeping folders of the fixture are only ignored if the path library ignores them by default."""
+    if not {".git", "__pycache__"} <= (DEFAULT_IGNORE_NAMES | IGNORE_DRAFTS):
+        pytest.skip("'.git' and '__pycache__' are not in the default ignore names of simplibs-path")
+
+
+# ---------------------------------------------------------------- what is collected
+
+def test_every_text_file_of_the_project_is_selected(project, needs_standard_ignores) -> None:
+    assert _relatives(project, _select(project)) == PROJECT_FILES
+
+
+def test_paths_are_absolute(project, needs_standard_ignores) -> None:
+    assert all(path.is_absolute() for path in _select(project))
+
+
+def test_result_is_sorted(project, needs_standard_ignores) -> None:
+    selected = _select(project)
+    assert selected == sorted(selected)
+
+
+def test_result_is_a_list_of_paths(project, needs_standard_ignores) -> None:
+    selected = _select(project)
+    assert isinstance(selected, list)
+    assert all(isinstance(path, Path) for path in selected)
+
+
+def test_an_empty_folder_selects_nothing(tmp_path) -> None:
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert _select(empty) == []
+
+
+def test_recursive_false_takes_only_the_top_level(project, needs_standard_ignores) -> None:
+    assert _relatives(project, _select(project, recursive=False)) == {"a.py", "b.txt"}
+
+
+# ---------------------------------------------------------------- ignore names
+
+def test_housekeeping_folders_are_skipped_by_default(project, needs_standard_ignores) -> None:
+    relatives = _relatives(project, _select(project))
+    assert not any(name.startswith((".git/", "__pycache__/")) for name in relatives)
+
+
+def test_own_ignore_names_replace_the_default(project) -> None:
+    """With a custom set the default is gone: `sub` is skipped, but `.git` and `__pycache__` are read."""
+    relatives = _relatives(project, _select(project, ignore_names=frozenset({"sub"})))
+    assert relatives == {"a.py", "b.txt", ".git/config", "__pycache__/x.pyc"}
+
+
+def test_empty_ignore_names_skip_nothing(project) -> None:
+    relatives = _relatives(project, _select(project, ignore_names=frozenset()))
+    assert relatives == PROJECT_FILES | {".git/config", "__pycache__/x.pyc"}
+
+
+def test_a_file_name_can_be_ignored_too(project, needs_standard_ignores) -> None:
+    relatives = _relatives(project, _select(project, ignore_names=frozenset({"b.txt"})))
+    assert "b.txt" not in relatives
+    assert "a.py" in relatives
+
+
+# ---------------------------------------------------------------- the output and skip_paths
+
+def test_default_output_is_never_selected(project, needs_standard_ignores) -> None:
+    (project / "extraction.md").write_text("old output\n", encoding="utf-8")
+    assert "extraction.md" not in _relatives(project, _select(project))
+
+
+def test_output_named_by_the_profile_is_never_selected(project, needs_standard_ignores) -> None:
+    (project / "dump.txt").write_text("old output\n", encoding="utf-8")
+    profile = Profile("python", "dump", output_name="dump.txt")
+    relatives = _relatives(project, _select(project, profile=profile))
+    assert "dump.txt" not in relatives
+
+
+def test_given_target_inside_the_source_is_never_selected(project, needs_standard_ignores) -> None:
+    (project / "sub" / "result.md").write_text("old output\n", encoding="utf-8")
+    relatives = _relatives(project, _select(project, target=project / "sub" / "result.md"))
+    assert "sub/result.md" not in relatives
+    assert "sub/c.py" in relatives
+
+
+def test_other_output_file_in_the_source_is_still_selected(project, needs_standard_ignores) -> None:
+    """Only the file this run writes is banned; a different old extraction is just a text file."""
+    (project / "extraction.md").write_text("old output\n", encoding="utf-8")
+    relatives = _relatives(project, _select(project, target=project / "sub" / "result.md"))
+    assert "extraction.md" in relatives
+
+
+def test_target_outside_the_source_changes_nothing(project, tmp_path, needs_standard_ignores) -> None:
+    relatives = _relatives(project, _select(project, target=tmp_path / "out.md"))
+    assert relatives == PROJECT_FILES
+
+
+@pytest.mark.parametrize("as_text", [False, True])
+def test_skip_paths_are_never_selected(project, needs_standard_ignores, as_text) -> None:
+    skipped = project / "sub" / "c.py"
+    relatives = _relatives(project, _select(project, skip_paths=(str(skipped) if as_text else skipped,)))
+    assert relatives == PROJECT_FILES - {"sub/c.py"}
+
+
+def test_several_skip_paths(project, needs_standard_ignores) -> None:
+    relatives = _relatives(project, _select(project, skip_paths=(project / "a.py", project / "b.txt")))
+    assert relatives == PROJECT_FILES - {"a.py", "b.txt"}
+
+
+def test_skip_path_that_does_not_exist_is_harmless(project, needs_standard_ignores) -> None:
+    assert _relatives(project, _select(project, skip_paths=(project / "nothing.py",))) == PROJECT_FILES
+
+
+# ---------------------------------------------------------------- the rules (wiring only: AND / OR)
+
+@pytest.mark.parametrize(
+    "overrides, expected_all",
+    [
+        ({}, True),                                   # no rules at all
+        ({"include": ALWAYS}, True),
+        ({"include": NEVER}, False),
+        ({"exclude": ALWAYS}, False),
+        ({"exclude": NEVER}, True),
+        ({"include": ALWAYS, "exclude": NEVER}, True),
+        ({"include": ALWAYS, "exclude": ALWAYS}, False),   # exclude wins over include
+        ({"include": NEVER, "exclude": NEVER}, False),
+    ],
+)
+def test_rules_of_the_config(project, needs_standard_ignores, overrides, expected_all) -> None:
+    relatives = _relatives(project, _select(project, **overrides))
+    assert relatives == (PROJECT_FILES if expected_all else set())
+
+
+@pytest.mark.parametrize(
+    "profile_include, config_include, expected_all",
+    [
+        (ALWAYS, ALWAYS, True),
+        (ALWAYS, NEVER, False),    # the config can only narrow ...
+        (NEVER, ALWAYS, False),    # ... and cannot widen what the profile took
+        (NEVER, NEVER, False),
+        (ALWAYS, None, True),
+        (None, ALWAYS, True),
+        (NEVER, None, False),
+        (None, NEVER, False),
+    ],
+)
+def test_include_of_profile_and_config_are_combined_by_and(
+    project, needs_standard_ignores, profile_include, config_include, expected_all
+) -> None:
+    profile = Profile("t", "x", include=profile_include)
+    relatives = _relatives(project, _select(project, profile=profile, include=config_include))
+    assert relatives == (PROJECT_FILES if expected_all else set())
+
+
+@pytest.mark.parametrize(
+    "profile_exclude, config_exclude, expected_all",
+    [
+        (NEVER, NEVER, True),
+        (ALWAYS, NEVER, False),    # either one is enough to drop a file
+        (NEVER, ALWAYS, False),
+        (ALWAYS, ALWAYS, False),
+        (ALWAYS, None, False),
+        (None, ALWAYS, False),
+        (NEVER, None, True),
+        (None, NEVER, True),
+    ],
+)
+def test_exclude_of_profile_and_config_are_combined_by_or(
+    project, needs_standard_ignores, profile_exclude, config_exclude, expected_all
+) -> None:
+    profile = Profile("t", "x", exclude=profile_exclude)
+    relatives = _relatives(project, _select(project, profile=profile, exclude=config_exclude))
+    assert relatives == (PROJECT_FILES if expected_all else set())
+
+
+# ---------------------------------------------------------------- the rules see the relative path
+
+def _spy() -> tuple[MagicMock, list]:
+    """A rule that records what it is asked and passes everything."""
+    seen: list = []
+    rule = MagicMock(spec=Rule)
+    rule.side_effect = lambda path: seen.append(path) or True
+    return rule, seen
+
+
+@pytest.mark.parametrize("parents", [(), ("tests",), ("a", "src", "tests")])
+def test_include_rule_gets_the_path_relative_to_the_source(tmp_path, parents) -> None:
+    """Where the project lies on the disk must not matter - a project inside a folder called `tests` is not dropped."""
+    root = tmp_path.joinpath(*parents, "project")
+    root.mkdir(parents=True)
+    _build(root, with_housekeeping=False)
+    rule, seen = _spy()
+
+    selected = _select(root, profile=Profile("t", "x", include=rule))
+
+    assert {Path(path).as_posix() for path in seen} == PROJECT_FILES
+    assert all(not Path(path).is_absolute() for path in seen)
+    assert _relatives(root, selected) == PROJECT_FILES
+
+
+def test_exclude_rule_gets_the_path_relative_to_the_source(tmp_path) -> None:
+    root = tmp_path / "tests" / "project"
+    root.mkdir(parents=True)
+    _build(root, with_housekeeping=False)
+    rule, seen = _spy()
+    rule.side_effect = lambda path: seen.append(path) or False
+
+    selected = _select(root, profile=Profile("t", "x", exclude=rule))
+
+    assert {Path(path).as_posix() for path in seen} == PROJECT_FILES
+    assert _relatives(root, selected) == PROJECT_FILES
+
+
+def test_the_output_and_skipped_files_are_not_shown_to_the_rules(tmp_path) -> None:
+    """They are dropped before any rule runs."""
+    root = tmp_path / "project"
+    root.mkdir()
+    _build(root, with_housekeeping=False)
+    (root / "extraction.md").write_text("old\n", encoding="utf-8")
+    rule, seen = _spy()
+
+    _select(root, profile=Profile("t", "x", include=rule), skip_paths=(root / "a.py",))
+
+    assert {Path(path).as_posix() for path in seen} == PROJECT_FILES - {"a.py"}

@@ -1,0 +1,962 @@
+# >>> tests/actions/test_PythonOutline.py
+import ast
+import pytest
+from simplibs.actions import Action
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ParamError, ValidationError
+from simplibs.extractor_python.actions import PythonOutline
+from simplibs.extractor_python.logic import python_outline
+
+SAMPLES = [
+    "def f(a, b=1):\n    return a\n",
+    '@dec\nclass A(B):\n    """The class."""\n    def m(self, a: int = 1) -> str:\n        """Do it."""\n        return ""\n',
+    "x = 1\nimport os\n",
+    "",
+]
+
+
+def test_the_action_contract(subtests) -> None:
+    assert_action(
+        subtests,
+        PythonOutline(),
+        valid_values=["def f(a):\n    return a\n", "class A:\n    x = 1\n", "x = 1\n"],
+        expected_outputs=["def f(a): ...\n", "class A: ...\n", ""],
+        invalid_values=[5, None, "def f(:\n"],
+        expected_exception_type=[ValidationError, ValidationError, ParamError],
+        expected_input_type=str,
+        expected_output_type=str,
+        verbose=False,
+    )
+
+
+def test_is_an_action() -> None:
+    assert isinstance(PythonOutline(), Action)
+
+
+def test_the_class_has_the_agreed_name() -> None:
+    assert type(PythonOutline()).__name__ == "PythonOutline"
+
+
+@pytest.mark.parametrize("text", SAMPLES)
+@pytest.mark.parametrize("docstrings", [True, False])
+def test_does_what_the_function_does(text, docstrings) -> None:
+    assert PythonOutline(docstrings=docstrings)(text) == python_outline(text, docstrings=docstrings)
+
+
+def test_the_docstrings_are_on_by_default() -> None:
+    text = 'def f():\n    """Do it."""\n'
+    assert PythonOutline()(text) == "def f(): ...  # Do it.\n"
+    assert PythonOutline(docstrings=False)(text) == "def f(): ...\n"
+
+
+def test_a_text_that_does_not_parse_is_a_card_by_default() -> None:
+    with pytest.raises(ParamError):
+        PythonOutline()("def f(:\n")
+
+
+def test_on_error_keep_gives_the_whole_text_back() -> None:
+    assert PythonOutline(on_error="keep")("def f(:\n") == "def f(:\n"
+
+
+@pytest.mark.parametrize("options", [{"on_error": "ignore"}, {"on_error": 5}, {"docstrings": "yes"}, {"docstrings": None}])
+def test_a_wrong_option_is_refused(options) -> None:
+    """Whether the card comes on construction or on the first call is the business of `create_action`."""
+    with pytest.raises(ValidationError):
+        PythonOutline(**options)("def f(): ...\n")
+
+
+def test_an_unknown_option_is_refused() -> None:
+    with pytest.raises(TypeError):
+        PythonOutline(colour="red")  # type: ignore[call-arg]
+
+
+def test_the_result_can_be_chained_further() -> None:
+    chained = PythonOutline(docstrings=False) >> PythonOutline(docstrings=False)
+    assert isinstance(chained, Action)
+    assert chained("def f(a):\n    return a\n") == "def f(a): ...\n"
+
+
+def test_the_output_is_valid_python() -> None:
+    for text in SAMPLES:
+        ast.parse(PythonOutline()(text))
+
+
+# >>> tests/actions/test_RemovePythonComments.py
+import pytest
+from simplibs.actions import Action
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ParamError, ValidationError
+from simplibs.extractor_python.actions import RemovePythonComments, RemovePythonImports
+from simplibs.extractor_python.logic import remove_python_comments, remove_python_imports
+
+SAMPLES = [
+    "x = 1  # note\n",
+    "# only\nx = 1\n",
+    "def f():\n    # c\n    return 1\n",
+    'x = "a # b"  # real\n',
+    "x = [\n    1,  # one\n    2,\n]\n",
+    "",
+]
+
+
+def test_the_action_contract(subtests) -> None:
+    assert_action(
+        subtests,
+        RemovePythonComments(),
+        valid_values=["x = 1  # note\n", "# only\nx = 1\n", 'x = "a # b"\n', ""],
+        expected_outputs=["x = 1\n", "x = 1\n", 'x = "a # b"\n', ""],
+        invalid_values=[5, None, "x = (\n# c\n"],
+        expected_exception_type=[ValidationError, ValidationError, ParamError],
+        expected_input_type=str,
+        expected_output_type=str,
+        verbose=False,
+    )
+
+
+def test_is_an_action() -> None:
+    assert isinstance(RemovePythonComments(), Action)
+
+
+def test_the_class_has_the_agreed_name() -> None:
+    assert type(RemovePythonComments()).__name__ == "RemovePythonComments"
+
+
+@pytest.mark.parametrize("text", SAMPLES)
+def test_does_what_the_function_does(text) -> None:
+    assert RemovePythonComments()(text) == remove_python_comments(text)
+
+
+def test_a_text_that_cannot_be_read_is_a_card_by_default() -> None:
+    with pytest.raises(ParamError):
+        RemovePythonComments()("x = (\n")
+
+
+def test_on_error_keep_gives_the_text_back() -> None:
+    assert RemovePythonComments(on_error="keep")("x = (\n# c\n") == "x = (\n# c\n"
+
+
+@pytest.mark.parametrize("options", [{"on_error": "ignore"}, {"on_error": 5}, {"on_error": None}])
+def test_a_wrong_option_is_refused(options) -> None:
+    with pytest.raises(ValidationError):
+        RemovePythonComments(**options)("x = 1\n")
+
+
+def test_an_unknown_option_is_refused() -> None:
+    with pytest.raises(TypeError):
+        RemovePythonComments(colour="red")  # type: ignore[call-arg]
+
+
+def test_two_actions_chain_with_the_right_shift() -> None:
+    chained = RemovePythonComments() >> RemovePythonImports()
+    assert isinstance(chained, Action)
+    text = "import os  # the os\nx = 1  # one\n"
+    assert chained(text) == remove_python_imports(remove_python_comments(text))
+    assert chained(text) == "x = 1\n"
+
+
+# >>> tests/actions/test_RemovePythonDecorators.py
+import pytest
+from simplibs.actions import Action
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ParamError, ValidationError
+from simplibs.extractor_python.actions import RemovePythonDecorators
+from simplibs.extractor_python.logic import remove_python_decorators
+
+SAMPLES = [
+    "@dec\ndef f(): ...\n",
+    "@a\n@b(1)\nclass A: ...\n",
+    "class A:\n    @property\n    def p(self): ...\n",
+    "x = a @ b\n",
+    "",
+]
+
+
+def test_the_action_contract(subtests) -> None:
+    assert_action(
+        subtests,
+        RemovePythonDecorators(),
+        valid_values=["@dec\ndef f(): ...\n", "class A:\n    @property\n    def p(self): ...\n", "x = a @ b\n", ""],
+        expected_outputs=["def f(): ...\n", "class A:\n    def p(self): ...\n", "x = a @ b\n", ""],
+        invalid_values=[5, None, "@dec\ndef f(:\n"],
+        expected_exception_type=[ValidationError, ValidationError, ParamError],
+        expected_input_type=str,
+        expected_output_type=str,
+        verbose=False,
+    )
+
+
+def test_is_an_action() -> None:
+    assert isinstance(RemovePythonDecorators(), Action)
+
+
+def test_the_class_has_the_agreed_name() -> None:
+    assert type(RemovePythonDecorators()).__name__ == "RemovePythonDecorators"
+
+
+@pytest.mark.parametrize("text", SAMPLES)
+def test_does_what_the_function_does(text) -> None:
+    assert RemovePythonDecorators()(text) == remove_python_decorators(text)
+
+
+def test_a_text_that_cannot_be_read_is_a_card_by_default() -> None:
+    with pytest.raises(ParamError):
+        RemovePythonDecorators()("def f(:\n")
+
+
+def test_on_error_keep_gives_the_text_back() -> None:
+    assert RemovePythonDecorators(on_error="keep")("@dec\ndef f(:\n") == "@dec\ndef f(:\n"
+
+
+@pytest.mark.parametrize("options", [{"on_error": "ignore"}, {"on_error": 5}, {"on_error": None}])
+def test_a_wrong_option_is_refused(options) -> None:
+    with pytest.raises(ValidationError):
+        RemovePythonDecorators(**options)("x = 1\n")
+
+
+def test_an_unknown_option_is_refused() -> None:
+    with pytest.raises(TypeError):
+        RemovePythonDecorators(colour="red")  # type: ignore[call-arg]
+
+
+# >>> tests/actions/test_RemovePythonDocstrings.py
+import pytest
+from simplibs.actions import Action
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ParamError, ValidationError
+from simplibs.extractor_python.actions import RemovePythonComments, RemovePythonDocstrings
+from simplibs.extractor_python.logic import remove_python_comments, remove_python_docstrings
+
+SAMPLES = [
+    '"""Module."""\nx = 1\n',
+    'def f():\n    """Doc."""\n    return 1\n',
+    'class A:\n    """Only a docstring."""\n',
+    "def f():\n    'one'\n    'two'\n",
+    "",
+]
+
+
+def test_the_action_contract(subtests) -> None:
+    assert_action(
+        subtests,
+        RemovePythonDocstrings(),
+        valid_values=['"""Module."""\nx = 1\n', 'def f():\n    """Doc."""\n    return 1\n', 'def f():\n    """Only."""\n', ""],
+        expected_outputs=["x = 1\n", "def f():\n    return 1\n", "def f():\n    pass\n", ""],
+        invalid_values=[5, None, 'def f(:\n    """Doc."""\n'],
+        expected_exception_type=[ValidationError, ValidationError, ParamError],
+        expected_input_type=str,
+        expected_output_type=str,
+        verbose=False,
+    )
+
+
+def test_is_an_action() -> None:
+    assert isinstance(RemovePythonDocstrings(), Action)
+
+
+def test_the_class_has_the_agreed_name() -> None:
+    assert type(RemovePythonDocstrings()).__name__ == "RemovePythonDocstrings"
+
+
+@pytest.mark.parametrize("text", SAMPLES)
+def test_does_what_the_function_does(text) -> None:
+    assert RemovePythonDocstrings()(text) == remove_python_docstrings(text)
+
+
+def test_a_text_that_cannot_be_read_is_a_card_by_default() -> None:
+    with pytest.raises(ParamError):
+        RemovePythonDocstrings()("def f(:\n")
+
+
+def test_on_error_keep_gives_the_text_back() -> None:
+    assert RemovePythonDocstrings(on_error="keep")("def f(:\n") == "def f(:\n"
+
+
+@pytest.mark.parametrize("options", [{"on_error": "ignore"}, {"on_error": 5}, {"on_error": None}])
+def test_a_wrong_option_is_refused(options) -> None:
+    with pytest.raises(ValidationError):
+        RemovePythonDocstrings(**options)("x = 1\n")
+
+
+def test_an_unknown_option_is_refused() -> None:
+    with pytest.raises(TypeError):
+        RemovePythonDocstrings(colour="red")  # type: ignore[call-arg]
+
+
+def test_comments_then_docstrings_in_one_pipeline() -> None:
+    chained = RemovePythonComments() >> RemovePythonDocstrings()
+    assert isinstance(chained, Action)
+    text = 'def f():\n    """Doc."""\n    # note\n    return 1\n'
+    assert chained(text) == remove_python_docstrings(remove_python_comments(text))
+    assert chained(text) == "def f():\n    return 1\n"
+
+
+# >>> tests/actions/test_RemovePythonImports.py
+import pytest
+from simplibs.actions import Action
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ParamError, ValidationError
+from simplibs.extractor_python.actions import RemovePythonImports
+from simplibs.extractor_python.logic import remove_python_imports
+
+SAMPLES = [
+    "import os\nx = 1\n",
+    "def f():\n    import os\n",
+    "try:\n    import a\nexcept ImportError:\n    import b\n",
+    "import a; x = 1\n",
+    "",
+]
+
+
+def test_the_action_contract(subtests) -> None:
+    assert_action(
+        subtests,
+        RemovePythonImports(),
+        valid_values=["import os\nx = 1\n", "def f():\n    import os\n", "x = 1; import a\n", ""],
+        expected_outputs=["x = 1\n", "def f():\n    pass\n", "x = 1\n", ""],
+        invalid_values=[5, None, "import os\nx = (\n"],
+        expected_exception_type=[ValidationError, ValidationError, ParamError],
+        expected_input_type=str,
+        expected_output_type=str,
+        verbose=False,
+    )
+
+
+def test_is_an_action() -> None:
+    assert isinstance(RemovePythonImports(), Action)
+
+
+def test_the_class_has_the_agreed_name() -> None:
+    assert type(RemovePythonImports()).__name__ == "RemovePythonImports"
+
+
+@pytest.mark.parametrize("text", SAMPLES)
+def test_does_what_the_function_does(text) -> None:
+    assert RemovePythonImports()(text) == remove_python_imports(text)
+
+
+def test_a_text_that_cannot_be_read_is_a_card_by_default() -> None:
+    with pytest.raises(ParamError):
+        RemovePythonImports()("x = (\n")
+
+
+def test_on_error_keep_gives_the_text_back() -> None:
+    assert RemovePythonImports(on_error="keep")("import os\nx = (\n") == "import os\nx = (\n"
+
+
+@pytest.mark.parametrize("options", [{"on_error": "ignore"}, {"on_error": 5}, {"on_error": None}])
+def test_a_wrong_option_is_refused(options) -> None:
+    with pytest.raises(ValidationError):
+        RemovePythonImports(**options)("x = 1\n")
+
+
+def test_an_unknown_option_is_refused() -> None:
+    with pytest.raises(TypeError):
+        RemovePythonImports(colour="red")  # type: ignore[call-arg]
+
+
+# >>> tests/presets/test_PYTHON_CLEAN.py
+import ast
+import pytest
+from simplibs.actions import Action
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ParamError, ValidationError
+from simplibs.extractor_python.presets import PYTHON_CLEAN
+
+SOURCE = (
+    '"""Module doc."""\n'
+    "import os\n"
+    "\n"
+    "\n"
+    "def f(a):\n"
+    '    """Doc."""\n'
+    "    # note\n"
+    "    return os.getcwd() + a  # tail\n"
+)
+
+
+def _body(text: str) -> str:
+    """The text without the line breaks around it: the preset may or may not keep the final one."""
+    return text.strip("\n")
+
+
+def test_is_an_action() -> None:
+    assert isinstance(PYTHON_CLEAN, Action)
+
+
+def test_the_errors_of_the_first_steps_come_through(subtests) -> None:
+    assert_action(
+        subtests,
+        PYTHON_CLEAN,
+        invalid_values=[5, None, "x = (\n"],
+        expected_exception_type=[ValidationError, ValidationError, ParamError],
+        deep_check=False,
+        verbose=False,
+    )
+
+
+def test_comments_and_docstrings_go_and_the_imports_stay() -> None:
+    result = PYTHON_CLEAN(SOURCE)
+    assert "#" not in result
+    assert "Doc" not in result
+    assert "import os" in result
+    assert _body(result) == "import os\n\ndef f(a):\n    return os.getcwd() + a"
+
+
+def test_the_syntax_tree_is_the_original_without_its_docstrings() -> None:
+    tree = ast.parse(SOURCE)
+    tree.body = tree.body[1:]                      # the module docstring
+    tree.body[1].body = tree.body[1].body[1:]      # the docstring of `f`
+    assert ast.dump(ast.parse(PYTHON_CLEAN(SOURCE))) == ast.dump(tree)
+
+
+def test_a_run_of_blank_lines_becomes_one_blank_line_not_none() -> None:
+    result = PYTHON_CLEAN("x = 1\n\n\n\n# c\n\n\ny = 2\n")
+    assert "\n\n\n" not in result
+    assert "x = 1\n\ny = 2" in result
+
+
+def test_the_code_stays_in_paragraphs() -> None:
+    result = PYTHON_CLEAN("def a():\n    return 1\n\n\ndef b():\n    return 2\n")
+    assert "return 1\n\ndef b()" in result
+
+
+def test_a_text_that_needs_nothing_stays_as_it_is() -> None:
+    text = "def f(a):\n    return a\n"
+    assert _body(PYTHON_CLEAN(text)) == _body(text)
+
+
+def test_an_empty_text_stays_empty() -> None:
+    assert PYTHON_CLEAN("").strip() == ""
+
+
+@pytest.mark.parametrize("text", [SOURCE, "x = 1  # c\n\n\n\ny = 2\n", "def f():\n    '''Doc.'''\n"])
+def test_a_second_run_changes_nothing(text) -> None:
+    once = PYTHON_CLEAN(text)
+    assert PYTHON_CLEAN(once) == once
+
+
+def test_a_hash_inside_a_string_is_kept() -> None:
+    assert 'x = "a # b"' in PYTHON_CLEAN('x = "a # b"  # real\n')
+
+
+# >>> tests/presets/test_PYTHON_NO_IMPORTS.py
+import pytest
+from simplibs.actions import Action
+from simplibs.actions.testing import assert_action
+from simplibs.exception import ParamError, ValidationError
+from simplibs.extractor_python.presets import PYTHON_NO_IMPORTS
+
+SOURCE = (
+    "import os\n"
+    "from a import b\n"
+    "\n"
+    "@dec\n"
+    "def f(a):\n"
+    '    """Doc."""\n'
+    "\n"
+    "    # c\n"
+    "    return a  # tail\n"
+)
+
+
+def _body(text: str) -> str:
+    """The text without the line breaks around it: the preset may or may not keep the final one."""
+    return text.strip("\n")
+
+
+def test_is_an_action() -> None:
+    assert isinstance(PYTHON_NO_IMPORTS, Action)
+
+
+def test_the_errors_of_the_first_steps_come_through(subtests) -> None:
+    assert_action(
+        subtests,
+        PYTHON_NO_IMPORTS,
+        invalid_values=[5, None, "x = (\n"],
+        expected_exception_type=[ValidationError, ValidationError, ParamError],
+        deep_check=False,
+        verbose=False,
+    )
+
+
+def test_only_the_logic_is_left() -> None:
+    assert _body(PYTHON_NO_IMPORTS(SOURCE)) == "def f(a):\n    return a"
+
+
+def test_nothing_of_the_wiring_is_left() -> None:
+    result = PYTHON_NO_IMPORTS(SOURCE)
+    assert "import" not in result
+    assert "@" not in result
+    assert "#" not in result
+    assert "Doc" not in result
+
+
+def test_there_are_no_blank_lines_at_all() -> None:
+    result = PYTHON_NO_IMPORTS("import os\n\n\nx = 1\n\n\n\ny = 2\n")
+    assert "\n\n" not in result.strip("\n")
+    assert _body(result) == "x = 1\ny = 2"
+
+
+def test_a_class_keeps_its_methods() -> None:
+    text = 'import os\n\nclass A:\n    """Doc."""\n\n    @property\n    def p(self):\n        return 1\n'
+    assert _body(PYTHON_NO_IMPORTS(text)) == "class A:\n    def p(self):\n        return 1"
+
+
+def test_a_function_that_had_only_a_docstring_gets_a_pass() -> None:
+    assert _body(PYTHON_NO_IMPORTS('def f():\n    """Only."""\n')) == "def f():\n    pass"
+
+
+def test_a_block_that_had_only_an_import_gets_a_pass() -> None:
+    assert _body(PYTHON_NO_IMPORTS("try:\n    import a\nexcept ImportError:\n    pass\n")) == (
+        "try:\n    pass\nexcept ImportError:\n    pass"
+    )
+
+
+def test_blank_lines_inside_a_multi_line_string_go_too() -> None:
+    """Known and written down in the design notes: `COMPACT` does not know about strings."""
+    assert _body(PYTHON_NO_IMPORTS('x = """a\n\nb"""\n')) == 'x = """a\nb"""'
+
+
+@pytest.mark.parametrize("text", [SOURCE, "import a\n\n\nx = 1  # c\n", "@dec\nclass A:\n    '''Doc.'''\n"])
+def test_a_second_run_changes_nothing(text) -> None:
+    once = PYTHON_NO_IMPORTS(text)
+    assert PYTHON_NO_IMPORTS(once) == once
+
+
+def test_an_empty_text_stays_empty() -> None:
+    assert PYTHON_NO_IMPORTS("").strip() == ""
+
+
+# >>> tests/profiles/test_PYTHON_CODE_CLEAN.py
+import pytest
+from simplibs.exception import ParamError
+from simplibs.extractor import Profile
+from simplibs.extractor.testing import assert_profile
+from simplibs.extractor_python.presets import PYTHON_CLEAN
+from simplibs.extractor_python.profiles import PYTHON_CODE_CLEAN
+
+
+def test_is_a_profile() -> None:
+    assert isinstance(PYTHON_CODE_CLEAN, Profile)
+
+
+def test_profile_contract(subtests) -> None:
+    assert_profile(
+        subtests,
+        PYTHON_CODE_CLEAN,
+        expected_key="python/code-clean",
+        expected_output_name="python_code_clean.md",
+        expected_format="markdown",
+        included=(
+            "a.py",
+            "pkg/a.py",
+            "pkg/__init__.py",
+            "pkg/__main__.py",
+            "latest_data.py",
+            "tests/test_a.py",
+            "setup.py",
+        ),
+        excluded=(
+            "README.md",
+            "pkg/a.txt",
+            "pkg/a.pyi",
+            ".hidden.py",
+            "pkg/.hidden.py",
+            "__pycache__/a.py",
+            "pkg/__pycache__/__init__.py",
+        ),
+        unchanged_suffixes=(".md", ".txt", ".pyi", ".js"),
+        verbose=False,
+    )
+
+
+def test_tests_and_configuration_are_included_here_unlike_in_src_clean() -> None:
+    assert PYTHON_CODE_CLEAN.exclude is None
+
+
+def test_only_the_python_suffix_has_steps() -> None:
+    assert set(PYTHON_CODE_CLEAN.steps) == {".py"}
+
+
+def test_the_python_suffix_uses_the_clean_preset() -> None:
+    assert PYTHON_CODE_CLEAN.steps[".py"] is PYTHON_CLEAN
+
+
+def test_a_file_is_cleaned() -> None:
+    result = PYTHON_CODE_CLEAN.steps[".py"]('import os\n"""Doc."""\nx = os.name  # c\n')
+    assert "#" not in result
+    assert "import os" in result
+    assert "x = os.name" in result
+
+
+def test_a_file_that_is_not_python_makes_its_step_raise() -> None:
+    """The extractor turns it into an `error` of that one file; the others go on."""
+    with pytest.raises(ParamError):
+        PYTHON_CODE_CLEAN.steps[".py"]("def f(:\n")
+
+
+# >>> tests/profiles/test_PYTHON_CODE_NO_IMPORTS.py
+import pytest
+from simplibs.exception import ParamError
+from simplibs.extractor import Profile
+from simplibs.extractor.testing import assert_profile
+from simplibs.extractor_python.presets import PYTHON_NO_IMPORTS
+from simplibs.extractor_python.profiles import PYTHON_CODE_NO_IMPORTS
+
+
+def test_is_a_profile() -> None:
+    assert isinstance(PYTHON_CODE_NO_IMPORTS, Profile)
+
+
+def test_profile_contract(subtests) -> None:
+    assert_profile(
+        subtests,
+        PYTHON_CODE_NO_IMPORTS,
+        expected_key="python/code-no-imports",
+        expected_output_name="python_code_no_imports.md",
+        expected_format="markdown",
+        included=("a.py", "pkg/a.py", "pkg/__init__.py", "pkg/__main__.py", "tests/test_a.py", "setup.py"),
+        excluded=("README.md", "pkg/a.pyi", ".hidden.py", "__pycache__/a.py", "pkg/a.txt"),
+        unchanged_suffixes=(".md", ".txt", ".pyi", ".js"),
+        verbose=False,
+    )
+
+
+def test_nothing_is_excluded_by_a_second_rule() -> None:
+    assert PYTHON_CODE_NO_IMPORTS.exclude is None
+
+
+def test_only_the_python_suffix_has_steps() -> None:
+    assert set(PYTHON_CODE_NO_IMPORTS.steps) == {".py"}
+
+
+def test_the_python_suffix_uses_the_no_imports_preset() -> None:
+    assert PYTHON_CODE_NO_IMPORTS.steps[".py"] is PYTHON_NO_IMPORTS
+
+
+def test_a_file_is_reduced_to_its_logic() -> None:
+    result = PYTHON_CODE_NO_IMPORTS.steps[".py"]("import os\n\n@dec\ndef f(a):\n    return a  # c\n")
+    assert result.strip("\n") == "def f(a):\n    return a"
+
+
+def test_a_file_that_is_not_python_makes_its_step_raise() -> None:
+    with pytest.raises(ParamError):
+        PYTHON_CODE_NO_IMPORTS.steps[".py"]("def f(:\n")
+
+
+# >>> tests/profiles/test_PYTHON_DATA_ALL.py
+from simplibs.extractor import Profile
+from simplibs.extractor.testing import assert_profile
+from simplibs.extractor_python.profiles import PYTHON_DATA_ALL
+
+
+def test_is_a_profile() -> None:
+    assert isinstance(PYTHON_DATA_ALL, Profile)
+
+
+def test_profile_contract(subtests) -> None:
+    assert_profile(
+        subtests,
+        PYTHON_DATA_ALL,
+        expected_key="python/data-all",
+        expected_output_name="python_data_all.md",
+        expected_format="markdown",
+        included=("a.py", "pkg/a.py", "pkg/__init__.py", "pkg/__main__.py", "tests/test_a.py", "setup.py"),
+        excluded=("README.md", "pkg/a.pyi", ".hidden.py", "__pycache__/a.py", "pkg/a.txt"),
+        step_cases={".py": [("x = 1  # c\n", "x = 1  # c\n"), ("def f(:\n", "def f(:\n")]},
+        unchanged_suffixes=(".md", ".txt", ".js"),
+        verbose=False,
+    )
+
+
+def test_there_are_no_steps_at_all() -> None:
+    assert PYTHON_DATA_ALL.steps is None
+
+
+def test_nothing_is_excluded_by_a_second_rule() -> None:
+    assert PYTHON_DATA_ALL.exclude is None
+
+
+def test_a_file_that_is_not_python_cannot_fail_here() -> None:
+    """No step reads the text, so a broken file is output as it is."""
+    from simplibs.extractor.logic import apply_steps
+
+    assert apply_steps("def f(:\r\n", PYTHON_DATA_ALL.steps, ".py") == "def f(:\r\n"
+
+
+# >>> tests/profiles/test_PYTHON_OUTLINE.py
+import ast
+import pytest
+from simplibs.exception import ParamError
+from simplibs.extractor import Profile
+from simplibs.extractor.testing import assert_profile
+from simplibs.extractor_python.profiles import PYTHON_OUTLINE
+
+
+def test_is_a_profile() -> None:
+    assert isinstance(PYTHON_OUTLINE, Profile)
+
+
+def test_profile_contract(subtests) -> None:
+    assert_profile(
+        subtests,
+        PYTHON_OUTLINE,
+        expected_key="python/outline",
+        expected_output_name="python_outline.md",
+        expected_format="markdown",
+        included=("a.py", "pkg/a.py", "pkg/__init__.py", "pkg/__main__.py", "tests/test_a.py"),
+        excluded=("README.md", "pkg/a.pyi", ".hidden.py", "__pycache__/a.py", "pkg/a.txt"),
+        step_cases={
+            ".py": [
+                ("def f(a):\n    return a\n", "def f(a): ...\n"),
+                ("class A:\n    x = 1\n", "class A: ...\n"),
+                ('def f():\n    """Do it."""\n', "def f(): ...  # Do it.\n"),
+                ("x = 1\n", ""),
+            ]
+        },
+        unchanged_suffixes=(".md", ".txt", ".js"),
+        cover_all_suffixes=True,
+        verbose=False,
+    )
+
+
+def test_only_the_python_suffix_has_steps() -> None:
+    assert set(PYTHON_OUTLINE.steps) == {".py"}
+
+
+def test_the_first_line_of_each_docstring_is_kept_as_a_comment() -> None:
+    result = PYTHON_OUTLINE.steps[".py"]('class A:\n    """The class."""\n    def m(self):\n        """Do it."""\n')
+    assert result == "class A:  # The class.\n    def m(self): ...  # Do it.\n"
+
+
+def test_each_file_is_valid_python_again() -> None:
+    ast.parse(PYTHON_OUTLINE.steps[".py"]('@dec\nclass A(B):\n    def m(self, a: int = 1) -> str:\n        return ""\n'))
+
+
+def test_a_file_that_is_not_python_makes_its_step_raise() -> None:
+    with pytest.raises(ParamError):
+        PYTHON_OUTLINE.steps[".py"]("def f(:\n")
+
+
+# >>> tests/profiles/test_PYTHON_SRC_CLEAN.py
+import pytest
+from simplibs.exception import ParamError
+from simplibs.extractor import Profile
+from simplibs.extractor.testing import assert_profile
+from simplibs.extractor_python.file_rules import PYTHON_STRICT_EXCLUDE
+from simplibs.extractor_python.presets import PYTHON_CLEAN
+from simplibs.extractor_python.profiles import PYTHON_SRC_CLEAN
+
+
+def test_is_a_profile() -> None:
+    assert isinstance(PYTHON_SRC_CLEAN, Profile)
+
+
+def test_profile_contract(subtests) -> None:
+    assert_profile(
+        subtests,
+        PYTHON_SRC_CLEAN,
+        expected_key="python/src-clean",
+        expected_output_name="python_src_clean.md",
+        expected_format="markdown",
+        included=("a.py", "pkg/a.py", "pkg/__init__.py", "pkg/__main__.py", "latest_data.py", "contest.py"),
+        excluded=(
+            "tests/test_a.py",
+            "test_a.py",
+            "pkg/a_test.py",
+            "conftest.py",
+            "setup.py",
+            "tox.ini",
+            "venv/lib/a.py",
+            ".venv/a.py",
+            "build/lib/a.py",
+            "dist/a.py",
+            ".git/hooks/a.py",
+            "README.md",
+            "pkg/a.pyi",
+            ".hidden.py",
+            "__pycache__/a.py",
+        ),
+        unchanged_suffixes=(".md", ".txt", ".pyi", ".js"),
+        verbose=False,
+    )
+
+
+def test_it_uses_the_strict_exclusion() -> None:
+    assert PYTHON_SRC_CLEAN.exclude is PYTHON_STRICT_EXCLUDE
+
+
+def test_only_the_python_suffix_has_steps() -> None:
+    assert set(PYTHON_SRC_CLEAN.steps) == {".py"}
+
+
+def test_the_python_suffix_uses_the_clean_preset() -> None:
+    assert PYTHON_SRC_CLEAN.steps[".py"] is PYTHON_CLEAN
+
+
+def test_a_file_is_cleaned() -> None:
+    result = PYTHON_SRC_CLEAN.steps[".py"]('"""Doc."""\nimport os\nx = os.name  # c\n')
+    assert "#" not in result
+    assert "Doc" not in result
+    assert "import os" in result
+
+
+def test_a_file_that_is_not_python_makes_its_step_raise() -> None:
+    with pytest.raises(ParamError):
+        PYTHON_SRC_CLEAN.steps[".py"]("def f(:\n")
+
+
+# >>> tests/profiles/test_PYTHON_PROFILES.py
+from simplibs.extractor import Profile
+from simplibs.extractor_python.profiles import (
+    PYTHON_CODE_CLEAN,
+    PYTHON_CODE_NO_IMPORTS,
+    PYTHON_DATA_ALL,
+    PYTHON_OUTLINE,
+    PYTHON_PROFILES,
+    PYTHON_SRC_CLEAN,
+)
+
+
+def test_is_a_tuple_of_profiles() -> None:
+    assert isinstance(PYTHON_PROFILES, tuple)
+    assert all(isinstance(profile, Profile) for profile in PYTHON_PROFILES)
+
+
+def test_holds_the_five_profiles_in_the_order_of_the_listing() -> None:
+    assert PYTHON_PROFILES == (
+        PYTHON_CODE_CLEAN,
+        PYTHON_CODE_NO_IMPORTS,
+        PYTHON_DATA_ALL,
+        PYTHON_OUTLINE,
+        PYTHON_SRC_CLEAN,
+    )
+
+
+def test_the_keys_in_the_order_of_the_listing() -> None:
+    assert [profile.key for profile in PYTHON_PROFILES] == [
+        "python/code-clean",
+        "python/code-no-imports",
+        "python/data-all",
+        "python/outline",
+        "python/src-clean",
+    ]
+
+
+def test_every_profile_belongs_to_the_system_python() -> None:
+    assert {profile.system for profile in PYTHON_PROFILES} == {"python"}
+
+
+def test_the_keys_are_unique() -> None:
+    keys = [profile.key for profile in PYTHON_PROFILES]
+    assert len(keys) == len(set(keys))
+
+
+def test_the_output_names_are_unique() -> None:
+    """Two profiles that wrote the same file would overwrite each other's output."""
+    names = [profile.output_name for profile in PYTHON_PROFILES]
+    assert len(names) == len(set(names))
+
+
+def test_the_output_names_start_with_the_system() -> None:
+    assert all(profile.output_name.startswith("python_") for profile in PYTHON_PROFILES)
+
+
+def test_every_profile_has_a_description() -> None:
+    assert all(profile.description.strip() for profile in PYTHON_PROFILES)
+
+
+def test_the_profiles_are_in_the_listing_order_of_their_keys() -> None:
+    keys = [profile.key for profile in PYTHON_PROFILES]
+    assert keys == sorted(keys)
+
+
+# >>> tests/plugin/test_register_all.py
+import pytest
+from simplibs.exception import AlreadyExistsError, ValidationError
+from simplibs.extractor.registry import get_profile
+from simplibs.extractor.registry._helpers import PROFILE_REGISTRY, RENDERER_REGISTRY
+from simplibs.extractor_python.plugin import register_all
+from simplibs.extractor_python.profiles import PYTHON_PROFILES
+
+KEYS = [profile.key for profile in PYTHON_PROFILES]
+
+
+@pytest.fixture(autouse=True)
+def without_the_python_profiles():
+    """Start from a registry that does not know the add-on yet, whatever was loaded before."""
+    for key in KEYS:
+        PROFILE_REGISTRY.pop(key, None)
+
+
+def test_returns_the_keys_of_the_profiles_in_order() -> None:
+    assert register_all() == KEYS
+
+
+def test_every_profile_is_registered_under_its_key() -> None:
+    register_all()
+    for profile in PYTHON_PROFILES:
+        assert get_profile(profile.key) is profile
+
+
+def test_only_the_profiles_of_the_add_on_are_added() -> None:
+    before = set(PROFILE_REGISTRY)
+    register_all()
+    assert set(PROFILE_REGISTRY) - before == set(KEYS)
+    assert before <= set(PROFILE_REGISTRY)
+
+
+def test_no_renderer_is_touched() -> None:
+    before = dict(RENDERER_REGISTRY)
+    register_all()
+    assert dict(RENDERER_REGISTRY) == before
+
+
+def test_a_second_call_changes_nothing_and_does_not_fail() -> None:
+    first = register_all()
+    snapshot = dict(PROFILE_REGISTRY)
+    second = register_all()
+    assert second == first
+    assert dict(PROFILE_REGISTRY) == snapshot
+
+
+def test_a_profile_that_already_has_the_key_is_replaced_by_default() -> None:
+    from simplibs.extractor import Profile
+
+    PROFILE_REGISTRY[KEYS[0]] = Profile("python", KEYS[0].split("/")[1], description="somebody else")
+    register_all()
+    assert get_profile(KEYS[0]) is PYTHON_PROFILES[0]
+
+
+def test_replace_existing_false_works_on_a_free_registry() -> None:
+    assert register_all(replace_existing=False) == KEYS
+
+
+def test_replace_existing_false_refuses_a_taken_key() -> None:
+    """The docstring of `register_all` names `StateError`; the extractor raises its more specific card."""
+    register_all()
+    with pytest.raises(AlreadyExistsError):
+        register_all(replace_existing=False)
+
+
+@pytest.mark.parametrize("value", ["yes", None, 1, "False"])
+def test_replace_existing_must_be_a_bool(value) -> None:
+    with pytest.raises(ValidationError):
+        register_all(replace_existing=value)
+
+
+def test_replace_existing_is_keyword_only() -> None:
+    with pytest.raises(TypeError):
+        register_all(True)  # type: ignore[misc]
+
+
+def test_it_needs_no_argument() -> None:
+    """The extractor calls every add-on with nothing."""
+    assert isinstance(register_all(), list)
+
+
+def test_it_prints_nothing(capsys) -> None:
+    register_all()
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == ""

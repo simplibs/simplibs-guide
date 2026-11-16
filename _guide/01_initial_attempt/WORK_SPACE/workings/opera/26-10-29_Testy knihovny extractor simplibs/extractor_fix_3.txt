@@ -1,0 +1,1008 @@
+# EXTRACTOR / OPRAVA 3 — symbolické odkazy mimo zdroj: select_sources + read_source (+ testy)
+# Cesty jsou od kořene knihovny. select_sources.py už obsahuje i opravu 1 (root=...).
+
+
+# >>> src/simplibs/extractor/logic/select/select_sources.py
+
+from pathlib import Path
+from simplibs.path import collect_files, normalize_path, relativize_path
+# Outers
+from ...definitions import Resolved
+# Inners
+from .all_of import all_of
+from .any_of import any_of
+from .resolve_ignore_names import resolve_ignore_names
+
+
+def select_sources(plan: Resolved) -> list[Path]:
+    """Collect the files an extraction takes.
+
+    The rules of the profile and the config are evaluated on the path
+    **relative to the source**, so it does not matter where the project lies
+    on the disk. Rules that need the disk (size, content) do not belong here;
+    the read phase handles them.
+
+    Args:
+        plan: The resolved configuration.
+
+    Returns:
+        The absolute paths of the selected files, sorted.
+    """
+    config, profile = plan.config, plan.profile
+
+    # 1. One rule each: the config can only narrow the profile
+    include = all_of(profile.include, config.include)
+    exclude = any_of(profile.exclude, config.exclude)
+
+    # 2. Scan the folder (only collecting; the rules are applied below)
+    files = collect_files(
+        config.source,
+        recursive=config.recursive,
+        ignore_names=resolve_ignore_names(config.ignore_names),
+    )
+
+    # 3. Never read the output itself or anything the caller asked to skip
+    banned = {config.target, *(normalize_path(path) for path in config.skip_paths)}
+
+    # 4. Apply the rules to the relative path
+    selected: list[Path] = []
+    for file in files:
+        if normalize_path(file) in banned:
+            continue
+        try:
+            relative = file.relative_to(config.source)       # lexically: a link keeps its own name
+        except ValueError:
+            relative = relativize_path(file, root=config.source)
+        if include is not None and not include(relative):
+            continue
+        if exclude is not None and exclude(relative):
+            continue
+        selected.append(file)
+
+    return selected
+
+
+_DESIGN_NOTES = """
+# select_sources — Which Files Take Part
+
+## Purpose
+The whole select phase in one function: scan, drop the output and the skipped
+files, apply the include and exclude rules.
+
+## Relative Paths
+With an absolute path a rule such as "any parent folder is named `tests`"
+would drop a whole project that merely lies inside a folder called `tests`.
+On the relative path only the project's own folders count.
+
+## The Output Is Never Its Own Input
+`config.target` and `skip_paths` are removed first. Older outputs under other
+names are caught later by the read phase (`GENERATED_MARKER`).
+
+## Why Not `include_filter` of `collect_files`
+Those filters would see absolute paths. The scan only collects; the rules
+are applied here.
+
+## Symbolic Links
+The relative path is taken lexically (`file.relative_to(source)`), so a link
+keeps its own name and the rules see `link.txt`, not where it points.
+`relativize_path` resolves links first and would refuse one that leads out of
+the source. Whether a link's content may be read is decided by the read phase
+(`read_source`), which skips a link that leads outside the source.
+"""
+
+
+# >>> src/simplibs/extractor/logic/read/read_source.py
+
+from pathlib import Path
+from simplibs.exception import SimpleException
+from simplibs.file import file_size, is_text_file, read_text
+from simplibs.path import normalize_path, relativize_path
+# Outers
+from ...definitions import FileReport
+from .._common import describe_failure
+# Inners
+from .is_generated_file import is_generated_file
+
+
+def read_source(
+    path: Path,
+    root: Path,
+    max_size: int | None,
+) -> tuple[FileReport, str | None]:
+    """Read one file into an extraction, or say why it stays out.
+
+    The checks run cheapest first: binary file, generated output, size, and
+    only then the read itself.
+
+    Args:
+        path: The absolute path of the file.
+        root: The source folder (the base of the relative path in the report).
+        max_size: The largest allowed size in bytes; `None` switches the limit off.
+
+    Returns:
+        A pair: the report of the file, and its text (`None` unless the status is `ok`).
+        A file that cannot be read is reported as `error`; nothing is raised for it.
+    """
+
+    # 1. The path as the report and the output will show it (lexically: a link keeps its own name)
+    try:
+        relative = path.relative_to(root).as_posix()
+    except ValueError:
+        relative = relativize_path(path, root=root).as_posix()
+
+    try:
+        # 2. A link that leads out of the source is never followed: what it points at is not part of the project
+        if not normalize_path(path).is_relative_to(normalize_path(root)):
+            return FileReport(path, relative, "skipped", "points outside the source"), None
+
+        # 3. Binary content never enters a text output
+        if not is_text_file(path):
+            return FileReport(path, relative, "skipped", "not a text file"), None
+
+        # 4. Generated output, before the size limit: outputs are usually large
+        size = file_size(path)
+        if is_generated_file(path):
+            return FileReport(path, relative, "skipped", "generated by simplibs-extractor", size), None
+
+        # 5. Too large to be useful
+        if max_size is not None and size > max_size:
+            return FileReport(path, relative, "skipped", f"too large ({size} > {max_size} bytes)", size), None
+
+        # 6. Read it
+        text = read_text(path)
+
+    # 7. A file that vanished, is locked or is not valid text fails alone; the run continues
+    except (SimpleException, OSError) as exc:
+        return FileReport(path, relative, "error", f"read failed: {describe_failure(exc)}"), None
+
+    # 8. Included
+    return FileReport(path, relative, "ok", None, size), text
+
+
+_DESIGN_NOTES = """
+# read_source — One File, One Verdict
+
+## Purpose
+The whole read phase for one file. It never raises for the file's own
+problems; it returns a report, so one bad file cannot stop a run over a
+thousand.
+
+## Order of Checks
+Outside the source, binary, generated, too large, read. A generated output is usually bigger than
+the limit; if the size came first it would be reported as "too large", which
+hides the real reason.
+
+## Links That Lead Out
+A symbolic link whose real location lies outside the source is skipped
+(`points outside the source`) before anything is read: a link to a private
+file must never end up in an output. The report keeps the link's own name.
+Links that stay inside the source are followed as usual.
+
+## `skipped` Versus `error`
+A skipped file was left out on purpose and is not a problem. An error file
+was meant to be included and could not be; it makes the run unsuccessful.
+
+## Narrow Catch
+Only library cards and OS errors are caught. A bug in this code is not
+dressed up as a file problem.
+"""
+
+
+# >>> tests/logic/select/test_select_sources.py
+
+from pathlib import Path
+from unittest.mock import MagicMock
+import pytest
+from simplibs.file import IGNORE_DRAFTS
+from simplibs.path import DEFAULT_IGNORE_NAMES, normalize_path
+from simplibs.rules import IsTyping, Rule
+from simplibs.extractor.definitions import Profile
+from simplibs.extractor.logic.select import resolve_config, select_sources
+
+ALWAYS = IsTyping(Path)       # every relative path is a Path: always true
+NEVER = ~IsTyping(Path)       # always false
+
+PROJECT_FILES = {"a.py", "b.txt", "sub/c.py", "sub/deep/d.md"}
+
+
+def _build(root: Path, with_housekeeping: bool = True) -> Path:
+    """A small project; the folders git and Python leave behind are optional."""
+    for name in PROJECT_FILES:
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"text of {name}\n", encoding="utf-8")
+    if with_housekeeping:
+        (root / ".git").mkdir()
+        (root / ".git" / "config").write_text("x\n", encoding="utf-8")
+        (root / "__pycache__").mkdir()
+        (root / "__pycache__" / "x.pyc").write_text("x\n", encoding="utf-8")
+    return root
+
+
+@pytest.fixture
+def project(tmp_path) -> Path:
+    root = tmp_path / "project"
+    root.mkdir()
+    return _build(root)
+
+
+def _select(root: Path, **overrides) -> list[Path]:
+    return select_sources(resolve_config(None, {"source": root, **overrides}))
+
+
+def _relatives(root: Path, selected: list[Path]) -> set[str]:
+    base = normalize_path(root)
+    return {path.relative_to(base).as_posix() for path in selected}
+
+
+@pytest.fixture
+def needs_standard_ignores():
+    """The housekeeping folders of the fixture are only ignored if the path library ignores them by default."""
+    if not {".git", "__pycache__"} <= (DEFAULT_IGNORE_NAMES | IGNORE_DRAFTS):
+        pytest.skip("'.git' and '__pycache__' are not in the default ignore names of simplibs-path")
+
+
+# ---------------------------------------------------------------- what is collected
+
+def test_every_text_file_of_the_project_is_selected(project, needs_standard_ignores) -> None:
+    assert _relatives(project, _select(project)) == PROJECT_FILES
+
+
+def test_paths_are_absolute(project, needs_standard_ignores) -> None:
+    assert all(path.is_absolute() for path in _select(project))
+
+
+def test_result_is_sorted(project, needs_standard_ignores) -> None:
+    selected = _select(project)
+    assert selected == sorted(selected)
+
+
+def test_result_is_a_list_of_paths(project, needs_standard_ignores) -> None:
+    selected = _select(project)
+    assert isinstance(selected, list)
+    assert all(isinstance(path, Path) for path in selected)
+
+
+def test_an_empty_folder_selects_nothing(tmp_path) -> None:
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert _select(empty) == []
+
+
+def test_recursive_false_takes_only_the_top_level(project, needs_standard_ignores) -> None:
+    assert _relatives(project, _select(project, recursive=False)) == {"a.py", "b.txt"}
+
+
+# ---------------------------------------------------------------- ignore names
+
+def test_housekeeping_folders_are_skipped_by_default(project, needs_standard_ignores) -> None:
+    relatives = _relatives(project, _select(project))
+    assert not any(name.startswith((".git/", "__pycache__/")) for name in relatives)
+
+
+def test_own_ignore_names_replace_the_default(project) -> None:
+    """With a custom set the default is gone: `sub` is skipped, but `.git` and `__pycache__` are read."""
+    relatives = _relatives(project, _select(project, ignore_names=frozenset({"sub"})))
+    assert relatives == {"a.py", "b.txt", ".git/config", "__pycache__/x.pyc"}
+
+
+def test_empty_ignore_names_skip_nothing(project) -> None:
+    relatives = _relatives(project, _select(project, ignore_names=frozenset()))
+    assert relatives == PROJECT_FILES | {".git/config", "__pycache__/x.pyc"}
+
+
+def test_a_file_name_can_be_ignored_too(project, needs_standard_ignores) -> None:
+    relatives = _relatives(project, _select(project, ignore_names=frozenset({"b.txt"})))
+    assert "b.txt" not in relatives
+    assert "a.py" in relatives
+
+
+# ---------------------------------------------------------------- the output and skip_paths
+
+def test_default_output_is_never_selected(project, needs_standard_ignores) -> None:
+    (project / "extraction.md").write_text("old output\n", encoding="utf-8")
+    assert "extraction.md" not in _relatives(project, _select(project))
+
+
+def test_output_named_by_the_profile_is_never_selected(project, needs_standard_ignores) -> None:
+    (project / "dump.txt").write_text("old output\n", encoding="utf-8")
+    profile = Profile("python", "dump", output_name="dump.txt")
+    relatives = _relatives(project, _select(project, profile=profile))
+    assert "dump.txt" not in relatives
+
+
+def test_given_target_inside_the_source_is_never_selected(project, needs_standard_ignores) -> None:
+    (project / "sub" / "result.md").write_text("old output\n", encoding="utf-8")
+    relatives = _relatives(project, _select(project, target=project / "sub" / "result.md"))
+    assert "sub/result.md" not in relatives
+    assert "sub/c.py" in relatives
+
+
+def test_other_output_file_in_the_source_is_still_selected(project, needs_standard_ignores) -> None:
+    """Only the file this run writes is banned; a different old extraction is just a text file."""
+    (project / "extraction.md").write_text("old output\n", encoding="utf-8")
+    relatives = _relatives(project, _select(project, target=project / "sub" / "result.md"))
+    assert "extraction.md" in relatives
+
+
+def test_target_outside_the_source_changes_nothing(project, tmp_path, needs_standard_ignores) -> None:
+    relatives = _relatives(project, _select(project, target=tmp_path / "out.md"))
+    assert relatives == PROJECT_FILES
+
+
+@pytest.mark.parametrize("as_text", [False, True])
+def test_skip_paths_are_never_selected(project, needs_standard_ignores, as_text) -> None:
+    skipped = project / "sub" / "c.py"
+    relatives = _relatives(project, _select(project, skip_paths=(str(skipped) if as_text else skipped,)))
+    assert relatives == PROJECT_FILES - {"sub/c.py"}
+
+
+def test_several_skip_paths(project, needs_standard_ignores) -> None:
+    relatives = _relatives(project, _select(project, skip_paths=(project / "a.py", project / "b.txt")))
+    assert relatives == PROJECT_FILES - {"a.py", "b.txt"}
+
+
+def test_skip_path_that_does_not_exist_is_harmless(project, needs_standard_ignores) -> None:
+    assert _relatives(project, _select(project, skip_paths=(project / "nothing.py",))) == PROJECT_FILES
+
+
+# ---------------------------------------------------------------- the rules (wiring only: AND / OR)
+
+@pytest.mark.parametrize(
+    "overrides, expected_all",
+    [
+        ({}, True),                                   # no rules at all
+        ({"include": ALWAYS}, True),
+        ({"include": NEVER}, False),
+        ({"exclude": ALWAYS}, False),
+        ({"exclude": NEVER}, True),
+        ({"include": ALWAYS, "exclude": NEVER}, True),
+        ({"include": ALWAYS, "exclude": ALWAYS}, False),   # exclude wins over include
+        ({"include": NEVER, "exclude": NEVER}, False),
+    ],
+)
+def test_rules_of_the_config(project, needs_standard_ignores, overrides, expected_all) -> None:
+    relatives = _relatives(project, _select(project, **overrides))
+    assert relatives == (PROJECT_FILES if expected_all else set())
+
+
+@pytest.mark.parametrize(
+    "profile_include, config_include, expected_all",
+    [
+        (ALWAYS, ALWAYS, True),
+        (ALWAYS, NEVER, False),    # the config can only narrow ...
+        (NEVER, ALWAYS, False),    # ... and cannot widen what the profile took
+        (NEVER, NEVER, False),
+        (ALWAYS, None, True),
+        (None, ALWAYS, True),
+        (NEVER, None, False),
+        (None, NEVER, False),
+    ],
+)
+def test_include_of_profile_and_config_are_combined_by_and(
+    project, needs_standard_ignores, profile_include, config_include, expected_all
+) -> None:
+    profile = Profile("t", "x", include=profile_include)
+    relatives = _relatives(project, _select(project, profile=profile, include=config_include))
+    assert relatives == (PROJECT_FILES if expected_all else set())
+
+
+@pytest.mark.parametrize(
+    "profile_exclude, config_exclude, expected_all",
+    [
+        (NEVER, NEVER, True),
+        (ALWAYS, NEVER, False),    # either one is enough to drop a file
+        (NEVER, ALWAYS, False),
+        (ALWAYS, ALWAYS, False),
+        (ALWAYS, None, False),
+        (None, ALWAYS, False),
+        (NEVER, None, True),
+        (None, NEVER, True),
+    ],
+)
+def test_exclude_of_profile_and_config_are_combined_by_or(
+    project, needs_standard_ignores, profile_exclude, config_exclude, expected_all
+) -> None:
+    profile = Profile("t", "x", exclude=profile_exclude)
+    relatives = _relatives(project, _select(project, profile=profile, exclude=config_exclude))
+    assert relatives == (PROJECT_FILES if expected_all else set())
+
+
+# ---------------------------------------------------------------- the rules see the relative path
+
+def _spy() -> tuple[MagicMock, list]:
+    """A rule that records what it is asked and passes everything."""
+    seen: list = []
+    rule = MagicMock(spec=Rule)
+    rule.side_effect = lambda path: seen.append(path) or True
+    return rule, seen
+
+
+@pytest.mark.parametrize("parents", [(), ("tests",), ("a", "src", "tests")])
+def test_include_rule_gets_the_path_relative_to_the_source(tmp_path, parents) -> None:
+    """Where the project lies on the disk must not matter - a project inside a folder called `tests` is not dropped."""
+    root = tmp_path.joinpath(*parents, "project")
+    root.mkdir(parents=True)
+    _build(root, with_housekeeping=False)
+    rule, seen = _spy()
+
+    selected = _select(root, profile=Profile("t", "x", include=rule))
+
+    assert {Path(path).as_posix() for path in seen} == PROJECT_FILES
+    assert all(not Path(path).is_absolute() for path in seen)
+    assert _relatives(root, selected) == PROJECT_FILES
+
+
+def test_exclude_rule_gets_the_path_relative_to_the_source(tmp_path) -> None:
+    root = tmp_path / "tests" / "project"
+    root.mkdir(parents=True)
+    _build(root, with_housekeeping=False)
+    rule, seen = _spy()
+    rule.side_effect = lambda path: seen.append(path) or False
+
+    selected = _select(root, profile=Profile("t", "x", exclude=rule))
+
+    assert {Path(path).as_posix() for path in seen} == PROJECT_FILES
+    assert _relatives(root, selected) == PROJECT_FILES
+
+
+def test_the_output_and_skipped_files_are_not_shown_to_the_rules(tmp_path) -> None:
+    """They are dropped before any rule runs."""
+    root = tmp_path / "project"
+    root.mkdir()
+    _build(root, with_housekeeping=False)
+    (root / "extraction.md").write_text("old\n", encoding="utf-8")
+    rule, seen = _spy()
+
+    _select(root, profile=Profile("t", "x", include=rule), skip_paths=(root / "a.py",))
+
+    assert {Path(path).as_posix() for path in seen} == PROJECT_FILES - {"a.py"}
+
+
+# ---------------------------------------------------------------- symbolic links
+
+def _link(link: Path, target: Path) -> None:
+    try:
+        link.symlink_to(target)
+    except (OSError, NotImplementedError):
+        pytest.skip("symbolic links are not available here")
+
+
+def _secret(tmp_path: Path) -> Path:
+    secret = tmp_path / "outside" / "secret.txt"
+    secret.parent.mkdir()
+    secret.write_text("TOP SECRET\n", encoding="utf-8")
+    return secret
+
+
+def test_a_link_leading_outside_is_selected_under_its_own_name(project, tmp_path, needs_standard_ignores) -> None:
+    """Whether its content may be read is decided by the read phase; the selection only names it."""
+    _link(project / "link.txt", _secret(tmp_path))
+    assert _relatives(project, _select(project)) == PROJECT_FILES | {"link.txt"}
+
+
+def test_the_rules_see_a_link_by_its_own_name(tmp_path) -> None:
+    root = tmp_path / "project"
+    root.mkdir()
+    _build(root, with_housekeeping=False)
+    _link(root / "link.txt", _secret(tmp_path))
+    rule, seen = _spy()
+
+    _select(root, profile=Profile("t", "x", include=rule))
+
+    assert {Path(path).as_posix() for path in seen} == PROJECT_FILES | {"link.txt"}
+
+
+# >>> tests/logic/read/test_read_source.py
+
+import sys
+from pathlib import Path
+import pytest
+from simplibs.exception import SimpleException
+from simplibs.extractor.constants import GENERATED_MARKER, MARKER_SCAN_LINES
+from simplibs.extractor.definitions import FileReport
+from simplibs.extractor.exceptions import raise_source_not_found_error
+from simplibs.extractor.logic.read import read_source
+
+# `simplibs.extractor.logic.read.read_source` is also the name of the function, so the MODULE is taken from `sys.modules`.
+MODULE = sys.modules["simplibs.extractor.logic.read.read_source"]
+
+
+def _write(root: Path, relative: str, data: bytes) -> Path:
+    path = root / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return path
+
+
+# ----------------------------------------------------------------------
+# A file that is read
+# ----------------------------------------------------------------------
+
+def test_read_source_a_text_file_is_ok_and_its_text_comes_back(tmp_path) -> None:
+    """The report says `ok` and carries the size; the text is the second value."""
+    path = _write(tmp_path, "a.txt", "hello\n".encode())
+
+    report, text = read_source(path, tmp_path, None)
+
+    assert report == FileReport(path, "a.txt", "ok", None, 6)
+    assert text == "hello\n"
+
+
+def test_read_source_the_size_is_counted_in_bytes_not_characters(tmp_path) -> None:
+    """`příliš` is six characters and eight bytes in UTF-8."""
+    path = _write(tmp_path, "cz.txt", "příliš".encode("utf-8"))
+
+    report, text = read_source(path, tmp_path, None)
+
+    assert text == "příliš"
+    assert report.bytes_in == 9
+
+
+def test_read_source_an_empty_file_is_an_ok_file_with_an_empty_text(tmp_path) -> None:
+    """Empty is text by convention."""
+    path = _write(tmp_path, "empty.txt", b"")
+
+    report, text = read_source(path, tmp_path, None)
+
+    assert (report.status, report.bytes_in, text) == ("ok", 0, "")
+
+
+@pytest.mark.parametrize("relative", ["a.txt", "sub/b.txt", "sub/deeper/c.txt", "s p a c e s/d.txt"])
+def test_read_source_the_relative_path_uses_forward_slashes(tmp_path, relative) -> None:
+    """The report shows the same path on every system."""
+    path = _write(tmp_path, relative, b"x")
+
+    report, _ = read_source(path, tmp_path, None)
+
+    assert report.relative == relative
+    assert report.path == path
+
+
+# ----------------------------------------------------------------------
+# A file that stays out on purpose
+# ----------------------------------------------------------------------
+
+def test_read_source_a_binary_file_is_skipped(tmp_path) -> None:
+    """A NUL byte is the mark of binary content; no size is reported for it."""
+    path = _write(tmp_path, "image.bin", b"\x00\x01\x02\x03")
+
+    report, text = read_source(path, tmp_path, None)
+
+    assert report == FileReport(path, "image.bin", "skipped", "not a text file")
+    assert text is None
+
+
+def test_read_source_text_that_is_not_valid_utf8_at_the_start_is_skipped(tmp_path) -> None:
+    """The first bytes decide whether it looks like text."""
+    path = _write(tmp_path, "latin.txt", b"\xff\xfe\xfd text")
+
+    report, text = read_source(path, tmp_path, None)
+
+    assert (report.status, report.reason, text) == ("skipped", "not a text file", None)
+
+
+@pytest.mark.parametrize("kind", ["missing", "directory"])
+def test_read_source_a_path_that_is_not_a_file_is_skipped_not_raised(tmp_path, kind) -> None:
+    """Nothing is raised for it: it is simply not a text file."""
+    path = tmp_path / "nothing"
+    if kind == "directory":
+        path.mkdir()
+
+    report, text = read_source(path, tmp_path, None)
+
+    assert (report.status, report.reason, text) == ("skipped", "not a text file", None)
+
+
+def test_read_source_an_output_of_the_library_is_skipped(tmp_path) -> None:
+    """The marker in the first lines says the file was generated."""
+    path = _write(tmp_path, "extraction.md", f"<!-- {GENERATED_MARKER} -->\nbody\n".encode())
+
+    report, text = read_source(path, tmp_path, None)
+
+    assert report.status == "skipped"
+    assert report.reason == "generated by simplibs-extractor"
+    assert report.bytes_in == path.stat().st_size
+    assert text is None
+
+
+def test_read_source_the_marker_is_looked_for_in_the_first_lines_only(tmp_path) -> None:
+    """A file that merely mentions the marker later on is an ordinary file."""
+    lines = ["line"] * MARKER_SCAN_LINES + [GENERATED_MARKER]
+    path = _write(tmp_path, "notes.txt", ("\n".join(lines) + "\n").encode())
+
+    report, text = read_source(path, tmp_path, None)
+
+    assert report.status == "ok"
+    assert text is not None
+
+
+def test_read_source_the_marker_on_the_last_scanned_line_counts(tmp_path) -> None:
+    """The scan covers exactly `MARKER_SCAN_LINES` lines."""
+    lines = ["line"] * (MARKER_SCAN_LINES - 1) + [GENERATED_MARKER]
+    path = _write(tmp_path, "out.md", ("\n".join(lines) + "\n").encode())
+
+    report, _ = read_source(path, tmp_path, None)
+
+    assert report.reason == "generated by simplibs-extractor"
+
+
+def test_read_source_a_generated_file_is_recognized_before_the_size_limit(tmp_path) -> None:
+    """Outputs are usually large; they should be named for what they are, not for their size."""
+    path = _write(tmp_path, "extraction.md", f"{GENERATED_MARKER}\n{'x' * 500}\n".encode())
+
+    report, _ = read_source(path, tmp_path, 10)
+
+    assert report.reason == "generated by simplibs-extractor"
+
+
+@pytest.mark.parametrize(
+    "max_size, status",
+    [(None, "ok"), (100, "ok"), (10, "ok"), (9, "skipped")],
+    ids=["no-limit", "plenty", "exactly-the-size", "one-byte-too-small"],
+)
+def test_read_source_the_size_limit_is_inclusive(tmp_path, max_size, status) -> None:
+    """A file of exactly the allowed size is still read."""
+    path = _write(tmp_path, "a.txt", b"0123456789")
+
+    report, text = read_source(path, tmp_path, max_size)
+
+    assert report.status == status
+    assert (text is None) == (status == "skipped")
+
+
+def test_read_source_a_file_that_is_too_large_says_how_large(tmp_path) -> None:
+    """The reason carries both numbers."""
+    path = _write(tmp_path, "big.txt", b"x" * 50)
+
+    report, text = read_source(path, tmp_path, 20)
+
+    assert report == FileReport(path, "big.txt", "skipped", "too large (50 > 20 bytes)", 50)
+    assert text is None
+
+
+# ----------------------------------------------------------------------
+# A file that fails alone
+# ----------------------------------------------------------------------
+
+def test_read_source_text_that_breaks_after_the_checked_start_is_an_error_not_a_crash(tmp_path) -> None:
+    """The first 8 KB look like UTF-8; the read of the whole file then fails. The run continues."""
+    path = _write(tmp_path, "late.txt", b"a" * 9000 + b"\xff\xfe")
+
+    report, text = read_source(path, tmp_path, None)
+
+    assert report.status == "error"
+    assert report.reason.startswith("read failed: ")
+    assert "\n" not in report.reason
+    assert text is None
+
+
+def test_read_source_an_os_error_while_reading_is_an_error_report(tmp_path, monkeypatch) -> None:
+    """A file that is locked, or that vanished after the checks."""
+    path = _write(tmp_path, "a.txt", b"x")
+
+    def broken_read(*args, **kwargs):
+        raise OSError("disk gone")
+
+    monkeypatch.setattr(MODULE, "read_text", broken_read)
+
+    report, text = read_source(path, tmp_path, None)
+
+    assert report == FileReport(path, "a.txt", "error", "read failed: OSError: disk gone")
+    assert text is None
+
+
+def test_read_source_a_card_while_reading_is_an_error_report_in_one_line(tmp_path, monkeypatch) -> None:
+    """A card of the ecosystem prints as a framed block; the report keeps one line of it."""
+    path = _write(tmp_path, "a.txt", b"x")
+
+    def broken_read(*args, **kwargs):
+        raise_source_not_found_error(Path("a.txt"))
+
+    monkeypatch.setattr(MODULE, "read_text", broken_read)
+
+    report, text = read_source(path, tmp_path, None)
+
+    assert report.status == "error"
+    assert report.reason.startswith("read failed: NotFoundError: ")
+    assert "\n" not in report.reason
+    assert text is None
+
+
+def test_read_source_an_error_that_is_not_about_the_file_is_not_hidden(tmp_path, monkeypatch) -> None:
+    """A bug in the code is not a file that failed to read."""
+    path = _write(tmp_path, "a.txt", b"x")
+
+    def broken_read(*args, **kwargs):
+        raise RuntimeError("a bug")
+
+    monkeypatch.setattr(MODULE, "read_text", broken_read)
+
+    with pytest.raises(RuntimeError):
+        read_source(path, tmp_path, None)
+
+
+def test_read_source_one_failed_file_does_not_affect_the_next_one(tmp_path) -> None:
+    """Each call stands alone."""
+    bad = _write(tmp_path, "bad.txt", b"a" * 9000 + b"\xff")
+    good = _write(tmp_path, "good.txt", b"fine")
+
+    assert read_source(bad, tmp_path, None)[0].status == "error"
+    assert read_source(good, tmp_path, None)[0].status == "ok"
+
+
+# ---------------------------------------------------------------- symbolic links
+
+import pytest as _pytest
+
+
+def _link(link: Path, target: Path) -> None:
+    try:
+        link.symlink_to(target)
+    except (OSError, NotImplementedError):
+        _pytest.skip("symbolic links are not available here")
+
+
+def test_a_link_leading_outside_the_source_is_skipped_under_its_own_name(tmp_path) -> None:
+    root = tmp_path / "project"
+    root.mkdir()
+    secret = tmp_path / "outside" / "secret.txt"
+    secret.parent.mkdir()
+    secret.write_text("TOP SECRET\n", encoding="utf-8")
+    link = root / "link.txt"
+    _link(link, secret)
+
+    report, text = read_source(link, root, None)
+
+    assert report.status == "skipped"
+    assert report.reason == "points outside the source"
+    assert report.relative == "link.txt"
+    assert text is None
+
+
+def test_a_link_that_stays_inside_the_source_is_followed(tmp_path) -> None:
+    root = tmp_path / "project"
+    root.mkdir()
+    (root / "real.txt").write_text("hello\n", encoding="utf-8")
+    link = root / "link.txt"
+    _link(link, root / "real.txt")
+
+    report, text = read_source(link, root, None)
+
+    assert report.status == "ok"
+    assert report.relative == "link.txt"
+    assert text == "hello\n"
+
+
+def test_a_broken_link_is_never_an_ok_file(tmp_path) -> None:
+    root = tmp_path / "project"
+    root.mkdir()
+    link = root / "dangling.txt"
+    _link(link, tmp_path / "does-not-exist.txt")
+
+    report, text = read_source(link, root, None)
+
+    assert report.status in {"skipped", "error"}
+    assert text is None
+
+
+# >>> tests/integration/test_edge_cases.py
+
+import os
+from pathlib import Path
+import pytest
+from simplibs.exception import SimpleException
+from simplibs.extractor.constants import GENERATED_MARKER, MARKER_SCAN_LINES
+from simplibs.extractor.definitions import ExtractionConfig
+from simplibs.extractor.logic import extract, extract_many
+
+
+def _write(root: Path, name: str, content: str | bytes) -> Path:
+    path = root / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
+    return path
+
+
+@pytest.fixture
+def root(tmp_path) -> Path:
+    folder = tmp_path / "project"
+    folder.mkdir()
+    return folder
+
+
+def _output(result) -> str:
+    return result.target.read_text(encoding="utf-8")
+
+
+def _symlink(link: Path, target: Path) -> None:
+    try:
+        link.symlink_to(target)
+    except (OSError, NotImplementedError):
+        pytest.skip("symbolic links are not available here")
+
+
+# ---------------------------------------------------------------- how a file is encoded
+
+def test_a_byte_order_mark_does_not_end_up_in_the_output(root) -> None:
+    _write(root, "a.txt", b"\xef\xbb\xbfx = 1\n")
+    result = extract(source=root)
+    assert result.ok_files[0].relative == "a.txt"
+    assert "x = 1" in _output(result)
+    assert "\ufeff" not in _output(result)
+
+
+def test_windows_line_endings_come_out_as_plain_line_breaks(root) -> None:
+    _write(root, "a.txt", b"first\r\nsecond\r\n")
+    result = extract(source=root)
+    assert "first\nsecond" in _output(result)
+    assert "\r" not in _output(result)
+
+
+def test_the_output_is_the_same_whatever_the_line_endings_of_the_sources(tmp_path) -> None:
+    unix, windows = tmp_path / "unix", tmp_path / "windows"
+    for folder, data in [(unix, b"one\ntwo\n"), (windows, b"one\r\ntwo\r\n")]:
+        folder.mkdir()
+        _write(folder, "a.txt", data)
+    first = extract(source=unix, title="Same")
+    second = extract(source=windows, title="Same")
+    assert first.target.read_bytes() == second.target.read_bytes()
+
+
+def test_a_text_file_in_another_encoding_is_skipped_not_fatal(root) -> None:
+    _write(root, "latin.txt", "café\n".encode("latin-1"))
+    _write(root, "ok.txt", "plain\n")
+    result = extract(source=root)
+    assert [report.relative for report in result.ok_files] == ["ok.txt"]
+    assert {report.relative: report.status for report in result.skipped_files} == {"latin.txt": "skipped"}
+    assert result.fatal is None
+
+
+def test_a_utf_16_file_is_skipped_with_the_default_reading(root) -> None:
+    _write(root, "wide.txt", "hello\n".encode("utf-16"))
+    _write(root, "ok.txt", "plain\n")
+    result = extract(source=root)
+    assert [report.relative for report in result.skipped_files] == ["wide.txt"]
+
+
+def test_diacritics_and_symbols_in_the_text_survive(root) -> None:
+    text = "Příliš žluťoučký kůň úpěl ďábelské ódy — ✓ 😀\n"
+    _write(root, "a.txt", text)
+    assert text.rstrip("\n") in _output(extract(source=root))
+
+
+# ---------------------------------------------------------------- how a file is named
+
+def test_unusual_file_names_are_kept_in_headings_and_in_the_tree(root) -> None:
+    names = ["příliš žluťoučký.py", "a (1).txt", "[x].md", "sub dir/kůň.txt", "UPPER.TXT"]
+    for name in names:
+        _write(root, name, "x\n")
+    result = extract(source=root, format="plain", add_tree=True)
+    text = _output(result)
+    for name in names:
+        assert f"# FILE: {name}" in text
+    assert len(result.ok_files) == len(names)
+
+
+def test_many_files_keep_one_stable_order(root) -> None:
+    for number in range(120):
+        _write(root, f"dir{number % 7}/file{number:03d}.txt", f"{number}\n")
+    first = extract(source=root)
+    second = extract(source=root)
+    assert [report.relative for report in first.files] == [report.relative for report in second.files]
+    assert len(first.ok_files) == 120
+    assert first.target.read_bytes() == second.target.read_bytes()
+
+
+def test_an_empty_file_is_part_of_the_run_and_shown_as_empty(root) -> None:
+    _write(root, "a.txt", "x\n")
+    _write(root, "empty.txt", "")
+    result = extract(source=root)
+    assert [report.relative for report in result.ok_files] == ["a.txt", "empty.txt"]
+    assert "(empty file)" in _output(result)
+
+
+# ---------------------------------------------------------------- the marker
+
+def test_a_user_file_that_mentions_the_marker_below_the_head_is_still_extracted(root) -> None:
+    lines = ["filler"] * MARKER_SCAN_LINES + [f"mentions {GENERATED_MARKER} here"]
+    _write(root, "notes.txt", "\n".join(lines) + "\n")
+    result = extract(source=root)
+    assert [report.relative for report in result.ok_files] == ["notes.txt"]
+
+
+def test_a_file_that_starts_with_the_marker_is_taken_for_an_old_output(root) -> None:
+    """The documented price of the marker: whatever starts with it is never extracted."""
+    _write(root, "old.txt", f"# {GENERATED_MARKER}\nbody\n")
+    _write(root, "ok.txt", "x\n")
+    result = extract(source=root)
+    assert [report.relative for report in result.skipped_files] == ["old.txt"]
+    assert [report.relative for report in result.ok_files] == ["ok.txt"]
+
+
+# ---------------------------------------------------------------- what is never written
+
+def test_the_output_never_shows_where_the_project_lies_on_the_disk(root) -> None:
+    _write(root, "a.txt", "x\n")
+    for format_name in ["markdown", "plain"]:
+        text = _output(extract(source=root, format=format_name, add_tree=True))
+        assert str(root.parent) not in text
+        assert str(root) not in text
+
+
+# ---------------------------------------------------------------- symbolic links
+
+def test_a_link_to_a_file_outside_never_leaks_its_location(root, tmp_path) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    secret = _write(outside, "secret.txt", "TOP SECRET\n")
+    _write(root, "a.txt", "x\n")
+    _symlink(root / "link.txt", secret)
+
+    result = extract(source=root)
+
+    assert result.fatal is None
+    assert {report.relative: report.reason for report in result.skipped_files} == {"link.txt": "points outside the source"}
+    assert [report.relative for report in result.ok_files] == ["a.txt"]
+    assert "TOP SECRET" not in _output(result)
+    assert str(outside) not in _output(result)
+    assert result.success is True
+
+
+def test_a_link_that_stays_inside_the_source_is_extracted(root) -> None:
+    _write(root, "real.txt", "real content\n")
+    _symlink(root / "link.txt", root / "real.txt")
+
+    result = extract(source=root)
+
+    assert [report.relative for report in result.ok_files] == ["link.txt", "real.txt"]
+    assert result.fatal is None
+
+
+def test_a_broken_link_does_not_stop_the_run(root, tmp_path) -> None:
+    _write(root, "a.txt", "x\n")
+    _symlink(root / "dangling.txt", tmp_path / "does-not-exist.txt")
+
+    result = extract(source=root)
+
+    assert result.fatal is None
+    assert "a.txt" in [report.relative for report in result.ok_files]
+
+
+# ---------------------------------------------------------------- a target that cannot be written
+
+def test_a_target_below_a_file_fails_with_a_card_and_hurts_nothing(root, tmp_path) -> None:
+    _write(root, "a.txt", "x\n")
+    blocker = _write(tmp_path, "blocker", "I am a file, not a folder\n")
+
+    with pytest.raises((SimpleException, OSError)):
+        extract(source=root, target=blocker / "out.md")
+
+    assert blocker.read_text(encoding="utf-8") == "I am a file, not a folder\n"
+    assert (root / "a.txt").read_text(encoding="utf-8") == "x\n"
+
+
+def test_extract_many_turns_an_unwritable_target_into_a_failed_result(root, tmp_path) -> None:
+    _write(root, "a.txt", "x\n")
+    blocker = _write(tmp_path, "blocker", "I am a file, not a folder\n")
+    good = tmp_path / "good.md"
+
+    results = extract_many(
+        [
+            ExtractionConfig(source=root, target=blocker / "out.md"),
+            ExtractionConfig(source=root, target=good),
+        ]
+    )
+
+    assert [result.success for result in results] == [False, True]
+    assert results[0].fatal
+    assert good.is_file()
+
+
+def test_a_read_only_source_file_is_still_extracted(root) -> None:
+    path = _write(root, "a.txt", "x\n")
+    os.chmod(path, 0o444)
+    try:
+        assert extract(source=root).ok_files[0].relative == "a.txt"
+    finally:
+        os.chmod(path, 0o644)

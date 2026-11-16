@@ -1,0 +1,64 @@
+# Brief: code of `simplibs-<n>`
+
+Fill in what you know; leave the rest empty and the AI will derive it from what you give and ask. **Delete this line and the hints in italics.**
+
+## 1. The library
+
+|                   |                                                        |
+|-------------------|--------------------------------------------------------|
+| Package           | `simplibs-<n>` (import `simplibs.<n>`)                 |
+| Level             | *01 / 02 / 03+ (see 2.1 of the code guide)*            |
+| One line          | *what the library does*                                |
+| Version           | *the version being made, usually 0.1.0*                |
+| `requires-python` | *3.11*                                                 |
+| Depends on        | *the simplibs libraries it uses, or "none"*            |
+| What exists       | *nothing / a sketch / code to be rewritten (attached)* |
+
+## 2. What to do
+
+*Choose one.*
+
+- [ ] **New library**: the code does not exist yet.
+- [ ] **Extend**: add to an existing library; list below what is new.
+- [ ] **Repair**: the code exists and is to be brought in line with the guide (list the points in question).
+
+## 3. What the library offers
+
+*One line per public name; the AI fills in what you leave empty.*
+
+| Name | Kind (function, action, rule, type, class, constant, preset, registry...) | What it does, in one line |
+|------|--------------------------------------------------------------------------|---------------------------|
+|      |                                                                          |                           |
+
+## 4. Things the code must know
+
+- **The words of the domain** (names the author wants kept, and their meaning): *list*
+- **Errors:** *the errors of `simplibs-exception` that apply (`ParamError`, `StateError`, ...), and whether the library needs a class of its own*
+- **Global state** (registries, switches, environment variables, caches): *list, or "none"*
+- **Platform-dependent code** (Windows-only, POSIX-only, links, permissions, terminals): *list, or "none"*
+- **Hot paths** (code that runs per element or per call): *list, or "none"*
+- **Documented surprises** (behaviour that is meant, even if it looks odd): *list*
+
+## 5. Out of scope and decisions
+
+- **Not in this library** (and where it lives instead): *list, or "nothing"*
+- **Deviations from the guide** you want: *list, or "none"*
+- **Delivery:** *one batch / several batches by folder*
+
+## 6. What comes back
+
+The AI returns, in this order:
+
+1. the batch (and patch scripts) as files,
+2. what it creates (files and folders, per folder),
+3. the decisions of the `_DESIGN_NOTES` that the author should confirm,
+4. deviations from the guide with reasons,
+5. what could not be verified in the sandbox (the run happens on the author's machine),
+6. the command to run, and what to send back.
+
+## 7. Before you send it
+
+- [ ] The guide folder and `templates/` are attached fresh in this thread.
+- [ ] The code guide with its three sections, and chapter 2 of the structure guide (the names), are attached.
+- [ ] The README (or the sketch) of every simplibs library this one depends on is attached.
+- [ ] Only **one** library is in this thread.

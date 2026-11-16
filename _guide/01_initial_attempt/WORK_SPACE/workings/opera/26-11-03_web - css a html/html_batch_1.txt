@@ -1,0 +1,496 @@
+# >>> src/simplibs/extractor_html/constants/HTML_PLAIN_SUFFIXES.py
+from typing import Final
+
+
+HTML_PLAIN_SUFFIXES: Final[tuple[str, ...]] = (".html", ".htm", ".xhtml")
+"""The suffixes of HTML pages and of the templates that hide behind them (a Django template is a `.html` file)."""
+
+
+_DESIGN_NOTES = """
+# HTML_PLAIN_SUFFIXES — Pages, and Django Templates With Them
+
+## Purpose
+The suffixes the file rules and the profiles take for HTML. A Django template
+has the suffix `.html` like any page, so the suffix cannot tell them apart:
+the steps that read a template must be safe on a plain page, and they are.
+
+## `.xhtml`
+The same language in the syntax of XML; comments and tags are read the same way.
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/HTML_TEMPLATE_SUFFIXES.py
+from typing import Final
+
+
+HTML_TEMPLATE_SUFFIXES: Final[tuple[str, ...]] = (".jinja", ".jinja2", ".njk")
+"""The suffixes of HTML templates of the Jinja family (Jinja, Nunjucks)."""
+
+
+_DESIGN_NOTES = """
+# HTML_TEMPLATE_SUFFIXES — Templates That Say What They Are
+
+## Purpose
+Templates with a suffix of their own: Jinja (`.jinja`, `.jinja2`) and
+Nunjucks (`.njk`), which uses the same `{% %}` and `{# #}` syntax.
+
+## What Is Not Here
+`.j2` is too general (Ansible keeps configuration files in it); it has its own
+constant. `.twig`, `.liquid`, `.hbs`, `.ejs` and `.mustache` have comment
+syntax of their own, which this library does not read.
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/HTML_WRAPPED_SUFFIXES.py
+from typing import Final
+
+
+HTML_WRAPPED_SUFFIXES: Final[tuple[str, ...]] = (".j2",)
+"""The suffixes that only wrap the real one (`index.html.j2`); a file is HTML only if what is inside the wrapper is."""
+
+
+_DESIGN_NOTES = """
+# HTML_WRAPPED_SUFFIXES — The Suffix That Needs a Look Behind
+
+## Purpose
+`.j2` is added to the name of a file that is a Jinja template: `index.html.j2`
+is a page, `nginx.conf.j2` is a configuration. The suffix alone says nothing,
+so the file rules also look at the stem (`HTML_WRAPPED_STEM_ENDING`).
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/HTML_WRAPPED_STEM_ENDING.py
+from typing import Final
+
+
+HTML_WRAPPED_STEM_ENDING: Final[str] = ".html"
+"""What the stem of a wrapped file ends with when it is a page (`index.html` of `index.html.j2`)."""
+
+
+_DESIGN_NOTES = """
+# HTML_WRAPPED_STEM_ENDING — What Is Inside the Wrapper
+
+## Purpose
+Used by `WRAPPED_HTML`. Only `.html` is accepted: it is by far the common
+name of a Jinja page, and every other ending would be a guess.
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/HTML_SUFFIXES.py
+from typing import Final
+# Inners
+from .HTML_PLAIN_SUFFIXES import HTML_PLAIN_SUFFIXES
+from .HTML_TEMPLATE_SUFFIXES import HTML_TEMPLATE_SUFFIXES
+from .HTML_WRAPPED_SUFFIXES import HTML_WRAPPED_SUFFIXES
+
+
+HTML_SUFFIXES: Final[tuple[str, ...]] = HTML_PLAIN_SUFFIXES + HTML_TEMPLATE_SUFFIXES + HTML_WRAPPED_SUFFIXES
+"""Every suffix of a file this library may read: pages, Jinja templates and the `.j2` wrapper."""
+
+
+_DESIGN_NOTES = """
+# HTML_SUFFIXES — The Whole List in One Place
+
+## Purpose
+The profiles choose the steps of a file by its suffix, and they need the
+list of every suffix they can meet. The file rules do not use it: `.j2` is
+accepted there only together with a look at the stem.
+
+## Built From the Three Parts
+A suffix added to any of them is known to the profiles at once.
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/HTML_DEPENDENCY_DIR_NAMES.py
+from typing import Final
+
+
+HTML_DEPENDENCY_DIR_NAMES: Final[tuple[str, ...]] = ("node_modules", "bower_components", "vendor")
+"""Names of folders that hold pages written by other people."""
+
+
+_DESIGN_NOTES = """
+# HTML_DEPENDENCY_DIR_NAMES — Other People's Pages
+
+## Purpose
+The names behind `DEPENDENCY_DIRS`. Packages bring their own examples,
+documentation and templates, and none of them is the project's source.
+
+## Own List
+Each add-on decides for its own language what counts as dependencies; the
+library does not borrow the list of another add-on.
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/HTML_OUTPUT_DIR_NAMES.py
+from typing import Final
+
+
+HTML_OUTPUT_DIR_NAMES: Final[tuple[str, ...]] = (
+    "build",
+    "dist",
+    "out",
+    ".next",
+    ".nuxt",
+    ".docusaurus",
+    "_build",
+    "_site",
+    "staticfiles",
+    "coverage",
+    "htmlcov",
+    "storybook-static",
+)
+"""Names of folders that hold generated pages: build output, built documentation, reports."""
+
+
+_DESIGN_NOTES = """
+# HTML_OUTPUT_DIR_NAMES — Generated, Not Written
+
+## Purpose
+The names behind `OUTPUT_DIRS`. These folders are full of pages that a tool
+made.
+
+## What They Are
+* `build`, `dist`, `out`, `.next`, `.nuxt`, `.docusaurus`: results of a build.
+* `_build`: the output of Sphinx, with a page for every document.
+* `_site`: the output of Jekyll and similar generators.
+* `staticfiles`: what Django's `collectstatic` collects.
+* `coverage`, `htmlcov`: test-coverage reports, one page for every source file.
+* `storybook-static`: a built Storybook.
+
+## `public` Is Not Here
+In a React project `public/index.html` is the page itself, the one the
+bundler fills in, and it is source.
+
+## `.next`, `.nuxt`, `.docusaurus`
+They start with a dot, but the base rule only leaves out dot FILES, so without
+these names the pages inside would be read as source.
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/__init__.py
+from .HTML_DEPENDENCY_DIR_NAMES import HTML_DEPENDENCY_DIR_NAMES
+from .HTML_OUTPUT_DIR_NAMES import HTML_OUTPUT_DIR_NAMES
+from .HTML_PLAIN_SUFFIXES import HTML_PLAIN_SUFFIXES
+from .HTML_SUFFIXES import HTML_SUFFIXES
+from .HTML_TEMPLATE_SUFFIXES import HTML_TEMPLATE_SUFFIXES
+from .HTML_WRAPPED_STEM_ENDING import HTML_WRAPPED_STEM_ENDING
+from .HTML_WRAPPED_SUFFIXES import HTML_WRAPPED_SUFFIXES
+
+
+_DESIGN_NOTES = """
+# constants — Fixed Values of simplibs-extractor-html
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component                   | Type     | Description                                                      |
+| :-------------------------- | :------- | :--------------------------------------------------------------- |
+| `HTML_DEPENDENCY_DIR_NAMES` | Constant | Folders of pages written by other people.                        |
+| `HTML_OUTPUT_DIR_NAMES`     | Constant | Folders of generated pages and reports.                          |
+| `HTML_PLAIN_SUFFIXES`       | Constant | Suffixes of HTML pages and Django templates.                     |
+| `HTML_SUFFIXES`             | Constant | Every suffix the library may read.                               |
+| `HTML_TEMPLATE_SUFFIXES`    | Constant | Suffixes of Jinja and Nunjucks templates.                        |
+| `HTML_WRAPPED_STEM_ENDING`  | Constant | What the stem of a wrapped page ends with.                       |
+| `HTML_WRAPPED_SUFFIXES`     | Constant | The `.j2` wrapper around the real suffix.                        |
+
+## Layering & Design
+- Every value is a tuple or a plain string: the rules and the steps are built from them.
+- The names of version-control folders are not here: they come from `IGNORE_VCS` of `simplibs-path`.
+- There is no list of configuration names and no list of minified names: no tool keeps its settings in a page, and a minified page is not a convention.
+"""
+
+
+# >>> src/simplibs/extractor_html/file_rules/atomic/DOT_NAME.py
+from typing import Final
+from simplibs.path.rules import NameIs
+from simplibs.rules import Rule, StartsWith
+
+
+DOT_NAME: Final[Rule] = NameIs(StartsWith("."))
+"""The file name starts with a dot (`.hidden.html`)."""
+
+
+_DESIGN_NOTES = """
+# DOT_NAME — Hidden by Convention
+
+## Purpose
+Dot files are settings and tool state, not source. Used by `HTML_BASE`.
+
+## Name Only
+Only the name of the file is judged. A visible file inside a `.cache` folder
+is not hidden by this rule (the strict exclusions look at folders).
+"""
+
+
+# >>> src/simplibs/extractor_html/file_rules/atomic/VCS_DIRS.py
+from typing import Final
+from simplibs.path import IGNORE_VCS
+from simplibs.path.rules import AnyParentNameIs
+from simplibs.rules import IsIn, Rule
+
+
+VCS_DIRS: Final[Rule] = AnyParentNameIs(IsIn(IGNORE_VCS))
+"""The file lies inside a version-control folder (`.git`, `.svn`, `.hg`, `.bzr`)."""
+
+
+_DESIGN_NOTES = """
+# VCS_DIRS — Not the Project's Own Files
+
+## Purpose
+Part of the strict HTML exclusion. The names are `IGNORE_VCS` of
+`simplibs-path`: version control is the same for every language, so the
+library borrows the list instead of keeping its own.
+
+## Whole Names Only
+`IsIn` compares a folder name as a whole, so `.github` is not `.git`.
+"""
+
+
+# >>> src/simplibs/extractor_html/file_rules/atomic/DEPENDENCY_DIRS.py
+from typing import Final
+from simplibs.path.rules import AnyParentNameIs
+from simplibs.rules import IsIn, Rule
+# Outers
+from ...constants import HTML_DEPENDENCY_DIR_NAMES
+
+
+DEPENDENCY_DIRS: Final[Rule] = AnyParentNameIs(IsIn(HTML_DEPENDENCY_DIR_NAMES))
+"""The file lies inside a folder of pages written by other people (`node_modules`, `vendor`)."""
+
+
+_DESIGN_NOTES = """
+# DEPENDENCY_DIRS — Other People's Pages
+
+## Purpose
+Part of the strict HTML exclusion. See `HTML_DEPENDENCY_DIR_NAMES`.
+"""
+
+
+# >>> src/simplibs/extractor_html/file_rules/atomic/OUTPUT_DIRS.py
+from typing import Final
+from simplibs.path.rules import AnyParentNameIs
+from simplibs.rules import IsIn, Rule
+# Outers
+from ...constants import HTML_OUTPUT_DIR_NAMES
+
+
+OUTPUT_DIRS: Final[Rule] = AnyParentNameIs(IsIn(HTML_OUTPUT_DIR_NAMES))
+"""The file lies inside a folder of generated pages (`dist`, `_build`, `htmlcov`...)."""
+
+
+_DESIGN_NOTES = """
+# OUTPUT_DIRS — Generated Pages
+
+## Purpose
+Part of the strict HTML exclusion. See `HTML_OUTPUT_DIR_NAMES`.
+"""
+
+
+# >>> src/simplibs/extractor_html/file_rules/atomic/WRAPPED_HTML.py
+from typing import Final
+from simplibs.path.rules import HasSuffix, StemIs
+from simplibs.rules import EndsWith, Rule
+# Outers
+from ...constants import HTML_WRAPPED_STEM_ENDING, HTML_WRAPPED_SUFFIXES
+
+
+WRAPPED_HTML: Final[Rule] = HasSuffix(*HTML_WRAPPED_SUFFIXES) & StemIs(EndsWith(HTML_WRAPPED_STEM_ENDING))
+"""The file is a page wrapped in a template suffix: `index.html.j2`."""
+
+
+_DESIGN_NOTES = """
+# WRAPPED_HTML — A Page Behind a `.j2`
+
+## Purpose
+`.j2` alone could be anything, so the rule asks for both: the wrapper suffix
+and a stem that ends in `.html`. `nginx.conf.j2` fails the second half.
+
+## Why `StemIs`
+`StemIs` judges the name without its last suffix, which for `index.html.j2`
+is `index.html`.
+"""
+
+
+# >>> src/simplibs/extractor_html/file_rules/atomic/__init__.py
+from .DEPENDENCY_DIRS import DEPENDENCY_DIRS
+from .DOT_NAME import DOT_NAME
+from .OUTPUT_DIRS import OUTPUT_DIRS
+from .VCS_DIRS import VCS_DIRS
+from .WRAPPED_HTML import WRAPPED_HTML
+
+
+_DESIGN_NOTES = """
+# atomic — The Shared Pieces of the File Rules
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component         | Type | Description                                                  |
+| :---------------- | :--- | :----------------------------------------------------------- |
+| `DEPENDENCY_DIRS` | Rule | A folder above the file holds pages of other people.         |
+| `DOT_NAME`        | Rule | The name starts with a dot.                                  |
+| `OUTPUT_DIRS`     | Rule | A folder above the file holds generated pages.               |
+| `VCS_DIRS`        | Rule | A folder above the file is a version-control folder.         |
+| `WRAPPED_HTML`    | Rule | The file is `something.html` with a `.j2` wrapper.           |
+
+## Layering & Design
+- Every piece is one rule of one idea; the `html` folder only combines them.
+- The rules about folders use `AnyParentNameIs` of `simplibs-path` and `IsIn` of `simplibs-rules`.
+"""
+
+
+# >>> src/simplibs/extractor_html/file_rules/html/HTML_FILES.py
+from typing import Final
+from simplibs.path.rules import HasSuffix
+from simplibs.rules import Rule
+# Outers
+from ...constants import HTML_PLAIN_SUFFIXES, HTML_TEMPLATE_SUFFIXES
+from ..atomic import WRAPPED_HTML
+
+
+HTML_FILES: Final[Rule] = HasSuffix(*HTML_PLAIN_SUFFIXES, *HTML_TEMPLATE_SUFFIXES) | WRAPPED_HTML
+"""The file is an HTML page or template (`.html .htm .xhtml .jinja .jinja2 .njk`, or `.html.j2`)."""
+
+
+_DESIGN_NOTES = """
+# HTML_FILES — Pages and Templates
+
+## Purpose
+The core of `HTML_BASE`. A suffix decides for the first two groups; the
+`.j2` wrapper needs the look behind it that `WRAPPED_HTML` makes.
+
+## Django Templates
+They are `.html` files and are taken with the pages. Which steps a file gets
+cannot depend on whether it holds template tags; the steps that know them
+leave a plain page alone.
+"""
+
+
+# >>> src/simplibs/extractor_html/file_rules/html/HTML_BASE.py
+from typing import Final
+from simplibs.rules import Rule
+# Outers
+from ..atomic import DOT_NAME
+# Inners
+from .HTML_FILES import HTML_FILES
+
+
+HTML_BASE: Final[Rule] = HTML_FILES & ~DOT_NAME
+"""The default rule for pages worth reading: every page and template that is not hidden."""
+
+
+_DESIGN_NOTES = """
+# HTML_BASE — The Default Choice of Pages
+
+## Purpose
+Every HTML profile of this library uses it as `include`.
+
+## No Switches
+Nothing in a page needs a switch: a partial such as `_header.html` or
+`base.html` is a perfectly ordinary source file and is always taken.
+"""
+
+
+# >>> src/simplibs/extractor_html/file_rules/html/HTML_STRICT_EXCLUDE.py
+from typing import Final
+from simplibs.rules import Rule
+# Outers
+from ..atomic import DEPENDENCY_DIRS, OUTPUT_DIRS, VCS_DIRS
+
+
+HTML_STRICT_EXCLUDE: Final[Rule] = VCS_DIRS | DEPENDENCY_DIRS | OUTPUT_DIRS
+"""Everything that is a page but not the project's own source: packages of other people, generated output, version control."""
+
+
+_DESIGN_NOTES = """
+# HTML_STRICT_EXCLUDE — Only the Project's Own Pages
+
+## Purpose
+The `exclude` of the profile `html/src-clean`.
+
+## What Is Not Excluded
+There are no tests, no configuration files and no asset folders in this
+rule: a page is not tested, no tool keeps its settings in one, and
+`templates/` and `static/` are where a Django project keeps its own files.
+"""
+
+
+# >>> src/simplibs/extractor_html/file_rules/html/__init__.py
+from .HTML_BASE import HTML_BASE
+from .HTML_FILES import HTML_FILES
+from .HTML_STRICT_EXCLUDE import HTML_STRICT_EXCLUDE
+
+
+_DESIGN_NOTES = """
+# html — File Rules for Pages and Templates
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component             | Type | Description                                                         |
+| :-------------------- | :--- | :------------------------------------------------------------------ |
+| `HTML_BASE`           | Rule | The default choice of pages: every one that is not hidden.          |
+| `HTML_FILES`          | Rule | Files with a page or template suffix.                               |
+| `HTML_STRICT_EXCLUDE` | Rule | Other people's packages, generated output, version control.         |
+"""
+
+
+# >>> src/simplibs/extractor_html/file_rules/__init__.py
+from .atomic import (
+    DEPENDENCY_DIRS,
+    DOT_NAME,
+    OUTPUT_DIRS,
+    VCS_DIRS,
+    WRAPPED_HTML,
+)
+from .html import (
+    HTML_BASE,
+    HTML_FILES,
+    HTML_STRICT_EXCLUDE,
+)
+
+
+__all__ = [
+    # atomic
+    "DEPENDENCY_DIRS",
+    "DOT_NAME",
+    "OUTPUT_DIRS",
+    "VCS_DIRS",
+    "WRAPPED_HTML",
+    # html
+    "HTML_BASE",
+    "HTML_FILES",
+    "HTML_STRICT_EXCLUDE",
+]
+
+
+_DESIGN_NOTES = """
+# simplibs.extractor_html.file_rules — Which Files Are Worth Reading
+
+## Purpose
+Rules on the path of a file, relative to the source folder. The profiles use
+them as `include` and `exclude`; they compose with `&`, `|` and `~`, so a
+program can build its own selection from them:
+
+    from simplibs.extractor_html.file_rules import HTML_BASE, OUTPUT_DIRS
+    pages_without_output = HTML_BASE & ~OUTPUT_DIRS
+
+## Domain Folder
+`file_rules/` has its own `__all__` and is not re-exported from the package root.
+
+## Internal Components Registry
+
+| Component | Type    | Description                                                              |
+| :-------- | :------ | :----------------------------------------------------------------------- |
+| `atomic`  | Package | The shared pieces: dot names, the folder rules and the `.j2` wrapper.    |
+| `html`    | Package | Rules for pages and templates.                                           |
+
+## Layering & Design
+- `atomic` ← `html`.
+- Every rule is built once, when the package is imported.
+- A rule about the folders above a file is `AnyParentNameIs` of `simplibs-path`; a set of names is `IsIn` of `simplibs-rules`.
+"""

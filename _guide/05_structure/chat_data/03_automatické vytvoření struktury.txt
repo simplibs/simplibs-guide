@@ -1,0 +1,59 @@
+Ahojky :-)
+
+Zde bych chtěl rozebrat ještě nápad,ohledně toho že by se struktura mohla vytvářet automaticky tak jak to třeba dělá django a ted yza pomocí terminálového příkazu - když bych vytvářel novou knihovu tak mi předpřipravý složky a soubor y a ty které josu deterministivké i s obsahem a případě ty které jen potřebují jméno knihovny tak ty by se mohi také dinamicky vygenerovat a vše to co je potřeba dopupravi t by bylo podobně jako je v django setting.py souboru tedy s komentážemi co zde má být a radou jak to zapsat.
+A tedy ředstava je že zakládám novou knihovnu otevřu si její složku v pycharm a do terminálu zadnám nějaký příkaz a vše se mi vygenreuje a předpřipraví a já pak už jen doplní to co nejde odvodit a je třeba vymyslet a zapsat a po té se ovnou vrhnout na kod.
+
+A tedy otázek je hned několik:
+- Je to proveditelné?
+- Má cnenu to dělat? - jde o to že momentálně mám prostě složku kterou sjem si pojmenvol starting pack, kde toto vše mám umístěné a když zakládám novou knihovnu tak to tam jen překopíruji, takže aktálně to nepotřebui a je to jen hezká myšlenka která s emi líbí ale není nezbytná
+- Jak to případně uchopit. ted yzde je de o to zda je možné to vůbec udělat přs simplibs-anorch a nebo zda by bylo třeba pro to udělat jinou kknihovu třeba simplibs-guide který nebo simplibs-startspack, či tak něco tkkterý by se totmuto věnval a byl bez závislostí - tedy jaké jsou možnosti jaké jsou jejich plusi a mínusy a co by jsi mi doporučil a proč.
+A i samotné provedení - zda to inicializovat čistě jako proces který se sputí odkazeme přes terminál, a nebo k tomu použít náš skript:
+
+from pathlib import Path
+import re
+
+
+MARKER = re.compile(r"^# >>> (.+?)\s*$", re.MULTILINE)
+
+
+def create_files() -> None:
+    root = Path(__file__).resolve().parent
+    source = root / "markdown_batch.txt"
+
+    text = source.read_text(encoding="utf-8")
+    matches = list(MARKER.finditer(text))
+
+    if not matches:
+        raise ValueError("No '# >>> path' markers found.")
+
+    for index, match in enumerate(matches):
+        relative_path = Path(match.group(1))
+
+        if relative_path.is_absolute() or ".." in relative_path.parts:
+            raise ValueError(f"Invalid relative path: {relative_path}")
+
+        # if relative_path.parts and relative_path.parts[0] != "src":
+        #     raise ValueError(f"Path must start with 'src': {relative_path}")
+
+        start = match.end()
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+        content = text[start:end].strip("\r\n")
+
+        destination = root / relative_path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(content + "\n", encoding="utf-8", newline="\n")
+
+        print(f"Created: {relative_path}")
+
+    print(f"\nFinished: {len(matches)} files processed.")
+
+
+if __name__ == "__main__":
+    create_files()
+
+
+A prostě do souboru markdown_batch.txt který by se klidně pak mohl jmenovat i jinak, zapsat pokybnyny pro celé vytoření všech potřebných složek a souorů, a tedy mít zde i tuto druhou cestu, kde uživatel by v základu dostal jen tento skript a soubor v kterém by byla všechny potřebná data pro základní kostru, a ted yrovnou by zde bylo představení toho skrptu a co dělá a ted ybylo by zde toto dvojí provedení jak dosáhnout této startovací struktury :-)
+A tedy neříkám že to musíme udělat tak či tak a že o vůbec musíme udělat, ale je to nápad který už pár dní nosím v hlavě a tedy nechával jsem si ho až takto na konec a ted yzajímalo by mě nejprve jeho zhodnocení a až pak bychom ho případně rozvíjeli dál :-)
+
+
+A ted yjpak je ješt i k tomu navazující otázka, zda by měl ten proces aktiovat i .venv a .git a nebo toto už by se mělo raději dělat mauálně?

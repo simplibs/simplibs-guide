@@ -1,0 +1,645 @@
+# >>> tests/testing/conftest.py
+import contextlib
+import pytest
+from simplibs.path.rules import AnyParentNameIs, HasSuffix
+from simplibs.rules import IsIn
+from simplibs.extractor.definitions import Profile
+
+
+class Recorder:
+    """A stand-in for the `subtests` fixture that records instead of failing.
+
+    The blades of `assert_profile` open one subtest per checked value. With the real fixture a failing
+    check fails the test, which is exactly what must not happen when a test wants to see that a check
+    DOES fail. This one writes down which subtests passed and which failed (with the message), and
+    lets every other kind of exception through.
+    """
+
+    def __init__(self) -> None:
+        self.passed: list[str] = []
+        self.failed: dict[str, str] = {}
+
+    @property
+    def names(self) -> list[str]:
+        """Every subtest that was opened, passed or failed, in the order of opening."""
+        return [*self.passed, *self.failed]
+
+    @contextlib.contextmanager
+    def test(self, msg=None, *args, **kwargs):
+        name = msg if msg is not None else kwargs.get("name", "")
+        try:
+            yield
+        except AssertionError as exc:
+            self.failed[name] = str(exc)
+        else:
+            self.passed.append(name)
+
+
+@pytest.fixture
+def recorder() -> Recorder:
+    """A fresh recorder in place of the `subtests` fixture."""
+    return Recorder()
+
+
+@pytest.fixture
+def make_profile(make_action):
+    """Build a profile that is correct by default; `make_profile(description="")` changes one thing.
+
+    Takes `.py` files outside a folder named `tests`; `.py` text is upper-cased, any other text is stripped.
+    """
+
+    def make(**changes) -> Profile:
+        fields = dict(
+            system="python",
+            name="clean",
+            description="Python without tests",
+            include=HasSuffix(".py"),
+            exclude=AnyParentNameIs(IsIn(("tests",))),
+            steps={
+                ".py": make_action(str.upper, name="Upper"),
+                "*": make_action(str.strip, name="Strip"),
+            },
+            output_name="python_clean.md",
+            format="markdown",
+        )
+        fields.update(changes)
+        return Profile(**fields)
+
+    return make
+
+
+# >>> tests/testing/asserts/test_assert_profile_identity.py
+import pytest
+from simplibs.extractor.testing.asserts import assert_profile_identity
+
+
+def test_a_correct_profile_passes_every_check(recorder, make_profile) -> None:
+    assert_profile_identity(
+        recorder,
+        make_profile(),
+        expected_key="python/clean",
+        expected_output_name="python_clean.md",
+        expected_format="markdown",
+        expected_description="Python without tests",
+    )
+    assert recorder.failed == {}
+    assert recorder.passed == [
+        "test_key",
+        "test_description_is_one_line",
+        "test_description_expected_text",
+        "test_output_name",
+        "test_format",
+    ]
+
+
+def test_works_with_the_real_subtests_fixture(subtests, make_profile) -> None:
+    assert_profile_identity(subtests, make_profile(), expected_key="python/clean", expected_output_name="python_clean.md")
+
+
+def test_only_the_key_and_the_description_are_checked_without_the_optional_values(recorder, make_profile) -> None:
+    """The output name, the format and the exact description are pinned only when given."""
+    assert_profile_identity(recorder, make_profile(output_name="other.md", format="plain"), expected_key="python/clean")
+    assert recorder.failed == {}
+    assert recorder.passed == ["test_key", "test_description_is_one_line"]
+
+
+def test_a_wrong_key_fails_only_the_key_check(recorder, make_profile) -> None:
+    assert_profile_identity(recorder, make_profile(), expected_key="python/other")
+    assert list(recorder.failed) == ["test_key"]
+    assert "'python/other'" in recorder.failed["test_key"]
+    assert "'python/clean'" in recorder.failed["test_key"]
+
+
+@pytest.mark.parametrize("description", ["", "   "], ids=["empty", "blank"])
+def test_a_blank_description_fails(recorder, make_profile, description) -> None:
+    """`Profile` allows it; a profile that the listing shows with an empty line is not acceptable."""
+    assert_profile_identity(recorder, make_profile(description=description), expected_key="python/clean")
+    assert list(recorder.failed) == ["test_description_is_one_line"]
+    assert "non-blank" in recorder.failed["test_description_is_one_line"]
+
+
+def test_a_description_of_several_lines_fails(recorder, make_profile) -> None:
+    assert_profile_identity(recorder, make_profile(description="First\nSecond"), expected_key="python/clean")
+    assert list(recorder.failed) == ["test_description_is_one_line"]
+    assert "one-line" in recorder.failed["test_description_is_one_line"]
+
+
+def test_a_line_break_around_the_text_is_not_several_lines(recorder, make_profile) -> None:
+    assert_profile_identity(recorder, make_profile(description="One line\n"), expected_key="python/clean")
+    assert recorder.failed == {}
+
+
+def test_a_wrong_description_fails_only_the_exact_text_check(recorder, make_profile) -> None:
+    assert_profile_identity(recorder, make_profile(), expected_key="python/clean", expected_description="Something else")
+    assert list(recorder.failed) == ["test_description_expected_text"]
+    assert "'Something else'" in recorder.failed["test_description_expected_text"]
+
+
+def test_a_wrong_output_name_fails_only_the_output_name_check(recorder, make_profile) -> None:
+    assert_profile_identity(recorder, make_profile(), expected_key="python/clean", expected_output_name="other.md")
+    assert list(recorder.failed) == ["test_output_name"]
+    assert "'other.md'" in recorder.failed["test_output_name"]
+    assert "'python_clean.md'" in recorder.failed["test_output_name"]
+
+
+def test_a_wrong_format_fails_only_the_format_check(recorder, make_profile) -> None:
+    assert_profile_identity(recorder, make_profile(), expected_key="python/clean", expected_format="plain")
+    assert list(recorder.failed) == ["test_format"]
+    assert "'plain'" in recorder.failed["test_format"]
+
+
+def test_every_check_is_reported_on_its_own(recorder, make_profile) -> None:
+    """One wrong value does not hide the others."""
+    assert_profile_identity(
+        recorder,
+        make_profile(description=""),
+        expected_key="python/other",
+        expected_output_name="other.md",
+        expected_format="plain",
+    )
+    assert set(recorder.failed) == {"test_key", "test_description_is_one_line", "test_output_name", "test_format"}
+
+
+def test_the_intro_is_the_start_of_every_name(recorder, make_profile) -> None:
+    assert_profile_identity(
+        recorder,
+        make_profile(),
+        expected_key="python/clean",
+        expected_output_name="python_clean.md",
+        expected_format="markdown",
+        expected_description="Python without tests",
+        intro="[x] ",
+    )
+    assert recorder.names and all(name.startswith("[x] test_") for name in recorder.names)
+
+
+@pytest.mark.parametrize("not_a_profile", ["python/clean", None, 42, object])
+def test_something_that_is_not_a_profile_is_refused_at_once(recorder, not_a_profile) -> None:
+    with pytest.raises(AssertionError, match="expects a Profile instance"):
+        assert_profile_identity(recorder, not_a_profile, expected_key="python/clean")
+    assert recorder.names == []
+
+
+# >>> tests/testing/asserts/test_assert_profile_selection.py
+import pytest
+from simplibs.extractor.definitions import Profile
+from simplibs.extractor.testing.asserts import assert_profile_selection
+
+
+def test_a_correct_profile_passes_every_path(recorder, make_profile) -> None:
+    assert_profile_selection(
+        recorder,
+        make_profile(),
+        included=("pkg/a.py", "a.py"),
+        excluded=("tests/test_a.py", "readme.md"),
+    )
+    assert recorder.failed == {}
+    assert recorder.passed == [
+        "test_selected_#index_0_pkg/a.py",
+        "test_selected_#index_1_a.py",
+        "test_left_out_#index_0_tests/test_a.py",
+        "test_left_out_#index_1_readme.md",
+    ]
+
+
+def test_works_with_the_real_subtests_fixture(subtests, make_profile) -> None:
+    assert_profile_selection(subtests, make_profile(), included=("pkg/a.py",), excluded=("tests/test_a.py",))
+
+
+def test_no_paths_open_no_subtests(recorder, make_profile) -> None:
+    assert_profile_selection(recorder, make_profile(), included=(), excluded=())
+    assert recorder.names == []
+
+
+def test_a_path_the_include_rule_does_not_accept_fails_as_included(recorder, make_profile) -> None:
+    assert_profile_selection(recorder, make_profile(), included=("readme.md",), excluded=())
+    assert list(recorder.failed) == ["test_selected_#index_0_readme.md"]
+    message = recorder.failed["test_selected_#index_0_readme.md"]
+    assert "'readme.md'" in message
+    assert "include rule does not accept it" in message
+
+
+def test_a_path_the_exclude_rule_matches_fails_as_included(recorder, make_profile) -> None:
+    """The `include` rule accepts it, the `exclude` rule takes it away: `exclude` wins."""
+    assert_profile_selection(recorder, make_profile(), included=("tests/test_a.py",), excluded=())
+    message = recorder.failed["test_selected_#index_0_tests/test_a.py"]
+    assert "exclude rule matches it" in message
+
+
+def test_a_path_the_profile_takes_fails_as_excluded(recorder, make_profile) -> None:
+    assert_profile_selection(recorder, make_profile(), included=(), excluded=("pkg/a.py",))
+    assert list(recorder.failed) == ["test_left_out_#index_0_pkg/a.py"]
+    assert "the profile takes it" in recorder.failed["test_left_out_#index_0_pkg/a.py"]
+
+
+@pytest.mark.parametrize("path", ["readme.md", "tests/test_a.py", "pkg/tests/deep/test_a.py"], ids=["by-include", "by-exclude", "by-any-parent"])
+def test_a_path_is_left_out_by_either_rule(recorder, make_profile, path) -> None:
+    assert_profile_selection(recorder, make_profile(), included=(), excluded=(path,))
+    assert recorder.failed == {}
+
+
+def test_a_folder_name_is_compared_as_a_whole(recorder, make_profile) -> None:
+    """`testsuite` and `latest` are not `tests`: the exclude rule judges whole folder names of the relative path."""
+    assert_profile_selection(recorder, make_profile(), included=("testsuite/a.py", "latest/a.py"), excluded=())
+    assert recorder.failed == {}
+
+
+def test_a_profile_without_rules_takes_every_path(recorder) -> None:
+    profile = Profile("generic", "everything", description="Everything")
+    assert_profile_selection(recorder, profile, included=("a.py", "x/y/z.bin", "readme"), excluded=())
+    assert recorder.failed == {}
+
+
+def test_a_profile_without_rules_leaves_nothing_out(recorder) -> None:
+    profile = Profile("generic", "everything", description="Everything")
+    assert_profile_selection(recorder, profile, included=(), excluded=("a.py",))
+    assert list(recorder.failed) == ["test_left_out_#index_0_a.py"]
+
+
+def test_a_profile_with_only_an_exclude_rule(recorder, make_profile) -> None:
+    profile = make_profile(include=None)
+    assert_profile_selection(recorder, profile, included=("readme.md", "a.py"), excluded=("tests/a.py",))
+    assert recorder.failed == {}
+
+
+def test_every_path_is_reported_on_its_own(recorder, make_profile) -> None:
+    assert_profile_selection(
+        recorder,
+        make_profile(),
+        included=("a.py", "readme.md"),
+        excluded=("tests/a.py", "b.py"),
+    )
+    assert set(recorder.failed) == {"test_selected_#index_1_readme.md", "test_left_out_#index_1_b.py"}
+    assert len(recorder.passed) == 2
+
+
+def test_the_intro_is_the_start_of_every_name(recorder, make_profile) -> None:
+    assert_profile_selection(recorder, make_profile(), included=("a.py",), excluded=("b.md",), intro="[x] ")
+    assert recorder.names and all(name.startswith("[x] test_") for name in recorder.names)
+
+
+def test_a_path_in_both_lists_is_refused_at_once(recorder, make_profile) -> None:
+    with pytest.raises(AssertionError, match="both included and excluded"):
+        assert_profile_selection(recorder, make_profile(), included=("a.py", "b.py"), excluded=("b.py",))
+    assert recorder.names == []
+
+
+@pytest.mark.parametrize("not_a_profile", ["python/clean", None, 42])
+def test_something_that_is_not_a_profile_is_refused_at_once(recorder, not_a_profile) -> None:
+    with pytest.raises(AssertionError, match="expects a Profile instance"):
+        assert_profile_selection(recorder, not_a_profile, included=("a.py",), excluded=())
+    assert recorder.names == []
+
+
+# >>> tests/testing/asserts/test_assert_profile_steps.py
+import pytest
+from simplibs.extractor.definitions import Profile
+from simplibs.extractor.testing.asserts import assert_profile_steps
+
+
+def test_correct_cases_pass(recorder, make_profile) -> None:
+    assert_profile_steps(
+        recorder,
+        make_profile(),
+        {".py": [("ab", "AB"), ("x = 1", "X = 1")]},
+    )
+    assert recorder.failed == {}
+    assert recorder.passed == ["test_steps_.py_#index_0", "test_steps_.py_#index_1"]
+
+
+def test_works_with_the_real_subtests_fixture(subtests, make_profile) -> None:
+    assert_profile_steps(subtests, make_profile(), {".py": [("ab", "AB")]}, unchanged_suffixes=())
+
+
+def test_nothing_to_check_opens_no_subtests(recorder, make_profile) -> None:
+    assert_profile_steps(recorder, make_profile(), {})
+    assert recorder.names == []
+
+
+def test_a_wrong_expected_text_fails_with_the_text_the_steps_gave(recorder, make_profile) -> None:
+    assert_profile_steps(recorder, make_profile(), {".py": [("ab", "ab")]})
+    assert list(recorder.failed) == ["test_steps_.py_#index_0"]
+    message = recorder.failed["test_steps_.py_#index_0"]
+    assert "'.py'" in message
+    assert "'ab'" in message
+    assert "'AB'" in message
+
+
+def test_the_fallback_step_serves_a_suffix_no_key_names(recorder, make_profile) -> None:
+    assert_profile_steps(recorder, make_profile(), {".xyz": [("  a  ", "a")]})
+    assert recorder.failed == {}
+
+
+def test_the_suffix_decides_which_step_is_used(recorder, make_profile) -> None:
+    assert_profile_steps(recorder, make_profile(), {".py": [("  a  ", "  A  ")], ".md": [("  a  ", "a")]})
+    assert recorder.failed == {}
+
+
+def test_one_action_for_every_suffix(recorder, make_action) -> None:
+    profile = Profile("generic", "upper", description="Upper", steps=make_action(str.upper, name="Upper"))
+    assert_profile_steps(recorder, profile, {".py": [("a", "A")], ".md": [("b", "B")]})
+    assert recorder.failed == {}
+
+
+def test_a_profile_without_steps_keeps_the_text(recorder) -> None:
+    profile = Profile("generic", "all", description="Everything")
+    assert_profile_steps(recorder, profile, {".py": [("a  b", "a  b")]}, unchanged_suffixes=(".py2", ".md"))
+    assert recorder.failed == {}
+
+
+def test_a_profile_without_steps_fails_a_case_that_expects_a_change(recorder) -> None:
+    profile = Profile("generic", "all", description="Everything")
+    assert_profile_steps(recorder, profile, {".py": [("a", "A")]})
+    assert list(recorder.failed) == ["test_steps_.py_#index_0"]
+
+
+def test_every_case_is_reported_on_its_own(recorder, make_profile) -> None:
+    assert_profile_steps(recorder, make_profile(), {".py": [("a", "A"), ("b", "b"), ("c", "C")]})
+    assert list(recorder.failed) == ["test_steps_.py_#index_1"]
+    assert recorder.passed == ["test_steps_.py_#index_0", "test_steps_.py_#index_2"]
+
+
+# ---------------------------------------------------------------- suffixes without a step
+
+def test_a_suffix_without_any_step_passes(recorder, make_profile) -> None:
+    profile = make_profile(steps={".py": make_profile().steps[".py"]})
+    assert_profile_steps(recorder, profile, {}, unchanged_suffixes=(".md", ".txt"))
+    assert recorder.failed == {}
+    assert recorder.passed == ["test_no_step_#index_0_.md", "test_no_step_#index_1_.txt"]
+
+
+def test_a_suffix_that_has_a_step_fails_and_names_the_step(recorder, make_profile) -> None:
+    assert_profile_steps(recorder, make_profile(), {}, unchanged_suffixes=(".md",))
+    assert list(recorder.failed) == ["test_no_step_#index_0_.md"]
+    message = recorder.failed["test_no_step_#index_0_.md"]
+    assert "'.md'" in message
+    assert "Strip" in message
+
+
+def test_a_step_that_changes_nothing_is_still_a_step(recorder, make_action) -> None:
+    """The text would stay the same, but the choice of a step is what `unchanged_suffixes` asks about."""
+    profile = Profile("generic", "noop", description="No-op", steps={".py": make_action(lambda text: text, name="Noop")})
+    assert_profile_steps(recorder, profile, {".py": [("a", "a")]}, unchanged_suffixes=())
+    assert_profile_steps(recorder, profile, {}, unchanged_suffixes=(".py",))
+    assert list(recorder.failed) == ["test_no_step_#index_0_.py"]
+
+
+# ---------------------------------------------------------------- cover_all_suffixes
+
+@pytest.fixture
+def two_suffix_profile(make_action) -> Profile:
+    return Profile(
+        "generic",
+        "two",
+        description="Two suffixes",
+        steps={".py": make_action(str.upper, name="Upper"), ".js": make_action(str.lower, name="Lower")},
+    )
+
+
+def test_coverage_is_not_asked_by_default(recorder, two_suffix_profile) -> None:
+    assert_profile_steps(recorder, two_suffix_profile, {".py": [("a", "A")]})
+    assert recorder.failed == {}
+    assert "test_every_suffix_has_a_case" not in recorder.names
+
+
+def test_coverage_passes_when_every_suffix_has_a_case(recorder, two_suffix_profile) -> None:
+    assert_profile_steps(
+        recorder,
+        two_suffix_profile,
+        {".py": [("a", "A")], ".js": [("B", "b")]},
+        cover_all_suffixes=True,
+    )
+    assert recorder.failed == {}
+    assert recorder.passed[-1] == "test_every_suffix_has_a_case"
+
+
+def test_coverage_names_the_suffixes_without_a_case(recorder, two_suffix_profile) -> None:
+    assert_profile_steps(recorder, two_suffix_profile, {".py": [("a", "A")]}, cover_all_suffixes=True)
+    assert list(recorder.failed) == ["test_every_suffix_has_a_case"]
+    assert "['.js']" in recorder.failed["test_every_suffix_has_a_case"]
+
+
+def test_coverage_needs_a_case_for_the_fallback(recorder, make_profile) -> None:
+    """`.py` has its own key; the fallback `*` is reached only by a suffix that no key names."""
+    assert_profile_steps(recorder, make_profile(), {".py": [("a", "A")]}, cover_all_suffixes=True)
+    assert list(recorder.failed) == ["test_every_suffix_has_a_case"]
+    assert "fallback" in recorder.failed["test_every_suffix_has_a_case"]
+
+
+def test_coverage_is_complete_with_a_case_for_the_fallback(recorder, make_profile) -> None:
+    assert_profile_steps(recorder, make_profile(), {".py": [("a", "A")], ".xyz": [(" a ", "a")]}, cover_all_suffixes=True)
+    assert recorder.failed == {}
+
+
+def test_a_suffix_without_a_step_does_not_count_as_a_case(recorder, two_suffix_profile) -> None:
+    assert_profile_steps(
+        recorder,
+        two_suffix_profile,
+        {".py": [("a", "A")]},
+        unchanged_suffixes=(".md",),
+        cover_all_suffixes=True,
+    )
+    assert list(recorder.failed) == ["test_every_suffix_has_a_case"]
+
+
+@pytest.mark.parametrize("steps_kind", ["none", "one-action"])
+def test_coverage_has_nothing_to_ask_when_the_steps_are_no_mapping(recorder, make_action, steps_kind) -> None:
+    steps = None if steps_kind == "none" else make_action(str.upper, name="Upper")
+    profile = Profile("generic", "x", description="X", steps=steps)
+    assert_profile_steps(recorder, profile, {}, cover_all_suffixes=True)
+    assert recorder.names == []
+
+
+# ---------------------------------------------------------------- mistakes of the test itself
+
+@pytest.mark.parametrize("suffix", ["*", ".PY", "py", "", "."], ids=["star", "upper", "no-dot", "empty", "dot-only"])
+def test_a_suffix_that_is_not_a_file_suffix_in_cases_is_refused_at_once(recorder, make_profile, suffix) -> None:
+    with pytest.raises(AssertionError, match="file suffixes"):
+        assert_profile_steps(recorder, make_profile(), {suffix: [("a", "A")]})
+    assert recorder.names == []
+
+
+@pytest.mark.parametrize("suffix", ["*", ".PY", "py", ""], ids=["star", "upper", "no-dot", "empty"])
+def test_a_suffix_that_is_not_a_file_suffix_in_unchanged_is_refused_at_once(recorder, make_profile, suffix) -> None:
+    with pytest.raises(AssertionError, match="file suffixes"):
+        assert_profile_steps(recorder, make_profile(), {}, unchanged_suffixes=(suffix,))
+    assert recorder.names == []
+
+
+def test_a_suffix_with_cases_and_without_a_step_is_refused_at_once(recorder, make_profile) -> None:
+    with pytest.raises(AssertionError, match="also unchanged"):
+        assert_profile_steps(recorder, make_profile(), {".md": [("a", "a")]}, unchanged_suffixes=(".md",))
+    assert recorder.names == []
+
+
+def test_an_error_of_a_step_is_not_hidden_as_a_failed_check(recorder, make_action) -> None:
+    """Only a failed expectation is recorded; a step that breaks is a different kind of news."""
+
+    def explode(text: str) -> str:
+        raise RuntimeError("boom")
+
+    profile = Profile("generic", "broken", description="Broken", steps=make_action(explode, name="Explode"))
+    with pytest.raises(RuntimeError, match="boom"):
+        assert_profile_steps(recorder, profile, {".py": [("a", "a")]})
+
+
+def test_the_intro_is_the_start_of_every_name(recorder, make_profile) -> None:
+    assert_profile_steps(
+        recorder,
+        make_profile(),
+        {".py": [("a", "A")], ".xyz": [("b", "b")]},
+        unchanged_suffixes=(),
+        cover_all_suffixes=True,
+        intro="[x] ",
+    )
+    assert recorder.names and all(name.startswith("[x] test_") for name in recorder.names)
+
+
+@pytest.mark.parametrize("not_a_profile", ["python/clean", None, 42])
+def test_something_that_is_not_a_profile_is_refused_at_once(recorder, not_a_profile) -> None:
+    with pytest.raises(AssertionError, match="expects a Profile instance"):
+        assert_profile_steps(recorder, not_a_profile, {".py": [("a", "A")]})
+    assert recorder.names == []
+
+
+# >>> tests/testing/test_assert_profile.py
+import pytest
+from simplibs.extractor.testing import assert_profile
+
+COMPLETE = dict(
+    expected_key="python/clean",
+    expected_output_name="python_clean.md",
+    expected_format="markdown",
+    expected_description="Python without tests",
+    included=("pkg/a.py",),
+    excluded=("tests/test_a.py", "readme.md"),
+    step_cases={".py": [("ab", "AB")], ".xyz": [(" a ", "a")]},
+    unchanged_suffixes=(),
+    cover_all_suffixes=True,
+)
+
+
+def test_a_correct_profile_passes_every_blade(recorder, make_profile) -> None:
+    assert_profile(recorder, make_profile(), **COMPLETE)
+    assert recorder.failed == {}
+    assert len(recorder.passed) == 5 + 3 + 2 + 1
+
+
+def test_works_with_the_real_subtests_fixture(subtests, make_profile) -> None:
+    assert_profile(subtests, make_profile(), **COMPLETE)
+
+
+def test_the_key_of_the_profile_groups_every_name(recorder, make_profile) -> None:
+    assert_profile(recorder, make_profile(), **COMPLETE)
+    assert all(name.startswith("[python/clean] test_") for name in recorder.names)
+
+
+def test_the_three_blades_each_leave_their_trace(recorder, make_profile) -> None:
+    assert_profile(recorder, make_profile(), **COMPLETE)
+    names = recorder.names
+    assert "[python/clean] test_key" in names
+    assert "[python/clean] test_selected_#index_0_pkg/a.py" in names
+    assert "[python/clean] test_steps_.py_#index_0" in names
+    assert "[python/clean] test_every_suffix_has_a_case" in names
+
+
+def test_a_given_intro_replaces_the_key_as_the_prefix(recorder, make_profile) -> None:
+    assert_profile(recorder, make_profile(), **COMPLETE, intro="mine")
+    assert recorder.names and all(name.startswith("mine test_") for name in recorder.names)
+
+
+def test_without_data_only_the_identity_is_checked(recorder, make_profile) -> None:
+    assert_profile(recorder, make_profile(), expected_key="python/clean")
+    assert recorder.passed == [
+        "[python/clean] test_key",
+        "[python/clean] test_description_is_one_line",
+    ]
+
+
+def test_the_selection_runs_when_only_excluded_paths_are_given(recorder, make_profile) -> None:
+    assert_profile(recorder, make_profile(), expected_key="python/clean", excluded=("readme.md",))
+    assert "[python/clean] test_left_out_#index_0_readme.md" in recorder.passed
+    assert not any("test_steps_" in name or "test_no_step_" in name for name in recorder.names)
+
+
+def test_the_selection_runs_when_only_included_paths_are_given(recorder, make_profile) -> None:
+    assert_profile(recorder, make_profile(), expected_key="python/clean", included=("a.py",))
+    assert "[python/clean] test_selected_#index_0_a.py" in recorder.passed
+
+
+def test_the_steps_run_when_only_unchanged_suffixes_are_given(recorder, make_action, make_profile) -> None:
+    profile = make_profile(steps={".py": make_action(str.upper, name="Upper")})
+    assert_profile(recorder, profile, expected_key="python/clean", unchanged_suffixes=(".md",))
+    assert "[python/clean] test_no_step_#index_0_.md" in recorder.passed
+    assert not any("test_selected_" in name or "test_left_out_" in name for name in recorder.names)
+
+
+def test_the_steps_run_when_only_the_coverage_is_asked(recorder, make_profile) -> None:
+    assert_profile(recorder, make_profile(), expected_key="python/clean", cover_all_suffixes=True)
+    assert list(recorder.failed) == ["[python/clean] test_every_suffix_has_a_case"]
+
+
+def test_a_failure_in_each_blade_is_reported_and_the_rest_goes_on(recorder, make_profile) -> None:
+    assert_profile(
+        recorder,
+        make_profile(),
+        expected_key="python/other",
+        included=("a.py", "readme.md"),
+        excluded=("tests/a.py",),
+        step_cases={".py": [("ab", "ab")]},
+    )
+    assert set(recorder.failed) == {
+        "[python/clean] test_key",
+        "[python/clean] test_selected_#index_1_readme.md",
+        "[python/clean] test_steps_.py_#index_0",
+    }
+    assert "[python/clean] test_selected_#index_0_a.py" in recorder.passed
+    assert "[python/clean] test_left_out_#index_0_tests/a.py" in recorder.passed
+
+
+def test_the_values_reach_the_blades(recorder, make_profile) -> None:
+    """Each pinned value is compared: a wrong one fails in its own subtest."""
+    assert_profile(
+        recorder,
+        make_profile(),
+        expected_key="python/clean",
+        expected_output_name="x.md",
+        expected_format="plain",
+        expected_description="Other",
+    )
+    assert set(recorder.failed) == {
+        "[python/clean] test_output_name",
+        "[python/clean] test_format",
+        "[python/clean] test_description_expected_text",
+    }
+
+
+def test_a_path_in_both_lists_is_refused_before_any_check_of_the_selection(recorder, make_profile) -> None:
+    with pytest.raises(AssertionError, match="both included and excluded"):
+        assert_profile(recorder, make_profile(), expected_key="python/clean", included=("a.py",), excluded=("a.py",))
+
+
+def test_a_suffix_that_is_no_suffix_is_refused(recorder, make_profile) -> None:
+    with pytest.raises(AssertionError, match="file suffixes"):
+        assert_profile(recorder, make_profile(), expected_key="python/clean", step_cases={"py": [("a", "A")]})
+
+
+@pytest.mark.parametrize("not_a_profile", ["python/clean", None, 42, object])
+def test_something_that_is_not_a_profile_is_refused_at_once(recorder, not_a_profile) -> None:
+    with pytest.raises(AssertionError, match="expects a Profile instance"):
+        assert_profile(recorder, not_a_profile, expected_key="python/clean")
+    assert recorder.names == []
+
+
+def test_the_profile_is_accepted_whatever_its_steps_look_like(recorder, make_profile) -> None:
+    """None, one action and a mapping are the three shapes of `StepsSpec`."""
+    for steps in (None, {}, {"*": make_profile().steps["*"]}):
+        assert_profile(recorder, make_profile(steps=steps), expected_key="python/clean", unchanged_suffixes=())
+    assert recorder.failed == {}
+
+
+def test_assert_profile_is_the_public_name_of_the_testing_package() -> None:
+    import simplibs.extractor.testing as testing
+
+    assert testing.__all__ == ["assert_profile"]
+    assert testing.assert_profile is assert_profile

@@ -1,0 +1,47 @@
+Ahojky :-)
+
+Pracujeme spolu na mikroknihovním systému simplibs, který se nám už celkem hezky rozroslt a ted ymomentálně neprcujeme na knihovně, ale na guidu pro vytváření knihoven.
+Jeho role je pak dvojí, jednak pro tebe - etd yta kabych si ušetřil opakování vysvětlování toho nad čím pracujeme a jak na tom prcujeme a tedy aby jsi měl od počástu vše potřebné pro to začít. A pak pro případné další zájemce, což e tey z momentálního pohledu orkajové, ale kdo ví :-)
+Guid tedy bude žít v simplibs-snorch - ted yv kotvě která mi zabrala simplibs doménu a který tedy neobsahuje žádný kod a jen radme a nově bude opsahovtaat asi i tento guid (ted ypokud se nerozhodneme pro to ho mít v oddělen simplibs-guide knihovně :-)
+
+A tedy to co už mmáem za esebou je zpracování readme souborů - tedy vše koelm nich - kde jsme si tedy i rozvrhli další tři následné kroky - tedy v jednom vlákně jpracujeme na giudu pro testy, v dalším na guidu pro kod, a v tomto vláknu nás čeká práce na guidu ke struktuře a stylu práce - tedy tento guid popisuje všecho kolem kromě složek docs (pro pomocné readmes), src (pro kod) a tests (pro test) - tedy bude se nažit popsat to vše koelkm - a tedy protože pracujeme ve fee režimu často dojdeme na konec jeho limitu a tedy čekání pak vyplňuji prací na dlaším co nás čeká - a ted ytak mám i pro toto vlákno předpřipravené dva dotazy, ale to vše až po tomto - a tedy v tomto tě jen seznámím s tím co máme, a co nás čeká ještě v tomto vláknu a co nás pak čeká ve vláknech dalších :-)
+
+A tedy stručně co máme za sebou:
+ - vlákno kde jsme řešili readmes
+ - vlákno kde jsme řešili testy
+ - vlákno kde jsme řešili konvence kodu
+
+V tomot vláknu řešíme.
+ - struktura knihoven a automatické příprava souborů
+
+V dalších vláknech nás ještě čeká:
+ - zkušební vytvoření testů pro dvě nové knihovny
+ - zkušební vytvoření dokumentace pro dvě nové knihovny
+ - zkušební vytvoření kompletní nové knihovny (pro kterou ještě nemám ani kody ale jen zadání)
+ - A tedy to hlavní, porovnání všech readme z přdešlých vláken které se váží na guid a zhodnocení zda se nepřekrývají a jsou dobře napsané a ladí dohormydy - tedy takový vrchní audit nad tím vším co jsme pozbíraly ve všech těchto vláknech (A ted yzde je možné že pokud by toto vlákno bylo kratší že to zvládneme i zde ale to jen kdyby se to odilo jinak tona to založíme vlákno nové  - a tedy asi to budeme dlat ještě i před těmi tsty zda se dá podle guidu připravovat obsah pro který jsou určené)
+
+A tedy to je zhruba takový úvod k tomu co nás zde čeká a tedy nyní ti popíši to co ti sem vložím aby jsi byl dobře v obraze:
+1) SIMPLIPS_GUIDE_OLD.zip
+To je zip který jsem ti dával do všech vláken jakožto původní přípravu z dřívějška když mě napadla tato myšlenka že by se mi takový guide hodil a tedy jedná se o rozpracovanou myšlenku - a ted ydával jsem ti ji jen pro inspiraci a vše zde tedy tvoříme nově :-)
+2) READMES.zip
+To je zase zip se všemi hlavními readmes knihoven které už máme - kde tedy nejedná se o zip s aktuálními readmes takže jeho obsah není 100 přesný - ale je přesný třeba na 95% a tedy pro představu a obrázek oho co už máme naprosto v pohodě :-)
+3) helper_readmes.zip
+Toto je zip s výstupem z vlákna kde jsem řešili guide pro readmes (výstup z ostatních dvou vláken pro testy a kod teprve zpracovávám takže zatím zde ještě to nemám hotové a případně je dodám později)
+4) chat_readmes.md
+Přepis chatu pro readmes vlákno a tedy jedná se o plný přepis bez souborů
+5) chat_code.md
+Částečný přepis z vlákna pro guid pro kody - a tedy toto mám stále rozpracované a ještě na tobm budu pracovat - a tak nebudu posílat žádné soubory a tento chat zde jen přidávám protože se v něm bavíme o kodu a mém stylu a podle mě stojí za to si ho přečít - ne že bycho to nějak dáel rozvíjeli ale tak pro hlubší vhled - vše pak bude zpracovávát guide pro kód takže řešit to nijak nemusíme - a ted yjde jen o kontext a doplnění pobzoru)
+6) HANDOUT_3_PROJEKT_A_NASTROJE.md
+Zde je tedy hlavní handout krterý jsi mě vytvořil v tom vlákně  pro readmes (chat_readmes.md) a tedy ten se váže také k tomu co zde budeme dělat.
+
+A tedy to pro toto vlákno jako úvod je více než dost - a zatím si to jen přečti - pravděpodobně si tím vypotřebujeme veškerý volný kredit a na nic dalšího nedojde - ale to nevadí protože to děláme jako přípravu na zítra kdy na všechny tyto vědomoci navážeme a budeme s nima dále pracovat - takže si dnes jen děláme přípravu, tak aby se nám do zírtra obnovil ktredit a stihli jsme toho pak více :-)
+S tím že pak v dalším vláknu a vláknu po tom ti pošlu tyto dva předpřipravené texty co tu pro tebe mám:
+02_popis struktury.txt
+03_automatické vytvoření struktury.txt
+
+A tedy u nich si to vše teprve budeme rozebírat - tedy takový brainstroming který má za kol utříbit myšlenky - a až teprve když budeme mít ve všem jasno pustíme se do práce :-)
+
+A tedy tím by jsi měl mít dobrý vhled a dobrou startovní pozici a ted yzatím se jen seznam s tím co jsem ti poslal zde - hlavní je tdy hendout a i ty dva záznamy chatů protože z nich se dozvíš věc navíc.
+A tedy readmes jsou zde jen abys vděl co vše máme a ten původní guid aby jsi viděl od čeho jsme se odráželi a ten nový pro readme aby jsi viděl i výsledek naší předešlé práce.
+
+a tedy toto vše je jen příprava a skutečná práce  - tedy další prříprava na tuto poslední část - začne až v dotaze po tom :-)

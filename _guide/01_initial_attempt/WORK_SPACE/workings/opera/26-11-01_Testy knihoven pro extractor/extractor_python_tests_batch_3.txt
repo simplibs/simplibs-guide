@@ -1,0 +1,1108 @@
+# >>> tests/logic/_helpers/test_SourceOffsets.py
+import ast
+import pytest
+from simplibs.extractor_python.logic._helpers import SourceOffsets
+
+
+def test_has_no_instance_dict() -> None:
+    assert not hasattr(SourceOffsets("x"), "__dict__")
+
+
+# ---------------------------------------------------------------- token positions (characters)
+
+def test_a_token_position_is_the_start_of_the_line_plus_the_column() -> None:
+    offsets = SourceOffsets("ab\ncd\n")
+    assert offsets.token_offset(1, 0) == 0
+    assert offsets.token_offset(1, 2) == 2
+    assert offsets.token_offset(2, 0) == 3
+    assert offsets.token_offset(2, 1) == 4
+
+
+def test_the_empty_line_after_the_last_newline_has_a_start_too() -> None:
+    assert SourceOffsets("ab\ncd\n").token_offset(3, 0) == 6
+
+
+# ---------------------------------------------------------------- ast positions (bytes)
+
+def test_ascii_text_has_one_byte_per_character() -> None:
+    offsets = SourceOffsets("ab\ncd\n")
+    assert offsets.ast_offset(1, 1) == 1
+    assert offsets.ast_offset(2, 1) == 4
+
+
+@pytest.mark.parametrize("character", ["č", "€", "😀", "ж"], ids=["2-bytes", "3-bytes", "4-bytes", "cyrillic"])
+def test_a_node_after_a_wide_character_is_cut_at_the_right_place(character) -> None:
+    """`ast` counts the column in UTF-8 bytes; the span must be in characters, because strings are cut by those."""
+    text = f'x = "{character}"\ny = 1\n'
+    tree = ast.parse(text)
+    offsets = SourceOffsets(text)
+
+    start, end = offsets.span_of(tree.body[0].value)
+    assert text[start:end] == f'"{character}"'
+
+    start, end = offsets.span_of(tree.body[1])
+    assert text[start:end] == "y = 1"
+
+
+@pytest.mark.parametrize("character", ["č", "€", "😀"])
+def test_a_second_statement_on_the_same_line_as_a_wide_character(character) -> None:
+    text = f'a = "{character}"; b = "{character}"\n'
+    tree = ast.parse(text)
+    offsets = SourceOffsets(text)
+    start, end = offsets.span_of(tree.body[1])
+    assert text[start:end] == f'b = "{character}"'
+
+
+def test_column_zero_of_a_line_after_a_wide_character_is_its_start() -> None:
+    text = 'x = "č"\ny = 1\n'
+    assert SourceOffsets(text).ast_offset(2, 0) == text.index("y")
+
+
+def test_the_last_line_may_have_no_newline() -> None:
+    text = 'x = "č"'
+    tree = ast.parse(text)
+    assert SourceOffsets(text).span_of(tree.body[0]) == (0, 7)
+
+
+# ---------------------------------------------------------------- span_of
+
+def test_span_of_a_node_on_one_line() -> None:
+    text = "x = 1\ny = 2\n"
+    tree = ast.parse(text)
+    assert SourceOffsets(text).span_of(tree.body[0]) == (0, 5)
+    assert SourceOffsets(text).span_of(tree.body[1]) == (6, 11)
+
+
+def test_span_of_a_node_over_several_lines() -> None:
+    text = "def f():\n    pass\n"
+    tree = ast.parse(text)
+    start, end = SourceOffsets(text).span_of(tree.body[0])
+    assert text[start:end] == "def f():\n    pass"
+
+
+def test_span_of_an_indented_node() -> None:
+    text = "def f():\n    import os\n"
+    tree = ast.parse(text)
+    start, end = SourceOffsets(text).span_of(tree.body[0].body[0])
+    assert text[start:end] == "import os"
+
+
+# >>> tests/logic/_helpers/test_collect_definitions.py
+import ast
+import pytest
+from simplibs.extractor_python.logic._helpers import collect_definitions
+
+
+def _names(source: str) -> list[str]:
+    return [node.name for node in collect_definitions(ast.parse(source).body)]
+
+
+def test_nothing_to_find_gives_an_empty_list() -> None:
+    assert collect_definitions([]) == []
+    assert _names("x = 1\nprint(x)\n") == []
+
+
+def test_classes_and_functions_come_in_source_order() -> None:
+    assert _names("def a(): ...\nclass B: ...\nasync def c(): ...\ndef d(): ...\n") == ["a", "B", "c", "d"]
+
+
+def test_the_result_holds_the_nodes_themselves() -> None:
+    tree = ast.parse("def a(): ...\nclass B: ...\n")
+    assert collect_definitions(tree.body) == [tree.body[0], tree.body[1]]
+
+
+def test_what_is_inside_a_definition_is_not_reported() -> None:
+    """A function in a function is the detail of the outer one; a method is found when the class body is asked."""
+    assert _names("def f():\n    def g(): ...\n    class H: ...\n") == ["f"]
+    assert _names("class A:\n    def m(self): ...\n") == ["A"]
+
+
+def test_the_body_of_a_class_gives_its_members() -> None:
+    tree = ast.parse("class A:\n    x = 1\n    def m(self): ...\n    class N: ...\n")
+    assert [node.name for node in collect_definitions(tree.body[0].body)] == ["m", "N"]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "if x:\n    def f(): ...\n",
+        "if x:\n    pass\nelse:\n    def f(): ...\n",
+        "try:\n    def f(): ...\nexcept E:\n    pass\n",
+        "try:\n    pass\nexcept E:\n    def f(): ...\n",
+        "try:\n    pass\nexcept E:\n    pass\nelse:\n    def f(): ...\n",
+        "try:\n    pass\nfinally:\n    def f(): ...\n",
+        "with a:\n    def f(): ...\n",
+        "for i in x:\n    def f(): ...\n",
+        "for i in x:\n    pass\nelse:\n    def f(): ...\n",
+        "while x:\n    def f(): ...\n",
+        "while x:\n    pass\nelse:\n    def f(): ...\n",
+    ],
+    ids=["if", "else", "try", "except", "try-else", "finally", "with", "for", "for-else", "while", "while-else"],
+)
+def test_a_block_is_looked_through(source) -> None:
+    assert _names(source) == ["f"]
+
+
+def test_a_block_itself_is_not_reported() -> None:
+    nodes = collect_definitions(ast.parse("if x:\n    def f(): ...\n").body)
+    assert all(isinstance(node, ast.FunctionDef) for node in nodes)
+
+
+def test_blocks_inside_blocks() -> None:
+    source = "if a:\n    try:\n        def f(): ...\n    except E:\n        def g(): ...\n"
+    assert _names(source) == ["f", "g"]
+
+
+def test_definitions_around_a_block_keep_their_order() -> None:
+    assert _names("def a(): ...\nif x:\n    def b(): ...\ndef c(): ...\n") == ["a", "b", "c"]
+
+
+# >>> tests/logic/_helpers/test_cut_statements.py
+import ast
+import pytest
+from simplibs.extractor_python.logic._helpers import (
+    SourceOffsets,
+    cut_statements,
+    find_docstrings,
+    find_imports,
+)
+
+
+def _cut_imports(text: str) -> str:
+    tree = ast.parse(text)
+    return cut_statements(text, tree, find_imports(tree), SourceOffsets(text))
+
+
+def _cut_docstrings(text: str) -> str:
+    tree = ast.parse(text)
+    return cut_statements(text, tree, find_docstrings(tree), SourceOffsets(text))
+
+
+def test_nothing_to_cut_gives_the_very_same_text() -> None:
+    text = "import os\nx = 1\n"
+    tree = ast.parse(text)
+    assert cut_statements(text, tree, set(), SourceOffsets(text)) is text
+    assert cut_statements(text, tree, [], SourceOffsets(text)) is text
+
+
+def test_a_statement_on_its_own_line_disappears_with_the_line() -> None:
+    assert _cut_imports("import os\nx = 1\n") == "x = 1\n"
+    assert _cut_imports("x = 1\nimport os\ny = 2\n") == "x = 1\ny = 2\n"
+
+
+def test_a_module_may_end_up_empty() -> None:
+    assert _cut_imports("import os\n") == ""
+    assert _cut_imports("import os\nfrom a import b\n") == ""
+
+
+def test_a_text_without_a_final_newline() -> None:
+    assert _cut_imports("x = 1\nimport os") == "x = 1\n"
+
+
+# ---------------------------------------------------------------- the semicolon
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("import os; x = 1\n", "x = 1\n"),
+        ("x = 1; import os\n", "x = 1\n"),
+        ("x = 1; import os; y = 2\n", "x = 1; y = 2\n"),
+        ("import a; import b; x = 1\n", "x = 1\n"),
+        ("import os ;  x = 1\n", "x = 1\n"),
+    ],
+    ids=["first", "last", "middle", "two-first", "blanks-around"],
+)
+def test_the_semicolon_that_joined_the_statement_goes_with_it(text, expected) -> None:
+    assert _cut_imports(text) == expected
+
+
+def test_a_removed_statement_does_not_leave_a_semicolon_behind() -> None:
+    assert ";" not in _cut_imports("a = 1; import os\n")
+
+
+# ---------------------------------------------------------------- a body needs a statement
+
+def test_a_function_left_empty_gets_a_pass() -> None:
+    assert _cut_imports("def f():\n    import os\n") == "def f():\n    pass\n"
+
+
+def test_a_class_left_empty_gets_a_pass() -> None:
+    assert _cut_imports("class A:\n    import os\n") == "class A:\n    pass\n"
+
+
+def test_a_block_that_keeps_a_statement_gets_no_pass() -> None:
+    assert _cut_imports("def f():\n    import os\n    return 1\n") == "def f():\n    return 1\n"
+
+
+def test_both_branches_of_an_if_get_their_own_pass() -> None:
+    assert _cut_imports("if x:\n    import a\nelse:\n    import b\n") == "if x:\n    pass\nelse:\n    pass\n"
+
+
+def test_try_and_except_get_their_own_pass() -> None:
+    text = "try:\n    import a\nexcept ImportError:\n    import b\n"
+    assert _cut_imports(text) == "try:\n    pass\nexcept ImportError:\n    pass\n"
+
+
+def test_an_elif_left_empty_gets_a_pass() -> None:
+    text = "if a:\n    x = 1\nelif b:\n    import q\n"
+    assert _cut_imports(text) == "if a:\n    x = 1\nelif b:\n    pass\n"
+
+
+def test_a_finally_left_empty_gets_a_pass() -> None:
+    text = "try:\n    x = 1\nfinally:\n    import a\n"
+    assert _cut_imports(text) == "try:\n    x = 1\nfinally:\n    pass\n"
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("for i in x:\n    import a\n", "for i in x:\n    pass\n"),
+        ("while x:\n    import a\n", "while x:\n    pass\n"),
+        ("with a:\n    import b\n", "with a:\n    pass\n"),
+        ("for i in x:\n    pass\nelse:\n    import a\n", "for i in x:\n    pass\nelse:\n    pass\n"),
+    ],
+    ids=["for", "while", "with", "for-else"],
+)
+def test_every_kind_of_block_gets_its_pass(text, expected) -> None:
+    assert _cut_imports(text) == expected
+
+
+def test_a_block_on_one_line_gets_a_pass() -> None:
+    assert _cut_imports("if x: import a\n") == "if x: pass\n"
+
+
+def test_two_statements_that_fill_a_block_on_one_line() -> None:
+    assert _cut_imports("def f(): import os; import sys\n") == "def f(): pass\n"
+
+
+def test_a_pass_is_put_where_the_first_statement_stood_so_the_indent_stays() -> None:
+    assert _cut_imports("class A:\n    def m(self):\n        import os\n") == "class A:\n    def m(self):\n        pass\n"
+
+
+def test_two_blocks_one_after_the_other_each_with_its_pass() -> None:
+    text = "def f():\n    import a\n\ndef g():\n    import b\n"
+    assert _cut_imports(text) == "def f():\n    pass\n\ndef g():\n    pass\n"
+
+
+# ---------------------------------------------------------------- docstrings
+
+def test_a_docstring_is_cut_with_its_line() -> None:
+    assert _cut_docstrings('def f():\n    """Doc."""\n    return 1\n') == "def f():\n    return 1\n"
+
+
+def test_the_docstring_of_a_module() -> None:
+    assert _cut_docstrings('"""Doc."""\nx = 1\n') == "x = 1\n"
+
+
+def test_a_function_with_only_a_docstring_gets_a_pass() -> None:
+    assert _cut_docstrings('def f():\n    """Doc."""\n') == "def f():\n    pass\n"
+
+
+def test_a_class_with_only_a_docstring_gets_a_pass() -> None:
+    assert _cut_docstrings('class A:\n    """Doc."""\n') == "class A:\n    pass\n"
+
+
+def test_a_docstring_of_several_lines() -> None:
+    text = 'def f():\n    """First.\n\n    Second.\n    """\n    return 1\n'
+    assert _cut_docstrings(text) == "def f():\n    return 1\n"
+
+
+def test_a_docstring_with_a_semicolon_after_it() -> None:
+    assert _cut_docstrings('def f(): "doc"; return 1\n') == "def f(): return 1\n"
+
+
+# ---------------------------------------------------------------- what stays
+
+def test_wide_characters_before_the_cut() -> None:
+    assert _cut_imports('x = "č€😀"\nimport os\ny = 2\n') == 'x = "č€😀"\ny = 2\n'
+
+
+def test_the_rest_of_the_text_is_left_exactly_as_it_was() -> None:
+    text = "import os\n\n\ndef f(a,b):   # odd   spacing\n    return  a+b\n"
+    assert _cut_imports(text) == "\n\ndef f(a,b):   # odd   spacing\n    return  a+b\n"
+
+
+def test_a_statement_that_is_not_in_the_tree_is_ignored() -> None:
+    text = "x = 1\n"
+    foreign = ast.parse("import os\n").body[0]
+    assert cut_statements(text, ast.parse(text), {foreign}, SourceOffsets(text)) == text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "import os\nx = 1\n",
+        "def f():\n    import os\n",
+        "if x:\n    import a\nelse:\n    import b\n",
+        "def f(): import os; import sys\n",
+        "x = 1; import os; y = 2\n",
+        "try:\n    import a\nexcept ImportError:\n    import b\nfinally:\n    import c\n",
+        "class A:\n    import a\n    def m(self):\n        import b\n",
+    ],
+)
+def test_the_result_is_always_valid_python(text) -> None:
+    ast.parse(_cut_imports(text))
+
+
+def test_a_collection_of_any_kind_is_accepted_as_the_targets() -> None:
+    text = "import os\nx = 1\n"
+    tree = ast.parse(text)
+    targets = list(find_imports(tree))
+    assert cut_statements(text, tree, targets, SourceOffsets(text)) == "x = 1\n"
+    assert cut_statements(text, tree, tuple(targets), SourceOffsets(text)) == "x = 1\n"
+    assert cut_statements(text, tree, frozenset(targets), SourceOffsets(text)) == "x = 1\n"
+
+
+# >>> tests/logic/_helpers/test_describe_source_failure.py
+import ast
+import tokenize
+import pytest
+from simplibs.extractor_python.logic._helpers import describe_source_failure
+
+
+def test_a_syntax_error_gives_its_message_and_its_line() -> None:
+    assert describe_source_failure(SyntaxError("bad thing", ("<s>", 4, 2, "text"))) == ("bad thing", 4)
+
+
+def test_a_syntax_error_without_a_message_says_invalid_syntax() -> None:
+    assert describe_source_failure(SyntaxError()) == ("invalid syntax", None)
+
+
+def test_the_syntax_error_of_a_real_parse() -> None:
+    with pytest.raises(SyntaxError) as info:
+        ast.parse("x = 1\ny = (\n")
+    reason, line = describe_source_failure(info.value)
+    assert isinstance(reason, str) and reason != ""
+    assert isinstance(line, int) and line >= 1
+
+
+def test_an_indentation_error_is_a_syntax_error() -> None:
+    with pytest.raises(IndentationError) as info:
+        ast.parse("def f():\nx = 1\n")
+    reason, line = describe_source_failure(info.value)
+    assert reason != ""
+    assert line == 2
+
+
+def test_a_token_error_gives_its_message_and_the_line_of_its_position() -> None:
+    assert describe_source_failure(tokenize.TokenError("EOF in multi-line string", (5, 0))) == (
+        "EOF in multi-line string",
+        5,
+    )
+
+
+def test_a_token_error_without_arguments() -> None:
+    assert describe_source_failure(tokenize.TokenError()) == ("tokenizing failed", None)
+
+
+def test_a_token_error_without_a_position() -> None:
+    assert describe_source_failure(tokenize.TokenError("lonely")) == ("lonely", None)
+
+
+@pytest.mark.parametrize("position", ["not a tuple", 7, None])
+def test_a_token_error_with_a_position_that_is_no_tuple_has_no_line(position) -> None:
+    assert describe_source_failure(tokenize.TokenError("msg", position)) == ("msg", None)
+
+
+def test_any_other_error_gives_its_text_and_no_line() -> None:
+    assert describe_source_failure(ValueError("boom")) == ("boom", None)
+
+
+@pytest.mark.parametrize("error", [ValueError(), RecursionError(), KeyError()])
+def test_an_error_without_a_text_gives_its_class_name(error) -> None:
+    reason, line = describe_source_failure(error)
+    assert reason == type(error).__name__ or reason == str(error)
+    assert reason != ""
+    assert line is None
+
+
+# >>> tests/logic/_helpers/test_find_decorator_spans.py
+import ast
+import pytest
+from simplibs.extractor_python.logic._helpers import SourceOffsets, find_decorator_spans
+
+
+def _found(text: str) -> list[str]:
+    """The text of every span the function finds."""
+    spans = find_decorator_spans(text, ast.parse(text), SourceOffsets(text))
+    return [text[start:end] for start, end in spans]
+
+
+def test_a_text_without_decorators_has_no_spans() -> None:
+    assert _found("def f(): ...\nclass A: ...\n") == []
+
+
+def test_a_decorator_is_found_from_its_at_sign_to_its_end() -> None:
+    assert _found("@dec\ndef f(): ...\n") == ["@dec"]
+
+
+def test_the_span_does_not_take_the_line_break() -> None:
+    text = "@dec\ndef f(): ...\n"
+    (start, end), = find_decorator_spans(text, ast.parse(text), SourceOffsets(text))
+    assert text[end] == "\n"
+
+
+@pytest.mark.parametrize(
+    "decorator",
+    ["@a.b", "@a.b(1, 2)", "@a.b(x='@')", '@route("a@b")', "@dec(a @ b)", "@ dec", "@a[0]", "@(factory)", "@((dec))"],
+    ids=["attribute", "call", "string-argument", "string-with-at", "matmul", "space", "subscript", "brackets", "double-brackets"],
+)
+def test_a_decorator_of_any_shape_is_found_whole(decorator) -> None:
+    assert _found(f"{decorator}\ndef f(): ...\n") == [decorator]
+
+
+def test_a_decorator_over_several_lines() -> None:
+    assert _found("@dec(\n    1,\n    2,\n)\ndef f(): ...\n") == ["@dec(\n    1,\n    2,\n)"]
+
+
+def test_every_decorator_of_one_definition() -> None:
+    assert _found("@a\n@b(1)\n@c.d\ndef f(): ...\n") == ["@a", "@b(1)", "@c.d"]
+
+
+def test_a_class_a_function_and_an_async_function() -> None:
+    text = "@a\nclass A: ...\n@b\ndef f(): ...\n@c\nasync def g(): ...\n"
+    assert _found(text) == ["@a", "@b", "@c"]
+
+
+def test_decorators_of_methods_and_nested_definitions_are_found_too() -> None:
+    text = "class A:\n    @property\n    def p(self): ...\n    @staticmethod\n    def s(): ...\n\ndef f():\n    @inner\n    def g(): ...\n"
+    assert sorted(_found(text)) == ["@inner", "@property", "@staticmethod"]
+
+
+def test_an_at_sign_in_an_earlier_string_is_not_taken_for_the_decorator() -> None:
+    assert _found('x = "a@b"\n@dec\ndef f(): ...\n') == ["@dec"]
+
+
+def test_wide_characters_before_the_decorator() -> None:
+    assert _found('x = "č€😀"\n@dec\ndef f(): ...\n') == ["@dec"]
+
+
+def test_a_decorator_after_a_comment_with_an_at_sign() -> None:
+    assert _found("# mail me@home\n@dec\ndef f(): ...\n") == ["@dec"]
+
+
+def test_spans_are_pairs_of_ints_in_the_text() -> None:
+    text = "@a\ndef f(): ...\n"
+    for start, end in find_decorator_spans(text, ast.parse(text), SourceOffsets(text)):
+        assert isinstance(start, int) and isinstance(end, int)
+        assert 0 <= start < end <= len(text)
+
+
+# >>> tests/logic/_helpers/test_find_docstrings.py
+import ast
+import pytest
+from simplibs.extractor_python.logic._helpers import find_docstrings
+
+
+def _found(source: str) -> list[str]:
+    """The strings of the docstrings that were found, sorted."""
+    return sorted(node.value.value for node in find_docstrings(ast.parse(source)))
+
+
+def test_returns_a_set_of_expression_statements() -> None:
+    found = find_docstrings(ast.parse('"""Doc."""\n'))
+    assert isinstance(found, set)
+    assert all(isinstance(node, ast.Expr) for node in found)
+
+
+def test_an_empty_module_has_none() -> None:
+    assert find_docstrings(ast.parse("")) == set()
+
+
+def test_the_docstring_of_a_module() -> None:
+    assert _found('"""Module."""\nx = 1\n') == ["Module."]
+
+
+def test_the_docstring_of_a_function_an_async_function_and_a_class() -> None:
+    source = 'def f():\n    """F."""\nasync def g():\n    """G."""\nclass A:\n    """A."""\n'
+    assert _found(source) == ["A.", "F.", "G."]
+
+
+def test_the_docstrings_of_methods_and_nested_definitions() -> None:
+    source = 'class A:\n    """A."""\n    def m(self):\n        """M."""\n        def inner():\n            """I."""\n'
+    assert _found(source) == ["A.", "I.", "M."]
+
+
+def test_all_the_levels_together() -> None:
+    source = '"""Module."""\ndef f():\n    """F."""\n'
+    assert _found(source) == ["F.", "Module."]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "def f():\n    x = 1\n    'not first'\n",
+        "def f():\n    1\n",
+        "def f():\n    b'bytes'\n",
+        'def f():\n    f"x{1}"\n',
+        "def f():\n    pass\n",
+        "if x:\n    'in a block'\n",
+        "x = 1\n'after a statement'\n",
+        "for i in x:\n    'in a loop'\n",
+    ],
+    ids=["not-first", "number", "bytes", "f-string", "no-string", "in-if", "module-not-first", "in-loop"],
+)
+def test_only_a_string_that_is_the_first_statement_of_a_definition_counts(source) -> None:
+    assert _found(source) == []
+
+
+def test_two_strings_in_a_row_make_one_docstring_and_one_plain_string() -> None:
+    assert _found("def f():\n    'one'\n    'two'\n") == ["one"]
+
+
+def test_an_implicit_concatenation_is_one_docstring() -> None:
+    assert _found('def f():\n    "a" "b"\n') == ["ab"]
+
+
+def test_a_definition_with_a_docstring_and_a_body() -> None:
+    assert _found('def f():\n    """Doc."""\n    return 1\n') == ["Doc."]
+
+
+# >>> tests/logic/_helpers/test_find_imports.py
+import ast
+import pytest
+from simplibs.extractor_python.logic._helpers import find_imports
+
+
+def _lines(source: str) -> list[int]:
+    return sorted(node.lineno for node in find_imports(ast.parse(source)))
+
+
+def test_returns_a_set_of_statements() -> None:
+    found = find_imports(ast.parse("import os\n"))
+    assert isinstance(found, set)
+    assert all(isinstance(node, (ast.Import, ast.ImportFrom)) for node in found)
+
+
+def test_a_text_without_imports_has_none() -> None:
+    assert find_imports(ast.parse("x = 1\ndef f(): ...\n")) == set()
+    assert find_imports(ast.parse("")) == set()
+
+
+def test_both_kinds_at_the_top() -> None:
+    assert _lines("import os\nfrom a import b\nimport c.d as e\n") == [1, 2, 3]
+
+
+def test_a_relative_import_and_a_future_import() -> None:
+    assert _lines("from __future__ import annotations\nfrom . import x\nfrom ..a import b\n") == [1, 2, 3]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "def f():\n    import a\n",
+        "class A:\n    import a\n",
+        "if x:\n    import a\n",
+        "if x:\n    pass\nelse:\n    import a\n",
+        "try:\n    import a\nexcept ImportError:\n    pass\n",
+        "try:\n    pass\nexcept ImportError:\n    import a\n",
+        "with x:\n    import a\n",
+        "def f():\n    def g():\n        import a\n",
+    ],
+    ids=["function", "class", "if", "else", "try", "except", "with", "nested-function"],
+)
+def test_an_import_is_found_at_any_depth(source) -> None:
+    assert len(find_imports(ast.parse(source))) == 1
+
+
+def test_the_statements_are_the_ones_of_the_tree() -> None:
+    tree = ast.parse("import os\n")
+    assert find_imports(tree) == {tree.body[0]}
+
+
+def test_a_name_that_only_looks_like_an_import_is_not_one() -> None:
+    assert find_imports(ast.parse("importlib = 1\n__import__('os')\n")) == set()
+
+
+# >>> tests/logic/_helpers/test_first_doc_line.py
+import ast
+import pytest
+from simplibs.extractor_python.logic._helpers import first_doc_line
+
+
+def _node(source: str):
+    return ast.parse(source).body[0]
+
+
+def test_a_node_without_a_docstring_gives_nothing() -> None:
+    assert first_doc_line(_node("def f(): ...\n")) == ""
+    assert first_doc_line(_node("class A: ...\n")) == ""
+
+
+def test_the_first_line_becomes_a_comment() -> None:
+    assert first_doc_line(_node('def f():\n    """Do it."""\n')) == "  # Do it."
+
+
+def test_a_class_and_an_async_function_have_one_too() -> None:
+    assert first_doc_line(_node('class A:\n    """The class."""\n')) == "  # The class."
+    assert first_doc_line(_node('async def f():\n    """The coroutine."""\n')) == "  # The coroutine."
+
+
+def test_only_the_first_line_of_several_is_taken() -> None:
+    source = 'def f():\n    """First.\n\n    Second.\n    Third.\n    """\n'
+    assert first_doc_line(_node(source)) == "  # First."
+
+
+def test_a_docstring_that_starts_on_the_next_line() -> None:
+    source = 'def f():\n    """\n    First.\n    Second.\n    """\n'
+    assert first_doc_line(_node(source)) == "  # First."
+
+
+def test_the_blanks_around_the_line_are_dropped() -> None:
+    assert first_doc_line(_node('def f():\n    """   Padded.   """\n')) == "  # Padded."
+
+
+@pytest.mark.parametrize("docstring", ["", "   ", "\n\n"], ids=["empty", "blanks", "line-breaks"])
+def test_an_empty_docstring_gives_nothing(docstring) -> None:
+    assert first_doc_line(_node(f"def f():\n    {docstring!r}\n")) == ""
+
+
+@pytest.mark.parametrize(
+    "separator",
+    ["\u2028", "\u2029", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", "\r"],
+    ids=["u2028", "u2029", "vt", "ff", "fs", "gs", "rs", "nel", "cr"],
+)
+def test_every_kind_of_line_end_stops_the_comment(separator) -> None:
+    """A comment that kept such a character would run on into the next line of the output."""
+    source = f"def f():\n    {('Alpha' + separator + 'Beta')!r}\n"
+    assert first_doc_line(_node(source)) == "  # Alpha"
+
+
+def test_the_result_never_holds_a_line_break() -> None:
+    result = first_doc_line(_node('def f():\n    """One\n    two"""\n'))
+    assert "\n" not in result and "\r" not in result
+
+
+def test_the_result_is_valid_after_a_signature() -> None:
+    line = "def f(): ..." + first_doc_line(_node('def f():\n    """Doc."""\n'))
+    ast.parse(line)
+
+
+# >>> tests/logic/_helpers/test_format_type_params.py
+import ast
+import sys
+import pytest
+from simplibs.extractor_python.logic._helpers import format_type_params
+
+NEW_SYNTAX = pytest.mark.skipif(sys.version_info < (3, 12), reason="type parameters exist since Python 3.12")
+
+
+def _node(source: str):
+    return ast.parse(source).body[0]
+
+
+def test_a_function_without_type_parameters_gives_nothing() -> None:
+    assert format_type_params(_node("def f(a): ...\n")) == ""
+
+
+def test_a_class_without_type_parameters_gives_nothing() -> None:
+    assert format_type_params(_node("class A(B): ...\n")) == ""
+
+
+def test_a_node_that_has_no_such_field_gives_nothing() -> None:
+    """Older Pythons have no `type_params` at all, and a node of another kind has none either."""
+    assert format_type_params(ast.Pass()) == ""
+
+
+@NEW_SYNTAX
+def test_one_parameter() -> None:
+    assert format_type_params(_node("def f[T](x: T): ...\n")) == "[T]"
+
+
+@NEW_SYNTAX
+def test_several_parameters_with_a_bound() -> None:
+    assert format_type_params(_node("class A[T, U: int]: ...\n")) == "[T, U: int]"
+
+
+@NEW_SYNTAX
+def test_star_and_double_star_parameters() -> None:
+    assert format_type_params(_node("def f[*Ts, **P](): ...\n")) == "[*Ts, **P]"
+
+
+@NEW_SYNTAX
+def test_a_constraint_tuple() -> None:
+    assert format_type_params(_node("def f[T: (int, str)](x: T): ...\n")) == "[T: (int, str)]"
+
+
+@NEW_SYNTAX
+def test_an_async_function() -> None:
+    assert format_type_params(_node("async def f[T](x: T): ...\n")) == "[T]"
+
+
+# >>> tests/logic/_helpers/test_guarded_parse.py
+import ast
+import tokenize
+import pytest
+from simplibs.exception import ParamError
+from simplibs.extractor_python.logic._helpers import guarded_parse
+
+
+def test_returns_what_the_parser_returned() -> None:
+    assert guarded_parse("abc", "raise", str.upper) == "ABC"
+    assert isinstance(guarded_parse("x = 1\n", "raise", ast.parse), ast.Module)
+
+
+@pytest.mark.parametrize("on_error", ["raise", "keep"])
+def test_a_good_text_gives_the_result_in_both_modes(on_error) -> None:
+    assert guarded_parse("x = 1\n", on_error, lambda text: len(text)) == 6
+
+
+# ---------------------------------------------------------------- the line endings
+
+@pytest.mark.parametrize("text", ["x = 1\r\ny = 2\r\n", "x = 1\ry = 2\r", "x = 1\ny = 2\r\n"], ids=["crlf", "cr", "mixed"])
+def test_a_carriage_return_is_refused_without_asking_the_parser(text) -> None:
+    calls: list[str] = []
+
+    def parser(value: str) -> str:
+        calls.append(value)
+        return value
+
+    with pytest.raises(ParamError) as info:
+        guarded_parse(text, "raise", parser)
+    assert calls == []
+    assert "line endings" in info.value.problem
+
+
+@pytest.mark.parametrize("text", ["x = 1\r\n", "x = 1\r"])
+def test_a_carriage_return_with_keep_gives_none(text) -> None:
+    assert guarded_parse(text, "keep", lambda value: value) is None
+
+
+# ---------------------------------------------------------------- what the parser refuses
+
+def test_a_syntax_error_becomes_a_card_that_names_the_line() -> None:
+    with pytest.raises(ParamError) as info:
+        guarded_parse("x = 1\ny = (\n", "raise", ast.parse)
+    assert "line" in info.value.problem
+
+
+def test_a_syntax_error_with_keep_gives_none() -> None:
+    assert guarded_parse("x = (\n", "keep", ast.parse) is None
+
+
+def _raising(error: BaseException):
+    def parser(text: str):
+        raise error
+    return parser
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        SyntaxError("bad", ("<s>", 1, 1, "x")),
+        ValueError("boom"),
+        RecursionError(),
+        tokenize.TokenError("EOF in multi-line statement", (3, 0)),
+    ],
+    ids=["syntax-error", "value-error", "recursion-error", "token-error"],
+)
+def test_every_kind_of_refusal_is_a_card_or_none(error) -> None:
+    with pytest.raises(ParamError):
+        guarded_parse("x", "raise", _raising(error))
+    assert guarded_parse("x", "keep", _raising(error)) is None
+
+
+def test_the_reason_of_the_parser_is_in_the_card() -> None:
+    with pytest.raises(ParamError) as info:
+        guarded_parse("x", "raise", _raising(ValueError("the very reason")))
+    assert "the very reason" in info.value.problem
+
+
+def test_the_line_of_a_token_error_is_in_the_card() -> None:
+    error = tokenize.TokenError("EOF in multi-line statement", (3, 0))
+    with pytest.raises(ParamError) as info:
+        guarded_parse("a\nb\nc\n", "raise", _raising(error))
+    assert "line 3" in info.value.problem
+
+
+@pytest.mark.parametrize("error", [KeyError("k"), TypeError("t"), ZeroDivisionError()])
+def test_an_error_that_is_not_about_the_source_is_not_hidden(error) -> None:
+    """A bug in the parser is not a bad file."""
+    with pytest.raises(type(error)):
+        guarded_parse("x", "keep", _raising(error))
+
+
+def test_a_parser_may_return_a_falsy_result_and_it_is_returned() -> None:
+    assert guarded_parse("", "raise", lambda text: []) == []
+    assert guarded_parse("", "raise", lambda text: 0) == 0
+
+
+# >>> tests/logic/_helpers/test_outline_node.py
+import ast
+import sys
+import pytest
+from simplibs.extractor_python.logic._helpers import outline_node
+
+
+def _outline(source: str, depth: int = 0, docstrings: bool = True) -> list[str]:
+    return outline_node(ast.parse(source).body[0], depth, docstrings)
+
+
+# ---------------------------------------------------------------- functions
+
+def test_a_function_is_its_signature_without_the_body() -> None:
+    assert _outline("def f(a, b=1):\n    return a\n") == ["def f(a, b=1): ..."]
+
+
+def test_annotations_and_the_return_type() -> None:
+    assert _outline("def f(a: int = 1, *args: str, **kw: float) -> list[int]:\n    ...\n") == [
+        "def f(a: int=1, *args: str, **kw: float) -> list[int]: ..."
+    ]
+
+
+def test_positional_only_and_keyword_only_marks() -> None:
+    assert _outline("def f(a, /, b, *, c=2):\n    ...\n") == ["def f(a, /, b, *, c=2): ..."]
+
+
+def test_an_async_function() -> None:
+    assert _outline("async def f():\n    ...\n") == ["async def f(): ..."]
+
+
+def test_a_function_inside_a_function_is_not_listed() -> None:
+    assert _outline("def f():\n    def g(): ...\n    class H: ...\n") == ["def f(): ..."]
+
+
+def test_decorators_come_first_as_written_by_unparse() -> None:
+    assert _outline("@a\n@ b.c(1,2)\ndef f(): ...\n") == ["@a", "@b.c(1, 2)", "def f(): ..."]
+
+
+# ---------------------------------------------------------------- the first line of the docstring
+
+def test_the_first_line_of_the_docstring_is_a_comment_after_the_signature() -> None:
+    assert _outline('def f():\n    """Do it.\n\n    More.\n    """\n') == ["def f(): ...  # Do it."]
+
+
+def test_docstrings_can_be_switched_off() -> None:
+    assert _outline('def f():\n    """Do it."""\n', docstrings=False) == ["def f(): ..."]
+
+
+def test_a_function_without_a_docstring_has_no_comment() -> None:
+    assert _outline("def f(): ...\n", docstrings=True) == ["def f(): ..."]
+
+
+# ---------------------------------------------------------------- classes
+
+def test_a_class_without_members_is_one_line() -> None:
+    assert _outline("class A:\n    x = 1\n") == ["class A: ..."]
+
+
+@pytest.mark.parametrize(
+    "head, expected",
+    [
+        ("class A(B)", "class A(B): ..."),
+        ("class A(B, C)", "class A(B, C): ..."),
+        ("class A(B, metaclass=M)", "class A(B, metaclass=M): ..."),
+        ("class A(metaclass=M)", "class A(metaclass=M): ..."),
+        ("class A(**options)", "class A(**options): ..."),
+        ("class A(B[int])", "class A(B[int]): ..."),
+    ],
+    ids=["one-base", "two-bases", "metaclass", "only-metaclass", "double-star", "generic-base"],
+)
+def test_the_bases_and_the_keywords_of_a_class(head, expected) -> None:
+    assert _outline(f"{head}:\n    x = 1\n") == [expected]
+
+
+def test_a_class_lists_its_members_one_level_deeper() -> None:
+    source = "class A:\n    x = 1\n    def m(self, a: int) -> str:\n        return ''\n    async def n(self): ...\n"
+    assert _outline(source) == ["class A:", "    def m(self, a: int) -> str: ...", "    async def n(self): ..."]
+
+
+def test_members_keep_their_decorators() -> None:
+    source = "class A:\n    @property\n    def p(self): ...\n    @staticmethod\n    def s(): ...\n"
+    assert _outline(source) == ["class A:", "    @property", "    def p(self): ...", "    @staticmethod", "    def s(): ..."]
+
+
+def test_a_nested_class_with_its_own_members() -> None:
+    source = "class A:\n    class B:\n        def m(self): ...\n    def n(self): ...\n"
+    assert _outline(source) == ["class A:", "    class B:", "        def m(self): ...", "    def n(self): ..."]
+
+
+def test_a_member_in_an_if_block_of_the_class_is_listed() -> None:
+    source = "class A:\n    if True:\n        def m(self): ...\n"
+    assert _outline(source) == ["class A:", "    def m(self): ..."]
+
+
+def test_the_docstring_of_a_class_goes_after_its_colon() -> None:
+    assert _outline('class A:\n    """The class."""\n    def m(self): ...\n') == ["class A:  # The class.", "    def m(self): ..."]
+
+
+def test_the_docstring_of_a_class_without_members() -> None:
+    assert _outline('class A:\n    """The class."""\n') == ["class A: ...  # The class."]
+
+
+def test_the_docstrings_of_the_members() -> None:
+    source = 'class A:\n    """The class."""\n    def m(self):\n        """Do it."""\n'
+    assert _outline(source) == ["class A:  # The class.", "    def m(self): ...  # Do it."]
+    assert _outline(source, docstrings=False) == ["class A:", "    def m(self): ..."]
+
+
+def test_class_decorators() -> None:
+    assert _outline("@dataclass(frozen=True)\nclass A:\n    x: int\n") == ["@dataclass(frozen=True)", "class A: ..."]
+
+
+# ---------------------------------------------------------------- depth
+
+def test_the_depth_indents_every_line_including_the_decorators() -> None:
+    assert _outline("@dec\ndef f(): ...\n", depth=2) == ["        @dec", "        def f(): ..."]
+
+
+def test_the_depth_of_a_class_carries_over_to_its_members() -> None:
+    assert _outline("class A:\n    def m(self): ...\n", depth=1) == ["    class A:", "        def m(self): ..."]
+
+
+# ---------------------------------------------------------------- the result is Python
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "def f(a, b=1): ...\n",
+        'class A(B, metaclass=M):\n    """Doc."""\n    @property\n    def p(self) -> int: ...\n    class N:\n        def x(self): ...\n',
+        "@dec\nasync def f(a: int = 1) -> str: ...\n",
+    ],
+)
+@pytest.mark.parametrize("docstrings", [True, False])
+def test_the_lines_together_are_valid_python(source, docstrings) -> None:
+    ast.parse("\n".join(_outline(source, docstrings=docstrings)))
+
+
+@pytest.mark.skipif(sys.version_info < (3, 12), reason="type parameters exist since Python 3.12")
+def test_type_parameters_stand_after_the_name() -> None:
+    assert _outline("def f[T](x: T) -> T: ...\n") == ["def f[T](x: T) -> T: ..."]
+    assert _outline("class A[T, U: int](B):\n    def m(self): ...\n") == ["class A[T, U: int](B):", "    def m(self): ..."]
+
+
+# >>> tests/logic/_helpers/test_parse_python.py
+import ast
+import pytest
+from simplibs.exception import ParamError
+from simplibs.extractor_python.logic._helpers import parse_python
+
+
+def test_returns_the_syntax_tree() -> None:
+    text = "def f(a):\n    return a\n"
+    tree = parse_python(text, "raise")
+    assert isinstance(tree, ast.Module)
+    assert ast.dump(tree) == ast.dump(ast.parse(text))
+
+
+def test_an_empty_text_is_an_empty_module() -> None:
+    tree = parse_python("", "raise")
+    assert isinstance(tree, ast.Module)
+    assert tree.body == []
+
+
+@pytest.mark.parametrize("on_error", ["raise", "keep"])
+def test_a_valid_text_gives_a_tree_in_both_modes(on_error) -> None:
+    assert isinstance(parse_python("x = 1\n", on_error), ast.Module)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["x = (\n", "print 'old'\n", "def f(:\n", "if x:\nprint(1)\n", "x = 1\0"],
+    ids=["open-bracket", "python-2", "bad-signature", "no-indent", "null-byte"],
+)
+def test_a_text_that_is_not_python_is_a_card(text) -> None:
+    with pytest.raises(ParamError):
+        parse_python(text, "raise")
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["x = (\n", "print 'old'\n", "def f(:\n", "if x:\nprint(1)\n", "x = 1\0"],
+    ids=["open-bracket", "python-2", "bad-signature", "no-indent", "null-byte"],
+)
+def test_a_text_that_is_not_python_gives_none_with_keep(text) -> None:
+    assert parse_python(text, "keep") is None
+
+
+@pytest.mark.parametrize("text", ["x = 1\r\n", "x = 1\r"])
+def test_other_line_endings_are_refused(text) -> None:
+    with pytest.raises(ParamError):
+        parse_python(text, "raise")
+    assert parse_python(text, "keep") is None
+
+
+# >>> tests/logic/_validations/test_raise_python_source_error.py
+import pytest
+from simplibs.exception import ParamError
+from simplibs.exception.testing import assert_exception_function
+from simplibs.extractor_python.logic._validations import raise_python_source_error
+
+TEXT = "x = 1\ny = (\nz = 3\n"
+
+
+def test_the_card(subtests) -> None:
+    assert_exception_function(
+        subtests,
+        raise_python_source_error,
+        invalid_params=(TEXT, "'(' was never closed", 2),
+        exception_type=ParamError,
+        error_name="CODE_EXTRACTOR_PYTHON_SOURCE_INVALID",
+        label="text",
+        value="y = (",
+        exception=ValueError,
+        verbose=False,
+    )
+
+
+def _card(*args) -> ParamError:
+    with pytest.raises(ParamError) as info:
+        raise_python_source_error(*args)
+    return info.value
+
+
+def test_it_always_raises() -> None:
+    for args in [(TEXT, "bad"), (TEXT, "bad", 1), ("", "bad"), (TEXT, "bad", None)]:
+        with pytest.raises(ParamError):
+            raise_python_source_error(*args)
+
+
+def test_the_problem_names_the_reason_and_the_line() -> None:
+    problem = _card(TEXT, "'(' was never closed", 2).problem
+    assert "'(' was never closed" in problem
+    assert "(line 2)" in problem
+
+
+def test_the_value_is_the_line_of_the_problem_without_its_blanks() -> None:
+    assert _card("a\n    indented = (   \nc\n", "bad", 2).value == "indented = ("
+
+
+def test_the_first_and_the_last_line_can_be_shown() -> None:
+    assert _card(TEXT, "bad", 1).value == "x = 1"
+    assert _card("a\nb", "bad", 2).value == "b"
+
+
+def test_without_a_line_the_start_of_the_text_is_shown_and_no_line_is_named() -> None:
+    card = _card(TEXT, "bad")
+    assert card.value == TEXT[:80]
+    assert "(line" not in card.problem
+
+
+def test_a_long_text_is_shown_only_by_its_first_eighty_characters() -> None:
+    assert _card("x" * 500, "bad").value == "x" * 80
+
+
+@pytest.mark.parametrize("line", [0, -1, 99])
+def test_a_line_that_is_not_in_the_text_is_treated_as_no_line(line) -> None:
+    card = _card(TEXT, "bad", line)
+    assert card.value == TEXT[:80]
+    assert "(line" not in card.problem
+
+
+def test_the_expectation_names_python_and_the_line_endings() -> None:
+    expected = _card(TEXT, "bad", 1).expected
+    assert "Python 3" in expected
+    assert "\\n" in expected
+
+
+def test_the_hints_say_how_to_fix_it_leave_it_out_normalize_or_keep() -> None:
+    how_to_fix = _card(TEXT, "bad", 1).how_to_fix
+    assert isinstance(how_to_fix, (tuple, list)) and len(how_to_fix) == 3
+    joined = " ".join(how_to_fix)
+    assert "exclude" in joined
+    assert "\\r\\n" in joined
+    assert "on_error='keep'" in joined
+
+
+def test_an_empty_text_is_shown_as_empty() -> None:
+    assert _card("", "bad").value == ""

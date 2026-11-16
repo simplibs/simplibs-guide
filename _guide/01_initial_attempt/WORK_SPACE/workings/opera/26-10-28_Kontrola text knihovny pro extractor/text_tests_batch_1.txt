@@ -1,0 +1,236 @@
+# TEXT TESTY / BATCH 1 — annotations (Pattern, LineNumber, Replacement, UnicodeForm) a jejich _helpers
+# Cesty zrcadlí src/simplibs/text/annotations/... pod tests/.
+# conftest.py zatím nevytvářím: nic z toho, co je v annotations, sdílenou fixturu nepotřebuje.
+
+
+# >>> tests/annotations/_helpers/test_is_pattern.py
+
+import re
+import pytest
+from simplibs.regex import DIGIT, NAMED_GROUP, Literal, RegexPattern
+from simplibs.text.annotations._helpers import is_pattern
+
+
+@pytest.mark.parametrize("value", ["a", " ", "  ", "a.b", "(", "\\d+", "\n", "příliš"])
+def test_is_pattern_accepts_a_non_empty_text(value) -> None:
+    """Any non-empty str is a literal to look for, whitespace and regex symbols included."""
+    assert is_pattern(value) is True
+
+
+def test_is_pattern_rejects_the_empty_text() -> None:
+    """The empty literal matches between every two characters, so it is refused."""
+    assert is_pattern("") is False
+
+
+@pytest.mark.parametrize("source", ["a", "", "a|b", "[0-9]+"])
+def test_is_pattern_accepts_a_compiled_pattern(source) -> None:
+    """A compiled pattern is taken as it is, even one that can match nothing."""
+    assert is_pattern(re.compile(source)) is True
+
+
+def test_is_pattern_accepts_a_regex_tree() -> None:
+    """A `Regex` tree from simplibs-regex is a pattern."""
+    assert is_pattern(Literal("a") + DIGIT) is True
+
+
+def test_is_pattern_accepts_a_regex_pattern() -> None:
+    """The compiled wrapper from simplibs-regex is a pattern."""
+    assert is_pattern(RegexPattern(Literal("a"))) is True
+
+
+def test_is_pattern_accepts_a_lazy_regex_pattern_without_compiling_it() -> None:
+    """The predicate only asks what the value IS; a tree that cannot compile does not raise here."""
+    broken = NAMED_GROUP(DIGIT, "a") + NAMED_GROUP(DIGIT, "a")
+    assert is_pattern(RegexPattern(broken, lazy=True)) is True
+
+
+@pytest.mark.parametrize(
+    "value",
+    [None, 1, 1.5, True, b"a", ["a"], ("a",), {"a"}, {"a": 1}, object(), str],
+)
+def test_is_pattern_rejects_other_types_without_raising(value) -> None:
+    """Anything that is not one of the four forms is rejected quietly."""
+    assert is_pattern(value) is False
+
+
+# >>> tests/annotations/_helpers/test_is_line_number.py
+
+import pytest
+from simplibs.text.annotations._helpers import is_line_number
+
+
+@pytest.mark.parametrize("value", [1, 2, 42, 10**9])
+def test_is_line_number_accepts_positive_integers(value) -> None:
+    """Lines are counted from 1."""
+    assert is_line_number(value) is True
+
+
+@pytest.mark.parametrize("value", [0, -1, -42])
+def test_is_line_number_rejects_zero_and_negatives(value) -> None:
+    """There is no line 0 and no line before the first."""
+    assert is_line_number(value) is False
+
+
+@pytest.mark.parametrize("value", [True, False])
+def test_is_line_number_rejects_bool(value) -> None:
+    """A bool is an int in Python, but never what the caller meant."""
+    assert is_line_number(value) is False
+
+
+@pytest.mark.parametrize("value", [1.0, 1.5, "1", b"1", None, [1], (1,), {"a": 1}])
+def test_is_line_number_rejects_other_types(value) -> None:
+    """Anything that is not an int is rejected without raising."""
+    assert is_line_number(value) is False
+
+
+# >>> tests/annotations/test_Pattern.py
+
+import re
+from typing import Annotated, get_args, get_origin
+import pytest
+from simplibs.regex import DIGIT, Literal, Regex, RegexPattern
+from simplibs.rules import IsTyping
+from simplibs.validate.testing import assert_type_contract
+from simplibs.text.annotations import Pattern
+from simplibs.text.annotations._helpers import is_pattern
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "a",
+        "a.b",
+        re.compile("a+"),
+        Literal("a") + DIGIT,
+        RegexPattern(Literal("a")),
+    ],
+    ids=["str", "str-with-symbol", "re.Pattern", "Regex", "RegexPattern"],
+)
+def test_pattern_accepts_the_four_forms(value) -> None:
+    """A literal str, a compiled pattern, a Regex tree and a RegexPattern are usable patterns."""
+    assert IsTyping(Pattern).is_valid(value)
+
+
+@pytest.mark.parametrize("value", ["", None, 1, 1.5, b"a", ["a"], ("a",), {"a"}])
+def test_pattern_rejects_everything_else(value) -> None:
+    """The empty text and every other type are rejected."""
+    assert not IsTyping(Pattern).is_valid(value)
+
+
+def test_pattern_contract(subtests) -> None:
+    """Verify Pattern satisfies both the Rule contract and @validate_call integration."""
+    assert_type_contract(
+        subtests,
+        type_=Pattern,
+        valid_values=["a", re.compile("a"), Literal("a"), RegexPattern(Literal("a"))],
+        invalid_values=["", None, 1, b"a", ["a"]],
+        verbose=False,
+    )
+
+
+def test_pattern_is_an_annotated_union_of_the_four_forms() -> None:
+    """Spelled as `Annotated`, so editors see the plain union and validation reads the predicate."""
+    assert get_origin(Pattern) is Annotated
+    assert get_args(Pattern) == (str | re.Pattern | Regex | RegexPattern, is_pattern)
+
+
+# >>> tests/annotations/test_LineNumber.py
+
+from typing import Annotated, get_args, get_origin
+import pytest
+from simplibs.rules import IsTyping
+from simplibs.validate.testing import assert_type_contract
+from simplibs.text.annotations import LineNumber
+from simplibs.text.annotations._helpers import is_line_number
+
+
+@pytest.mark.parametrize("value", [1, 2, 42, 10**9])
+def test_line_number_accepts_positive_integers(value) -> None:
+    """A positive int is a line number."""
+    assert IsTyping(LineNumber).is_valid(value)
+
+
+@pytest.mark.parametrize("value", [0, -1, True, False, 1.5, "1", None, [1]])
+def test_line_number_rejects_everything_else(value) -> None:
+    """Zero, negatives, bool and non-int types are rejected."""
+    assert not IsTyping(LineNumber).is_valid(value)
+
+
+def test_line_number_contract(subtests) -> None:
+    """Verify LineNumber satisfies both the Rule contract and @validate_call integration."""
+    assert_type_contract(
+        subtests,
+        type_=LineNumber,
+        valid_values=[1, 42, 10**9],
+        invalid_values=[0, -1, True, 1.5, "1", None],
+        verbose=False,
+    )
+
+
+def test_line_number_is_an_annotated_int() -> None:
+    """Spelled as `Annotated`, so editors see a plain `int` with a predicate attached."""
+    assert get_origin(LineNumber) is Annotated
+    assert get_args(LineNumber) == (int, is_line_number)
+
+
+# >>> tests/annotations/test_Replacement.py
+
+import re
+from typing import Annotated, get_args, get_origin
+import pytest
+from simplibs.rules import IsTyping
+from simplibs.text.annotations import Replacement
+
+
+def _upper(match: re.Match) -> str:
+    return match.group(0).upper()
+
+
+@pytest.mark.parametrize("value", ["", "x", " ", "\\1", "\n"])
+def test_replacement_accepts_any_text_even_the_empty_one(value) -> None:
+    """Any str is a literal replacement; the empty one simply removes the match."""
+    assert IsTyping(Replacement).is_valid(value)
+
+
+@pytest.mark.parametrize("value", [_upper, lambda match: "x", str.upper])
+def test_replacement_accepts_a_function(value) -> None:
+    """A function from the match to a str is a replacement."""
+    assert IsTyping(Replacement).is_valid(value)
+
+
+@pytest.mark.parametrize("value", [None, 1, 1.5, b"x", ["x"], ("x",), {"x"}])
+def test_replacement_rejects_everything_else(value) -> None:
+    """Neither a text nor a function: rejected."""
+    assert not IsTyping(Replacement).is_valid(value)
+
+
+def test_replacement_is_a_plain_union_without_a_predicate() -> None:
+    """Unlike `Pattern`, nothing is excluded, so there is no `Annotated` predicate."""
+    assert get_origin(Replacement) is not Annotated
+    assert str in get_args(Replacement)
+    assert len(get_args(Replacement)) == 2
+
+
+# >>> tests/annotations/test_UnicodeForm.py
+
+from typing import get_args
+import pytest
+from simplibs.rules import IsTyping
+from simplibs.text.annotations import UnicodeForm
+
+
+@pytest.mark.parametrize("value", ["NFC", "NFD", "NFKC", "NFKD"])
+def test_unicode_form_accepts_the_four_forms(value) -> None:
+    """The four normalization forms of the standard."""
+    assert IsTyping(UnicodeForm).is_valid(value)
+
+
+@pytest.mark.parametrize("value", ["nfc", "NFC ", "", "NF", "utf-8", "NFKCD", None, 1, b"NFC"])
+def test_unicode_form_rejects_everything_else(value) -> None:
+    """Lowercase, padded, invented names and non-strings are rejected."""
+    assert not IsTyping(UnicodeForm).is_valid(value)
+
+
+def test_unicode_form_lists_exactly_the_four_forms_in_order() -> None:
+    """The Literal carries the four names, nothing else."""
+    assert get_args(UnicodeForm) == ("NFC", "NFD", "NFKC", "NFKD")

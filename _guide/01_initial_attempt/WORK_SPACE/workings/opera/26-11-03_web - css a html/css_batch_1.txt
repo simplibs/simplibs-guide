@@ -1,0 +1,495 @@
+# >>> src/simplibs/extractor_css/constants/CSS_PLAIN_SUFFIXES.py
+from typing import Final
+
+
+CSS_PLAIN_SUFFIXES: Final[tuple[str, ...]] = (".css",)
+"""The suffixes of plain CSS files, where only `/* ... */` is a comment."""
+
+
+_DESIGN_NOTES = """
+# CSS_PLAIN_SUFFIXES — Where `//` Is Not a Comment
+
+## Purpose
+The profiles choose the steps of a file by its suffix (the extractor gives a
+step the text only, never the path). A plain `.css` file is read with block
+comments only: in CSS the characters `//` have no meaning of their own, so
+the scanner must never cut them away.
+
+## The Other Half
+The preprocessor suffixes, where `//` does start a comment, are in
+`CSS_LINE_COMMENT_SUFFIXES`.
+"""
+
+
+# >>> src/simplibs/extractor_css/constants/CSS_LINE_COMMENT_SUFFIXES.py
+from typing import Final
+
+
+CSS_LINE_COMMENT_SUFFIXES: Final[tuple[str, ...]] = (".scss", ".less")
+"""The suffixes of the CSS preprocessors that allow `// ...` comments next to `/* ... */`."""
+
+
+_DESIGN_NOTES = """
+# CSS_LINE_COMMENT_SUFFIXES — SCSS and Less
+
+## Purpose
+SCSS and Less add one thing the comment scanner has to know about: a comment
+that runs from `//` to the end of the line. The profiles give these suffixes
+the steps with `line_comments` switched on.
+
+## Why `.sass` Is Not Here
+The indented syntax of Sass has no braces: its structure is the indentation.
+Comments would still work, but the outline of selectors could not be read the
+same way, so the suffix stays out until it has a scanner of its own.
+"""
+
+
+# >>> src/simplibs/extractor_css/constants/CSS_SUFFIXES.py
+from typing import Final
+# Inners
+from .CSS_LINE_COMMENT_SUFFIXES import CSS_LINE_COMMENT_SUFFIXES
+from .CSS_PLAIN_SUFFIXES import CSS_PLAIN_SUFFIXES
+
+
+CSS_SUFFIXES: Final[tuple[str, ...]] = CSS_PLAIN_SUFFIXES + CSS_LINE_COMMENT_SUFFIXES
+"""The suffixes of every stylesheet this library reads: `.css`, `.scss`, `.less`."""
+
+
+_DESIGN_NOTES = """
+# CSS_SUFFIXES — What Counts as a Stylesheet
+
+## Purpose
+The file rules choose files by these suffixes. The profiles do not use the
+whole tuple for their steps: they give `CSS_PLAIN_SUFFIXES` and
+`CSS_LINE_COMMENT_SUFFIXES` their own step each.
+
+## Built From the Two Halves
+The tuple is made of the two smaller ones, so a suffix added to either of
+them is a stylesheet at once and nobody has to remember a third place.
+"""
+
+
+# >>> src/simplibs/extractor_css/constants/CSS_DEPENDENCY_DIR_NAMES.py
+from typing import Final
+
+
+CSS_DEPENDENCY_DIR_NAMES: Final[tuple[str, ...]] = ("node_modules", "bower_components", "vendor")
+"""Names of folders that hold stylesheets written by other people."""
+
+
+_DESIGN_NOTES = """
+# CSS_DEPENDENCY_DIR_NAMES — Other People's Stylesheets
+
+## Purpose
+The names behind `DEPENDENCY_DIRS`. A framework copied into the project
+(`static/vendor/bootstrap/`) or installed by a package manager is thousands
+of lines that are not the project's own.
+
+## `vendor`
+In a Django project the third-party stylesheets usually live in
+`static/vendor/`, so the name is worth more here than it would be in a
+language whose `vendor` folder holds only code.
+
+## Own List
+Each add-on decides for its own language what counts as dependencies; the
+library does not borrow the list of the JavaScript add-on.
+"""
+
+
+# >>> src/simplibs/extractor_css/constants/CSS_OUTPUT_DIR_NAMES.py
+from typing import Final
+
+
+CSS_OUTPUT_DIR_NAMES: Final[tuple[str, ...]] = (
+    "build",
+    "dist",
+    "out",
+    ".next",
+    ".nuxt",
+    "staticfiles",
+    "coverage",
+    "htmlcov",
+    "storybook-static",
+)
+"""Names of folders that hold generated files, stylesheets of build tools and reports included."""
+
+
+_DESIGN_NOTES = """
+# CSS_OUTPUT_DIR_NAMES — Generated, Not Written
+
+## Purpose
+The names behind `OUTPUT_DIRS`. These folders contain stylesheets that a
+tool made: reading them repeats the source in another shape.
+
+## `staticfiles`
+The target of Django's `collectstatic`. It copies the stylesheets of every
+installed app into one folder, the admin's included, so everything in it is
+either a second copy of the project's own files or somebody else's code.
+
+## `coverage`, `htmlcov`, `storybook-static`
+Test-coverage reports and a built Storybook come with stylesheets of their
+own (`base.css`, `style.css`).
+
+## `static` Is Not Here
+In a Django project `static/` is where the source stylesheets live. In a
+React project the JavaScript add-on treats it as an asset folder, but for
+stylesheets that would hide the project's own files.
+
+## `.next` and `.nuxt`
+They start with a dot, but the base rule only leaves out dot FILES, so
+without these names the compiled stylesheets inside would be read as source.
+"""
+
+
+# >>> src/simplibs/extractor_css/constants/CSS_MINIFIED_ENDING.py
+from typing import Final
+
+
+CSS_MINIFIED_ENDING: Final[str] = ".min"
+"""What the stem of a minified stylesheet ends with (`app.min.css`)."""
+
+
+_DESIGN_NOTES = """
+# CSS_MINIFIED_ENDING — A File Written for the Browser, Not for the Reader
+
+## Purpose
+Used by `MINIFIED_NAME`. A minified stylesheet is one very long line: it
+costs the most tokens and says the least, and the readable file it was made
+from is usually next to it.
+
+## Only the Stem
+The ending is compared with the name without its last suffix, so
+`app.min.css` is minified and `administration.css` is not.
+"""
+
+
+# >>> src/simplibs/extractor_css/constants/__init__.py
+from .CSS_DEPENDENCY_DIR_NAMES import CSS_DEPENDENCY_DIR_NAMES
+from .CSS_LINE_COMMENT_SUFFIXES import CSS_LINE_COMMENT_SUFFIXES
+from .CSS_MINIFIED_ENDING import CSS_MINIFIED_ENDING
+from .CSS_OUTPUT_DIR_NAMES import CSS_OUTPUT_DIR_NAMES
+from .CSS_PLAIN_SUFFIXES import CSS_PLAIN_SUFFIXES
+from .CSS_SUFFIXES import CSS_SUFFIXES
+
+
+_DESIGN_NOTES = """
+# constants — Fixed Values of simplibs-extractor-css
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component                   | Type     | Description                                                 |
+| :-------------------------- | :------- | :---------------------------------------------------------- |
+| `CSS_DEPENDENCY_DIR_NAMES`  | Constant | Folders of stylesheets written by other people.             |
+| `CSS_LINE_COMMENT_SUFFIXES` | Constant | Suffixes of preprocessors with `//` comments.               |
+| `CSS_MINIFIED_ENDING`       | Constant | What the stem of a minified stylesheet ends with.           |
+| `CSS_OUTPUT_DIR_NAMES`      | Constant | Folders of generated files and reports.                     |
+| `CSS_PLAIN_SUFFIXES`        | Constant | Suffixes of plain CSS.                                      |
+| `CSS_SUFFIXES`              | Constant | Suffixes of every stylesheet the library reads.             |
+
+## Layering & Design
+- Every value is a tuple or a plain string: the rules and the steps are built from them.
+- The names of version-control folders are not here: they come from `IGNORE_VCS` of `simplibs-path`.
+- There is no list of configuration names: no tool keeps its settings in a file with a stylesheet suffix.
+"""
+
+
+# >>> src/simplibs/extractor_css/file_rules/atomic/DOT_NAME.py
+from typing import Final
+from simplibs.path.rules import NameIs
+from simplibs.rules import Rule, StartsWith
+
+
+DOT_NAME: Final[Rule] = NameIs(StartsWith("."))
+"""The file name starts with a dot (`.hidden.css`)."""
+
+
+_DESIGN_NOTES = """
+# DOT_NAME — Hidden by Convention
+
+## Purpose
+Dot files are settings and tool state, not source. Used by `CSS_BASE`.
+
+## Name Only
+Only the name of the file is judged. A visible file inside a `.cache` folder
+is not hidden by this rule (the strict exclusions look at folders).
+"""
+
+
+# >>> src/simplibs/extractor_css/file_rules/atomic/VCS_DIRS.py
+from typing import Final
+from simplibs.path import IGNORE_VCS
+from simplibs.path.rules import AnyParentNameIs
+from simplibs.rules import IsIn, Rule
+
+
+VCS_DIRS: Final[Rule] = AnyParentNameIs(IsIn(IGNORE_VCS))
+"""The file lies inside a version-control folder (`.git`, `.svn`, `.hg`, `.bzr`)."""
+
+
+_DESIGN_NOTES = """
+# VCS_DIRS — Not the Project's Own Files
+
+## Purpose
+Part of the strict CSS exclusion. The names are `IGNORE_VCS` of
+`simplibs-path`: version control is the same for every language, so the
+library borrows the list instead of keeping its own.
+
+## Whole Names Only
+`IsIn` compares a folder name as a whole, so `.github` is not `.git`.
+"""
+
+
+# >>> src/simplibs/extractor_css/file_rules/atomic/DEPENDENCY_DIRS.py
+from typing import Final
+from simplibs.path.rules import AnyParentNameIs
+from simplibs.rules import IsIn, Rule
+# Outers
+from ...constants import CSS_DEPENDENCY_DIR_NAMES
+
+
+DEPENDENCY_DIRS: Final[Rule] = AnyParentNameIs(IsIn(CSS_DEPENDENCY_DIR_NAMES))
+"""The file lies inside a folder of stylesheets written by other people (`node_modules`, `vendor`)."""
+
+
+_DESIGN_NOTES = """
+# DEPENDENCY_DIRS — Other People's Stylesheets
+
+## Purpose
+Part of the strict CSS exclusion. See `CSS_DEPENDENCY_DIR_NAMES`.
+"""
+
+
+# >>> src/simplibs/extractor_css/file_rules/atomic/OUTPUT_DIRS.py
+from typing import Final
+from simplibs.path.rules import AnyParentNameIs
+from simplibs.rules import IsIn, Rule
+# Outers
+from ...constants import CSS_OUTPUT_DIR_NAMES
+
+
+OUTPUT_DIRS: Final[Rule] = AnyParentNameIs(IsIn(CSS_OUTPUT_DIR_NAMES))
+"""The file lies inside a folder of generated files (`dist`, `staticfiles`, `coverage`...)."""
+
+
+_DESIGN_NOTES = """
+# OUTPUT_DIRS — Generated Files
+
+## Purpose
+Part of the strict CSS exclusion. See `CSS_OUTPUT_DIR_NAMES`.
+"""
+
+
+# >>> src/simplibs/extractor_css/file_rules/atomic/MINIFIED_NAME.py
+from typing import Final
+from simplibs.path.rules import StemIs
+from simplibs.rules import EndsWith, Rule
+# Outers
+from ...constants import CSS_MINIFIED_ENDING
+
+
+MINIFIED_NAME: Final[Rule] = StemIs(EndsWith(CSS_MINIFIED_ENDING))
+"""The file is a minified stylesheet: its name is `something.min` plus a suffix (`app.min.css`)."""
+
+
+_DESIGN_NOTES = """
+# MINIFIED_NAME — The Compressed Twin
+
+## Purpose
+Part of the strict CSS exclusion. See `CSS_MINIFIED_ENDING`.
+
+## Why `StemIs`
+`StemIs` judges the name without its last suffix, so the check is exactly
+"the part before `.css` ends with `.min`" and a name such as `admin.css` can
+never be taken for a minified one.
+"""
+
+
+# >>> src/simplibs/extractor_css/file_rules/atomic/__init__.py
+from .DEPENDENCY_DIRS import DEPENDENCY_DIRS
+from .DOT_NAME import DOT_NAME
+from .MINIFIED_NAME import MINIFIED_NAME
+from .OUTPUT_DIRS import OUTPUT_DIRS
+from .VCS_DIRS import VCS_DIRS
+
+
+_DESIGN_NOTES = """
+# atomic — The Shared Pieces of the File Rules
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component         | Type | Description                                                  |
+| :---------------- | :--- | :----------------------------------------------------------- |
+| `DEPENDENCY_DIRS` | Rule | A folder above the file holds stylesheets of other people.   |
+| `DOT_NAME`        | Rule | The name starts with a dot.                                  |
+| `MINIFIED_NAME`   | Rule | The name is `something.min` plus a suffix.                   |
+| `OUTPUT_DIRS`     | Rule | A folder above the file holds generated files.               |
+| `VCS_DIRS`        | Rule | A folder above the file is a version-control folder.         |
+
+## Layering & Design
+- Every piece is one rule of one idea; the `css` folder only combines them.
+- The rules about folders use `AnyParentNameIs` of `simplibs-path` and `IsIn` of `simplibs-rules`.
+"""
+
+
+# >>> src/simplibs/extractor_css/file_rules/css/CSS_FILES.py
+from typing import Final
+from simplibs.path.rules import HasSuffix
+from simplibs.rules import Rule
+# Outers
+from ...constants import CSS_SUFFIXES
+
+
+CSS_FILES: Final[Rule] = HasSuffix(*CSS_SUFFIXES)
+"""The file is a stylesheet (`.css .scss .less`)."""
+
+
+_DESIGN_NOTES = """
+# CSS_FILES — By Suffix Alone
+
+## Purpose
+The core of `CSS_BASE`. HasSuffix compares case-insensitively and takes
+several suffixes at once.
+
+## Preprocessor Files
+SCSS and Less files are stylesheets in every sense that matters to a reader,
+so they are taken together with plain CSS. Which steps they get is decided by
+the profiles, per suffix.
+"""
+
+
+# >>> src/simplibs/extractor_css/file_rules/css/CSS_BASE.py
+from typing import Final
+from simplibs.rules import Rule
+# Outers
+from ..atomic import DOT_NAME
+# Inners
+from .CSS_FILES import CSS_FILES
+
+
+CSS_BASE: Final[Rule] = CSS_FILES & ~DOT_NAME
+"""The default rule for stylesheets worth reading: every stylesheet that is not hidden."""
+
+
+_DESIGN_NOTES = """
+# CSS_BASE — The Default Choice of Stylesheets
+
+## Purpose
+Every CSS profile of this library uses it as `include`.
+
+## No Switches
+The JavaScript base rule has switches for `index.*` and `_*` files, because
+the old code dropped both and a project may need them back. Here nothing
+needs a switch: an SCSS partial such as `_variables.scss` is a perfectly
+ordinary source file and is always taken.
+
+## Minified Files
+They are taken too: a profile that gives "every file as it is" must not
+decide what a reader may see. The strict exclusion is the place that
+leaves them out.
+"""
+
+
+# >>> src/simplibs/extractor_css/file_rules/css/CSS_STRICT_EXCLUDE.py
+from typing import Final
+from simplibs.rules import Rule
+# Outers
+from ..atomic import DEPENDENCY_DIRS, MINIFIED_NAME, OUTPUT_DIRS, VCS_DIRS
+
+
+CSS_STRICT_EXCLUDE: Final[Rule] = MINIFIED_NAME | VCS_DIRS | DEPENDENCY_DIRS | OUTPUT_DIRS
+"""Everything that is a stylesheet but not the project's own source: minified files, packages of other people, generated output, version control."""
+
+
+_DESIGN_NOTES = """
+# CSS_STRICT_EXCLUDE — Only the Project's Own Stylesheets
+
+## Purpose
+The `exclude` of the profile `css/src-clean`.
+
+## What Is Not Excluded
+There are no tests, no configuration files and no asset folders in this
+rule: a stylesheet is not tested, no tool keeps its settings in one, and
+`static/` is where a Django project keeps its own styles.
+"""
+
+
+# >>> src/simplibs/extractor_css/file_rules/css/__init__.py
+from .CSS_BASE import CSS_BASE
+from .CSS_FILES import CSS_FILES
+from .CSS_STRICT_EXCLUDE import CSS_STRICT_EXCLUDE
+
+
+_DESIGN_NOTES = """
+# css — File Rules for Stylesheets
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component            | Type | Description                                                         |
+| :------------------- | :--- | :------------------------------------------------------------------ |
+| `CSS_BASE`           | Rule | The default choice of stylesheets: every one that is not hidden.    |
+| `CSS_FILES`          | Rule | Files with a stylesheet suffix.                                     |
+| `CSS_STRICT_EXCLUDE` | Rule | Minified files, other people's packages, generated output, VCS.     |
+"""
+
+
+# >>> src/simplibs/extractor_css/file_rules/__init__.py
+from .atomic import (
+    DEPENDENCY_DIRS,
+    DOT_NAME,
+    MINIFIED_NAME,
+    OUTPUT_DIRS,
+    VCS_DIRS,
+)
+from .css import (
+    CSS_BASE,
+    CSS_FILES,
+    CSS_STRICT_EXCLUDE,
+)
+
+
+__all__ = [
+    # atomic
+    "DEPENDENCY_DIRS",
+    "DOT_NAME",
+    "MINIFIED_NAME",
+    "OUTPUT_DIRS",
+    "VCS_DIRS",
+    # css
+    "CSS_BASE",
+    "CSS_FILES",
+    "CSS_STRICT_EXCLUDE",
+]
+
+
+_DESIGN_NOTES = """
+# simplibs.extractor_css.file_rules — Which Files Are Worth Reading
+
+## Purpose
+Rules on the path of a file, relative to the source folder. The profiles use
+them as `include` and `exclude`; they compose with `&`, `|` and `~`, so a
+program can build its own selection from them:
+
+    from simplibs.extractor_css.file_rules import CSS_BASE, MINIFIED_NAME
+    only_minified = CSS_BASE & MINIFIED_NAME
+
+## Domain Folder
+`file_rules/` has its own `__all__` and is not re-exported from the package root.
+
+## Internal Components Registry
+
+| Component | Type    | Description                                                      |
+| :-------- | :------ | :--------------------------------------------------------------- |
+| `atomic`  | Package | The shared pieces: dot names, minified names, the folder rules.  |
+| `css`     | Package | Rules for stylesheets.                                           |
+
+## Layering & Design
+- `atomic` ← `css`.
+- Every rule is built once, when the package is imported.
+- A rule about the folders above a file is `AnyParentNameIs` of `simplibs-path`; a set of names is `IsIn` of `simplibs-rules`.
+"""

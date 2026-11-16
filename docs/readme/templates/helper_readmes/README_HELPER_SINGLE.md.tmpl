@@ -1,0 +1,116 @@
+<!-- TEMPLATE of the README of ONE element (docs/…/README_<LIB>_<ELEMENT>.md). Guide: README_GUIDE_HELPER_READMES.md.
+     Use it when the element is distinctive, specific, or has a lot of surrounding text or data — a preference, not a requirement.
+     Replace every <PLACEHOLDER>, keep or delete every OPTIONAL block, delete the comments. -->
+
+# <EMOJI> `<lib>/<folder>/<name>`
+
+**<One bold line — what it is, in a few words.>**
+
+<One or two paragraphs: the problem the element solves, and what the reader gets. No adjectives that cannot be tested.>
+
+```python
+from simplibs.<lib>.<folder> import <name>
+
+<three to six lines that show it at its best; results as  # -> value>
+```
+
+<!-- OPTIONAL
+
+## A note on <the one decision a reader would wonder about>
+
+<Why it is the way it is. Three to six lines.>
+-->
+
+---
+
+## 🧭 Table of Contents
+
+* [`<name>`](#<name>)
+* [Why it is built this way](#why-it-is-built-this-way)
+* [Under the hood](#under-the-hood)
+* [Practical usage](#practical-usage)
+* [Errors of this <function/class/decorator>](#errors-of-this-<function-class-decorator>)
+
+[⬅️ Back to main README](../../README.md#<anchor-of-this-area-in-the-main-README>)
+
+---
+
+### `<name>`
+
+<One sentence: what it does and when you reach for it.>
+
+**Parameters:**
+* `<param>` (*<type>*, default `<value>`): <what it is>.
+<!-- many one-line parameters (about eight or more)? use a table instead:
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `<param>` | `<type>` | `<value>` | <what it is> |
+
+   and if the same parameters repeat in sibling READMEs, link to the one place where they are described. -->
+
+**Returns:**
+* `<type>`: <what comes back>.
+
+**Raises:**
+* <the error and the exact condition, or "Nothing of its own: …">.
+
+**Example usage:**
+```python
+<call>                      # -> <result>
+<call that fails>           # -> raises: <why, in a few words>
+```
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+### Why it is built this way
+
+* **<Principle in a few words.>** <One or two sentences: the reason.>
+* **<Principle.>** <…>
+* **<Principle.>** <…>
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+### Under the hood
+
+```python
+<the complete real code, numbered comments welcome — never pseudocode>
+```
+
+> 💡 <One fact that is easy to get wrong. At most one or two.>
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+### Practical usage
+
+**Without `<name>`** — <what the code looks like by hand>:
+
+```python
+<the same task, done by hand>
+```
+
+**With `<name>`** — <what it saves>:
+
+```python
+<the same task with the element — the same size as above>
+```
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+### Errors of this <function/class/decorator>
+
+<A table `Error name | Card | Wraps | When`, or one sentence: "It raises no cards of its own: …">
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+[⬅️ Back to main README](../../README.md#<anchor-of-this-area-in-the-main-README>)

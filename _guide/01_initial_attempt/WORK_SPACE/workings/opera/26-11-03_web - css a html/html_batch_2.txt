@@ -1,0 +1,1486 @@
+# >>> src/simplibs/extractor_html/annotations/TemplateEngine.py
+from typing import Literal
+
+
+TemplateEngine = Literal["django", "jinja"]
+"""The template language a page is written in: `"django"` or `"jinja"` (Nunjucks counts as Jinja)."""
+
+
+_DESIGN_NOTES = """
+# TemplateEngine — Which Rules the Curly Braces Follow
+
+## Purpose
+Django and Jinja look alike and differ in details that matter to a scanner:
+
+* Django keeps `{{ ... }}`, `{% ... %}` and `{# ... #}` on one line; Jinja lets
+  them run over several.
+* Django has `{% comment %}...{% endcomment %}` and `{% verbatim %}`; Jinja has
+  `{% raw %}` and no comment tag.
+
+## Why a `Literal`
+A typo (`"jinja2"`, `"Django"`) fails at the signature, and an editor
+completes both values. Nunjucks, which uses the same syntax as Jinja, is read
+as `"jinja"`.
+
+## No "none"
+A page that is not a template needs no engine: the parameter is `None`.
+"""
+
+
+# >>> src/simplibs/extractor_html/annotations/__init__.py
+from .TemplateEngine import TemplateEngine
+
+
+_DESIGN_NOTES = """
+# annotations — Types for the Signatures of simplibs-extractor-html
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component        | Type    | Description                                     |
+| :--------------- | :------ | :---------------------------------------------- |
+| `TemplateEngine` | Literal | `"django"` or `"jinja"`.                        |
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/HTML_TOKEN_PATTERN.py
+import re
+from typing import Final
+
+
+HTML_TOKEN_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"""<!--|<!\[CDATA\[|<![A-Za-z]|<\?|</[A-Za-z]|<[A-Za-z]""",
+    re.IGNORECASE,
+)
+"""What the scanner stops at in a page: a comment, a CDATA section, a declaration, a processing instruction, an end tag or a start tag."""
+
+
+_DESIGN_NOTES = """
+# HTML_TOKEN_PATTERN — Where Something Interesting Begins
+
+## Purpose
+The scanner does not look at every character. It asks this pattern for the
+next place where markup may begin and jumps there. Text between is only text.
+
+## Why a `<` Alone Is Not a Stop
+A `<` is markup only when a letter, `!`, `/` or `?` follows. `a < b` and
+`1<2` are text, so a stray less-than sign is never read as the start of a tag.
+
+## The Order
+`<!--` comes first, so a comment is never mistaken for a declaration, and the
+CDATA opening comes before the general `<!` declaration.
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/HTML_TEMPLATE_TOKEN_PATTERN.py
+import re
+from typing import Final
+
+
+HTML_TEMPLATE_TOKEN_PATTERN: Final[re.Pattern[str]] = re.compile(r"\{#|\{%|\{\{")
+"""What the template scanner stops at: the opening of a template comment, tag or variable."""
+
+
+_DESIGN_NOTES = """
+# HTML_TEMPLATE_TOKEN_PATTERN — Where a Template Construct Begins
+
+## Purpose
+The three openings Django and Jinja share: `{#` (comment), `{%` (tag) and
+`{{` (variable). What closes each one is decided by the scanner, because it
+depends on the engine.
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/HTML_COMMENT_END_PATTERN.py
+import re
+from typing import Final
+
+
+HTML_COMMENT_END_PATTERN: Final[re.Pattern[str]] = re.compile(r"--!?>")
+"""How a comment ends: `-->`, or `--!>`, which browsers accept as well."""
+
+
+_DESIGN_NOTES = """
+# HTML_COMMENT_END_PATTERN — The End of a Comment
+
+## Purpose
+A comment ends at `-->`. The HTML specification also closes it at `--!>`
+(an error, but one every browser forgives), so the scanner does the same.
+
+## The Shortest Comments
+`<!-->` and `<!--->` end at once, by the same specification. The scanner
+checks them before it looks for this pattern.
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/HTML_CONDITIONAL_PATTERN.py
+import re
+from typing import Final
+
+
+HTML_CONDITIONAL_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"<!--\s*(?:\[if\b|<!\[endif\])",
+    re.IGNORECASE,
+)
+"""The beginning of an Internet Explorer conditional comment: `<!--[if IE]>` or `<!--<![endif]-->`."""
+
+
+_DESIGN_NOTES = """
+# HTML_CONDITIONAL_PATTERN — Comments That Are Not Comments
+
+## Purpose
+Old Internet Explorer read `<!--[if lt IE 9]> ... <![endif]-->` as code, and
+every other browser as a comment. Such a comment holds real tags (a script
+for IE), so by default the comment step keeps it.
+
+## Both Forms
+The "hidden" form begins `<!--[if`; the "revealed" form ends in
+`<!--<![endif]-->`. Both begin like this.
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/HTML_TAG_NAME_PATTERN.py
+import re
+from typing import Final
+
+
+HTML_TAG_NAME_PATTERN: Final[re.Pattern[str]] = re.compile(r"</?([A-Za-z][^\s/>]*)")
+"""The name of a tag, in the first group (`div` of `<div class="a">` and of `</div>`)."""
+
+
+_DESIGN_NOTES = """
+# HTML_TAG_NAME_PATTERN — Which Element Is It
+
+## Purpose
+The scanner needs the name of a tag to treat `script`, `style`, `textarea`,
+`title` and `pre` differently. The name is read up to the first blank, slash
+or `>`, and compared in lower case.
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/HTML_TYPE_ATTRIBUTE_PATTERN.py
+import re
+from typing import Final
+
+
+HTML_TYPE_ATTRIBUTE_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"""\stype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""",
+    re.IGNORECASE,
+)
+"""The `type` attribute of a tag; its value is in one of the three groups (double quotes, single quotes, none)."""
+
+
+_DESIGN_NOTES = """
+# HTML_TYPE_ATTRIBUTE_PATTERN — What Is in the Script
+
+## Purpose
+`<script type="application/json">` is data, `<script type="module">` is code.
+The value of `type` tells the two apart.
+
+## The Blank in Front
+A blank must come before `type`, so `data-type="x"` is not mistaken for it.
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/HTML_RAW_TEXT_END_PATTERNS.py
+import re
+from typing import Final
+
+
+HTML_RAW_TEXT_END_PATTERNS: Final[dict[str, re.Pattern[str]]] = {
+    name: re.compile(rf"</{name}(?=[\s/>])", re.IGNORECASE)
+    for name in ("script", "style", "textarea", "title")
+}
+"""For each element whose content is raw text, the pattern of its end tag."""
+
+
+_DESIGN_NOTES = """
+# HTML_RAW_TEXT_END_PATTERNS — Elements Whose Content Is Not Markup
+
+## Purpose
+Inside `script` and `style` a `<` is just a character, and inside `textarea`
+and `title` only the end tag counts. So there can be no comment in them, and
+the scanner skips the content as a whole, to the end tag.
+
+## The Names Are the List
+The keys are the elements this library knows to be raw. The end tag is
+`</name` followed by a blank, a slash or `>`, so `</scripts>` does not end a
+`script`.
+
+## Not Included
+The legacy `xmp`, `iframe`, `noembed` and `noframes` are left out: they are
+rare, and a page that uses them is not the kind this library is made for.
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/HTML_BLOCK_LANGUAGE_BY_TYPE.py
+from typing import Final
+
+
+HTML_BLOCK_LANGUAGE_BY_TYPE: Final[dict[str, dict[str, str]]] = {
+    "script": {
+        "": "javascript",
+        "module": "javascript",
+        "text/javascript": "javascript",
+        "application/javascript": "javascript",
+        "text/ecmascript": "javascript",
+        "application/ecmascript": "javascript",
+        "text/jsx": "javascript",
+        "text/babel": "javascript",
+    },
+    "style": {
+        "": "css",
+        "text/css": "css",
+    },
+}
+"""For `script` and `style`, which values of `type` mean that the content is code, and in what language."""
+
+
+_DESIGN_NOTES = """
+# HTML_BLOCK_LANGUAGE_BY_TYPE — Code or Something Else
+
+## Purpose
+A `script` may hold JavaScript, JSON, a template for a framework or a shader.
+Only the first kind can be cleaned by the JavaScript steps, so the scanner
+says what a block is, and the block step touches only code.
+
+## The Empty Type
+No `type` at all means JavaScript for a `script` and CSS for a `style`.
+
+## `text/jsx` and `text/babel`
+Pages that compile JSX in the browser put it there. The JavaScript add-on
+reads JSX.
+
+## What Is Not Here
+`application/json`, `application/ld+json`, `importmap`, `text/template` and
+anything unknown: such a block is data, and it stays as it is.
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/HTML_TEMPLATE_BLOCKS.py
+import re
+from typing import Final
+
+
+HTML_TEMPLATE_BLOCKS: Final[dict[str, dict[str, tuple[str, re.Pattern[str]]]]] = {
+    "django": {
+        "comment": ("comment", re.compile(r"\{%[-+]?\s*endcomment\b.*?%\}", re.DOTALL)),
+        "verbatim": ("verbatim", re.compile(r"\{%[-+]?\s*endverbatim\b.*?%\}", re.DOTALL)),
+    },
+    "jinja": {
+        "raw": ("verbatim", re.compile(r"\{%[-+]?\s*endraw\b.*?%\}", re.DOTALL)),
+    },
+}
+"""For each engine, the tags that open a block running to an end tag: its name, what the block is (`comment` or `verbatim`) and the pattern of the end tag."""
+
+
+_DESIGN_NOTES = """
+# HTML_TEMPLATE_BLOCKS — Tags That Swallow Everything Up to Their End
+
+## Purpose
+A Django `{% comment %}` hides everything up to `{% endcomment %}`, and
+`{% verbatim %}` or a Jinja `{% raw %}` makes everything up to its end plain
+text. The scanner must treat such a stretch as one piece, whatever HTML it
+contains.
+
+## What Each Block Is
+* `comment`: removed by the template comment step, like `{# ... #}`.
+* `verbatim`: left as it is, and hidden from the scanner of HTML (a `<!-- -->`
+  inside `{% verbatim %}` is text for the template engine).
+
+## The End Tag
+`{%`, optional whitespace control (`-` or `+`), the name, anything up to `%}`.
+A comment block may carry a note (`{% comment "why" %}`), and the end tag
+may carry whitespace control (`{%- endcomment -%}`).
+
+## Why Jinja Has No Comment Block
+Jinja has no such tag; its comments are `{# ... #}`, which may span lines.
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/HTML_TEMPLATE_TAG_NAME_PATTERN.py
+import re
+from typing import Final
+
+
+HTML_TEMPLATE_TAG_NAME_PATTERN: Final[re.Pattern[str]] = re.compile(r"\{%[-+]?\s*(\w+)")
+"""The name of a template tag, in the first group (`block` of `{% block content %}`)."""
+
+
+_DESIGN_NOTES = """
+# HTML_TEMPLATE_TAG_NAME_PATTERN — Which Tag Is It
+
+## Purpose
+`{% comment %}`, `{% verbatim %}` and `{% raw %}` change how the scanner reads
+what follows; every other tag is only skipped. The name is read after the
+optional whitespace control (`{%-`).
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/HTML_LICENSE_START.py
+from typing import Final
+
+
+HTML_LICENSE_START: Final[str] = "<!--!"
+"""How a comment that has to survive minification begins."""
+
+
+_DESIGN_NOTES = """
+# HTML_LICENSE_START — The Comment That Tools Keep
+
+## Purpose
+By the convention of minifiers, a comment starting `<!--!` is meant to stay:
+a licence, a banner, a copyright line. With `keep_license` the step keeps it.
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/HTML_LICENSE_TAGS.py
+from typing import Final
+
+
+HTML_LICENSE_TAGS: Final[tuple[str, ...]] = ("@license", "@preserve")
+"""Words inside a comment that mark it as one to keep."""
+
+
+_DESIGN_NOTES = """
+# HTML_LICENSE_TAGS — The Other Way to Say "Keep This"
+
+## Purpose
+Besides the leading `!`, minifiers keep a comment that contains `@license` or
+`@preserve`. The same two words keep it here.
+"""
+
+
+# >>> src/simplibs/extractor_html/constants/__init__.py
+from .HTML_BLOCK_LANGUAGE_BY_TYPE import HTML_BLOCK_LANGUAGE_BY_TYPE
+from .HTML_COMMENT_END_PATTERN import HTML_COMMENT_END_PATTERN
+from .HTML_CONDITIONAL_PATTERN import HTML_CONDITIONAL_PATTERN
+from .HTML_DEPENDENCY_DIR_NAMES import HTML_DEPENDENCY_DIR_NAMES
+from .HTML_LICENSE_START import HTML_LICENSE_START
+from .HTML_LICENSE_TAGS import HTML_LICENSE_TAGS
+from .HTML_OUTPUT_DIR_NAMES import HTML_OUTPUT_DIR_NAMES
+from .HTML_PLAIN_SUFFIXES import HTML_PLAIN_SUFFIXES
+from .HTML_RAW_TEXT_END_PATTERNS import HTML_RAW_TEXT_END_PATTERNS
+from .HTML_SUFFIXES import HTML_SUFFIXES
+from .HTML_TAG_NAME_PATTERN import HTML_TAG_NAME_PATTERN
+from .HTML_TEMPLATE_BLOCKS import HTML_TEMPLATE_BLOCKS
+from .HTML_TEMPLATE_SUFFIXES import HTML_TEMPLATE_SUFFIXES
+from .HTML_TEMPLATE_TAG_NAME_PATTERN import HTML_TEMPLATE_TAG_NAME_PATTERN
+from .HTML_TEMPLATE_TOKEN_PATTERN import HTML_TEMPLATE_TOKEN_PATTERN
+from .HTML_TOKEN_PATTERN import HTML_TOKEN_PATTERN
+from .HTML_TYPE_ATTRIBUTE_PATTERN import HTML_TYPE_ATTRIBUTE_PATTERN
+from .HTML_WRAPPED_STEM_ENDING import HTML_WRAPPED_STEM_ENDING
+from .HTML_WRAPPED_SUFFIXES import HTML_WRAPPED_SUFFIXES
+
+
+_DESIGN_NOTES = """
+# constants — Fixed Values of simplibs-extractor-html
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component                        | Type     | Description                                                          |
+| :------------------------------- | :------- | :------------------------------------------------------------------- |
+| `HTML_BLOCK_LANGUAGE_BY_TYPE`    | Constant | Which `type` values make a `script` or `style` code, and of what language. |
+| `HTML_COMMENT_END_PATTERN`       | Pattern  | `-->` and `--!>`.                                                    |
+| `HTML_CONDITIONAL_PATTERN`       | Pattern  | The beginning of an IE conditional comment.                          |
+| `HTML_DEPENDENCY_DIR_NAMES`      | Constant | Folders of pages written by other people.                            |
+| `HTML_LICENSE_START`             | Constant | How a comment that has to survive minification begins.               |
+| `HTML_LICENSE_TAGS`              | Constant | Words that mark a comment as one to keep.                            |
+| `HTML_OUTPUT_DIR_NAMES`          | Constant | Folders of generated pages and reports.                              |
+| `HTML_PLAIN_SUFFIXES`            | Constant | Suffixes of HTML pages and Django templates.                         |
+| `HTML_RAW_TEXT_END_PATTERNS`     | Constant | The end tag of each element with raw text.                           |
+| `HTML_SUFFIXES`                  | Constant | Every suffix the library may read.                                   |
+| `HTML_TAG_NAME_PATTERN`          | Pattern  | The name of a tag.                                                   |
+| `HTML_TEMPLATE_BLOCKS`           | Constant | The template tags that swallow everything up to an end tag.          |
+| `HTML_TEMPLATE_SUFFIXES`         | Constant | Suffixes of Jinja and Nunjucks templates.                            |
+| `HTML_TEMPLATE_TAG_NAME_PATTERN` | Pattern  | The name of a template tag.                                          |
+| `HTML_TEMPLATE_TOKEN_PATTERN`    | Pattern  | Where a template construct begins.                                   |
+| `HTML_TOKEN_PATTERN`             | Pattern  | Where markup begins in a page.                                       |
+| `HTML_TYPE_ATTRIBUTE_PATTERN`    | Pattern  | The `type` attribute of a tag.                                       |
+| `HTML_WRAPPED_STEM_ENDING`       | Constant | What the stem of a wrapped page ends with.                           |
+| `HTML_WRAPPED_SUFFIXES`          | Constant | The `.j2` wrapper around the real suffix.                            |
+
+## Layering & Design
+- Every value is a tuple, a plain string, a small dict or a compiled pattern: the rules and the steps are built from them.
+- The names of version-control folders are not here: they come from `IGNORE_VCS` of `simplibs-path`.
+- There is no list of configuration names and no list of minified names: no tool keeps its settings in a page, and a minified page is not a convention.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/HtmlBlock.py
+from dataclasses import dataclass
+from simplibs.text import Span
+
+
+@dataclass(frozen=True, slots=True)
+class HtmlBlock:
+    """The content of a `script` or `style` element.
+
+    Attributes:
+        kind: `"script"` or `"style"`.
+        span: The range of the content, between the end of the start tag and the beginning of the end tag.
+        language: `"javascript"` or `"css"` when the `type` says the content is code, otherwise `None`
+            (JSON, a framework template, a shader...).
+    """
+
+    kind: str
+    span: Span
+    language: str | None
+
+
+_DESIGN_NOTES = """
+# HtmlBlock — A Piece of Another Language Inside a Page
+
+## Purpose
+The block step of the next batch cleans the JavaScript in `<script>` and the
+CSS in `<style>` with the steps of the other add-ons. It needs to know where
+the content is and whether it is code at all.
+
+## Only Non-Blank Content
+An element with nothing in it (`<script src="a.js"></script>`) is not a block.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/HtmlScan.py
+from dataclasses import dataclass
+from simplibs.text import Span
+# Inners
+from .HtmlBlock import HtmlBlock
+
+
+@dataclass(frozen=True, slots=True)
+class HtmlScan:
+    """What the scanner found in a page.
+
+    Attributes:
+        comments: The spans of every HTML comment, with the blanks in front of it where they can go.
+        conditional: The comments (a subset of `comments`) that are Internet Explorer conditional comments.
+        template_comments: The spans of the template comments (`{# ... #}`, `{% comment %}`); empty
+            when no engine was given.
+        verbatim: The spans of the template blocks that are plain text (`{% verbatim %}`, `{% raw %}`).
+        blocks: The `script` and `style` elements with content.
+        preserved: The spans where whitespace has a meaning: the content of `pre` and `textarea`.
+        problems: What looked damaged, one sentence each.
+    """
+
+    comments: tuple[Span, ...]
+    conditional: tuple[Span, ...]
+    template_comments: tuple[Span, ...]
+    verbatim: tuple[Span, ...]
+    blocks: tuple[HtmlBlock, ...]
+    preserved: tuple[Span, ...]
+    problems: tuple[str, ...]
+
+
+_DESIGN_NOTES = """
+# HtmlScan — The Result of One Pass
+
+## Purpose
+A page is read once and the answers to all the questions of the steps come
+together: where the comments are, which of them IE needs, where the template
+comments and the raw template blocks are, which pieces are code of another
+language and where whitespace matters.
+
+## Why a Frozen Record
+The lists belong together and are not changed after the scan.
+
+## `problems`
+The scanner never refuses a text. What it notices on the way (a comment, a tag
+or a `script` that is never closed) it writes down, and the steps turn it into
+a warning, so the extractor can call the file `partial`.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/TemplateScan.py
+from dataclasses import dataclass
+from simplibs.text import Span
+
+
+@dataclass(frozen=True, slots=True)
+class TemplateScan:
+    """What the scanner found of the template language in a page.
+
+    Attributes:
+        comments: The spans of the template comments, with the blanks in front of them where they can go.
+        verbatim: The spans of the blocks that are plain text for the template engine.
+        masked: The text of the same length in which every template construct (variable, tag, comment,
+            verbatim block) is replaced by blanks, so that the page can be read as HTML.
+        problems: What looked damaged, one sentence each.
+    """
+
+    comments: tuple[Span, ...]
+    verbatim: tuple[Span, ...]
+    masked: str
+    problems: tuple[str, ...]
+
+
+_DESIGN_NOTES = """
+# TemplateScan — The Template Layer of a Page
+
+## Purpose
+`{{ x }}`, `{% if a > b %}` and `{# ... #}` are not HTML, and they may hold
+characters that break the reading of HTML (`>` in a condition, quotes inside
+quotes). So they are read first, by their own rules, and what is left
+(`masked`) is the page as a browser would see it.
+
+## Same Length
+The masked text has the length and the lines of the original, so every
+offset the HTML scan reports is valid in both.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/line_of.py
+def line_of(text: str, offset: int) -> int:
+    """Say on which line an offset lies.
+
+    Args:
+        text: The source.
+        offset: A position in it.
+
+    Returns:
+        The line number, counted from 1.
+    """
+
+    # 1. One more than the number of line breaks in front of the offset
+    return text.count("\n", 0, offset) + 1
+
+
+_DESIGN_NOTES = """
+# line_of — Where Was That
+
+## Purpose
+A warning that says "a comment is not closed" is useless without the line.
+The count is made only when there is a problem to report, so a healthy file
+never pays for it.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/find_blanks_start.py
+def find_blanks_start(text: str, position: int) -> int:
+    """Move back over the spaces and tabs in front of a position.
+
+    Args:
+        text: The source.
+        position: Where a comment starts.
+
+    Returns:
+        The offset of the first blank of the run that ends at `position`, or `position` itself.
+    """
+
+    # 1. Spaces and tabs only: a line break is never swallowed
+    while position > 0 and text[position - 1] in " \t":
+        position -= 1
+
+    return position
+
+
+_DESIGN_NOTES = """
+# find_blanks_start — The Blanks Go With the Comment
+
+## Purpose
+`<p>a</p> <!-- note -->` should become `<p>a</p>`, not `<p>a</p> `. The blanks
+in front of a comment belong to it, so the cut takes them along.
+
+## Only Spaces and Tabs
+The line break in front of a comment is not touched: removing it would pull
+the next line up.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/blank_spans.py
+from collections.abc import Iterable
+from simplibs.text import Span
+
+
+def blank_spans(text: str, spans: Iterable[Span]) -> str:
+    """Replace the characters of some ranges with spaces, keeping every line break and every offset.
+
+    Args:
+        text: The source.
+        spans: The ranges to blank (the template constructs of a scan).
+
+    Returns:
+        A text of the same length in which the ranges hold only spaces and line breaks.
+    """
+
+    # 1. Copy what is between the ranges, put blanks where the ranges were
+    pieces: list[str] = []
+    previous = 0
+    for start, end in sorted(spans):
+        pieces.append(text[previous:start])
+        pieces.append("".join("\n" if character == "\n" else " " for character in text[start:end]))
+        previous = end
+    pieces.append(text[previous:])
+
+    return "".join(pieces)
+
+
+_DESIGN_NOTES = """
+# blank_spans — Hide Without Moving
+
+## Purpose
+A tag like `<a href="{% url 'x' %}" {% if y %}class="b"{% endif %}>` has
+template constructs in the middle of it. Cutting them out would shift every
+offset; blanking them leaves all offsets where they were, and the scan of the
+HTML reads a tag with a few more blanks in it.
+
+## Line Breaks Stay
+The blanked text has the same lines as the original, so a line number counted
+in it is the line number in the page.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/fit_removal_span.py
+from simplibs.text import Span
+# Inners
+from .find_blanks_start import find_blanks_start
+
+
+def fit_removal_span(text: str, start: int, end: int) -> Span:
+    """Decide what to cut for a comment: the comment, and the blanks in front of it when they belong to it.
+
+    Args:
+        text: The source.
+        start: The offset where the comment begins.
+        end: The offset just after the comment (or the end of the text).
+
+    Returns:
+        The span to cut.
+    """
+
+    # 1. What stands behind the comment; the end of the text counts as a line break
+    after = text[end] if end < len(text) else "\n"
+
+    # 2. A comment followed by a blank or a line break takes the blanks in front of it along
+    if after in " \t\r\n":
+        return find_blanks_start(text, start), end
+
+    # 3. Otherwise only the comment goes
+    return start, end
+
+
+_DESIGN_NOTES = """
+# fit_removal_span — The Cut of One Comment
+
+## Purpose
+`<b>a</b> <!-- c -->` loses its trailing blank together with the comment, and
+`<b>a</b><!-- c --><i>b</i>` loses nothing but the comment.
+
+## No Gap Needed
+A comment between two words (`a<!-- c -->b`) is two pieces of text that a
+browser shows as one, without a space. Cutting the comment out changes
+nothing, so unlike in stylesheets no space has to be left behind.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/skip_html_comment.py
+from ...constants import HTML_COMMENT_END_PATTERN
+
+
+def skip_html_comment(text: str, start: int) -> tuple[int, bool]:
+    """Find where a comment ends.
+
+    Args:
+        text: The source.
+        start: The offset of the opening `<!--`.
+
+    Returns:
+        The offset just after the end of the comment and `True`; for a comment that is never
+        closed, the end of the text and `False`.
+    """
+
+    # 1. The two shortest comments end at once: `<!-->` and `<!--->`
+    content = start + 4
+    if text.startswith(">", content):
+        return content + 1, True
+    if text.startswith("->", content):
+        return content + 2, True
+
+    # 2. Otherwise the first `-->` (or `--!>`) ends it
+    closing = HTML_COMMENT_END_PATTERN.search(text, content)
+    if closing is None:
+        return len(text), False
+
+    return closing.end(), True
+
+
+_DESIGN_NOTES = """
+# skip_html_comment — A Comment Ends at `-->`
+
+## Purpose
+The one rule of an HTML comment, as the specification gives it. Comments do
+not nest, so `<!-- a <!-- b --> c -->` ends at the first `-->`.
+
+## An Unclosed Comment
+By the specification, and so for every browser, it runs to the end of the
+file. The scanner reports it: a page cut in half is usually a damaged file.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/skip_html_tag.py
+def skip_html_tag(text: str, start: int) -> tuple[int, bool]:
+    """Find where a start tag or an end tag ends.
+
+    Args:
+        text: The source (template constructs already blanked).
+        start: The offset of the `<`.
+
+    Returns:
+        The offset just after the closing `>` and `True`; for a tag that is never closed, the end
+        of the text and `False`.
+    """
+
+    # 1. Walk to the first `>` that is not inside a quoted value
+    length = len(text)
+    position = start + 1
+    while position < length:
+        character = text[position]
+        if character == ">":
+            return position + 1, True
+        if character in "\"'":
+            closing = text.find(character, position + 1)
+            if closing == -1:
+                return length, False
+            position = closing + 1
+        else:
+            position += 1
+
+    return length, False
+
+
+_DESIGN_NOTES = """
+# skip_html_tag — A Tag Ends at the First `>` Outside Quotes
+
+## Purpose
+`<a title="a > b" href='x'>` is one tag. A `>` or a `<!--` inside a quoted
+value is a part of the value, so the tag is skipped as a whole and nothing in
+it is taken for a comment.
+
+## Quotes
+Any quote opens a value and ends at the same quote, line breaks included, as
+in HTML. A quote that is never closed makes the tag, and the file, damaged.
+
+## Template Constructs
+They are blanked before the scan, so `title="{{ x|default:"y" }}"` has no
+quote inside quote left.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/find_block_language.py
+from ...constants import HTML_BLOCK_LANGUAGE_BY_TYPE, HTML_TYPE_ATTRIBUTE_PATTERN
+
+
+def find_block_language(kind: str, tag: str) -> str | None:
+    """Say what the content of a `script` or `style` element is.
+
+    Args:
+        kind: `"script"` or `"style"`.
+        tag: The start tag of the element, with its attributes.
+
+    Returns:
+        `"javascript"` or `"css"` if the `type` of the tag says the content is code; otherwise `None`.
+    """
+
+    # 1. The value of `type`; a tag without it means the default
+    match = HTML_TYPE_ATTRIBUTE_PATTERN.search(tag)
+    value = ""
+    if match is not None:
+        value = next(group for group in match.groups() if group is not None).strip().lower()
+
+    # 2. A known type is code of a language, anything else is data
+    return HTML_BLOCK_LANGUAGE_BY_TYPE[kind].get(value)
+
+
+_DESIGN_NOTES = """
+# find_block_language — Is the Content Code
+
+## Purpose
+`<script type="application/ld+json">` holds JSON and `<script type="text/x-template">`
+a template of a framework; running the JavaScript steps over them would
+damage them. Only the types of `HTML_BLOCK_LANGUAGE_BY_TYPE` are code.
+
+## Case
+Values of `type` are compared in lower case and without the blanks around them.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/scan_templates.py
+from simplibs.text import Span
+# Outers
+from ...constants import HTML_TEMPLATE_BLOCKS, HTML_TEMPLATE_TAG_NAME_PATTERN, HTML_TEMPLATE_TOKEN_PATTERN
+# Inners
+from .TemplateScan import TemplateScan
+from .blank_spans import blank_spans
+from .fit_removal_span import fit_removal_span
+from .line_of import line_of
+
+
+_CLOSERS = {"{#": "#}", "{%": "%}", "{{": "}}"}
+
+
+def scan_templates(text: str, engine: str) -> TemplateScan:
+    """Read the template constructs of a page once.
+
+    Args:
+        text: The source.
+        engine: `"django"` (constructs stay on one line) or `"jinja"` (they may span lines).
+
+    Returns:
+        The template comments, the verbatim blocks, the text with every construct blanked, and the
+        problems that were noticed.
+    """
+
+    # 1. State: what the engine allows, and what has been found
+    single_line = engine == "django"
+    blocks = HTML_TEMPLATE_BLOCKS[engine]
+    position = 0
+    comments: list[Span] = []
+    verbatim: list[Span] = []
+    masked_regions: list[Span] = []
+    problems: list[str] = []
+
+    while True:
+
+        # 2. Jump to the next opening of a construct
+        found = HTML_TEMPLATE_TOKEN_PATTERN.search(text, position)
+        if found is None:
+            break
+        start = found.start()
+        token = found.group()
+
+        # 3. A construct that is not closed (in Django: on the same line) is only text
+        close = text.find(_CLOSERS[token], start + 2)
+        if close == -1 or (single_line and text.find("\n", start, close) != -1):
+            position = start + 2
+            continue
+        end = close + 2
+
+        # 4. A comment: removable, and hidden from the HTML scan
+        if token == "{#":
+            comments.append(fit_removal_span(text, start, end))
+
+        # 5. A tag: most are only skipped, a few open a block that runs to an end tag
+        elif token == "{%":
+            name_match = HTML_TEMPLATE_TAG_NAME_PATTERN.match(text, start)
+            block = blocks.get(name_match.group(1)) if name_match else None
+            if block is not None:
+                kind, end_pattern = block
+                closing = end_pattern.search(text, end)
+                if closing is None:
+                    problems.append(
+                        f"a {name_match.group(1)} block on line {line_of(text, start)} is not closed"
+                    )
+                else:
+                    end = closing.end()
+                    if kind == "comment":
+                        comments.append(fit_removal_span(text, start, end))
+                    else:
+                        verbatim.append((start, end))
+
+        # 6. Everything found is blanked for the HTML scan; reading goes on behind it
+        masked_regions.append((start, end))
+        position = end
+
+    return TemplateScan(tuple(comments), tuple(verbatim), blank_spans(text, masked_regions), tuple(problems))
+
+
+_DESIGN_NOTES = """
+# scan_templates — The Curly Braces First
+
+## Purpose
+Django and Jinja put `{{ }}`, `{% %}` and `{# #}` anywhere: in text, inside a
+tag, inside a quoted value. They are read first, by their own rules, and the
+page is then read as HTML with them blanked out, so `<a {% if a > b %}x{% endif %}>`
+is a tag and `title="{{ name|default:"x" }}"` is one value.
+
+## Django and Jinja
+Django never spans lines with a construct, so a `{#` without its `#}` on the
+same line is only text. Jinja does, and its `{# ... #}` may be long.
+
+## Blocks
+`{% comment %}`, `{% verbatim %}` and `{% raw %}` run to their end tag
+(`HTML_TEMPLATE_BLOCKS`). Whatever HTML they contain is not HTML to the scan:
+the whole block is blanked.
+
+## Only Text When Not Closed
+`{{` without `}}` is plain text. It may be a Vue or Angular expression, a
+piece of documentation or a typing mistake; it is no reason to call the file
+damaged. Only a block that is opened and never closed is.
+
+## Known Limits
+* `{{` in a page that is not a template at all (an Angular page, say) is read
+  as a variable if `}}` follows on the same line. That changes nothing for the
+  HTML scan: the construct is only blanked.
+* Template constructs inside `<script>` and `<style>` are read too, as their
+  comments are to be removed there as well.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/scan_html.py
+from simplibs.text import Span
+# Outers
+from ...annotations import TemplateEngine
+from ...constants import (
+    HTML_CONDITIONAL_PATTERN,
+    HTML_RAW_TEXT_END_PATTERNS,
+    HTML_TAG_NAME_PATTERN,
+    HTML_TOKEN_PATTERN,
+)
+# Inners
+from .HtmlBlock import HtmlBlock
+from .HtmlScan import HtmlScan
+from .find_block_language import find_block_language
+from .fit_removal_span import fit_removal_span
+from .line_of import line_of
+from .scan_templates import scan_templates
+from .skip_html_comment import skip_html_comment
+from .skip_html_tag import skip_html_tag
+
+
+def scan_html(text: str, *, engine: TemplateEngine | None = None) -> HtmlScan:
+    """Read a page once and find its comments, its blocks of code and the places where whitespace matters.
+
+    Args:
+        text: The source.
+        engine: The template language of the page; `None` for a page that is only HTML.
+
+    Returns:
+        The comments (and which of them are conditional), the template comments, the verbatim
+        blocks, the `script` and `style` blocks, the preserved ranges and the problems noticed.
+    """
+
+    # 1. A template is read first; the HTML scan then sees the page with the constructs blanked
+    templates = scan_templates(text, engine) if engine is not None else None
+    source = templates.masked if templates is not None else text
+
+    # 2. State: where the next stop is looked for, and what has been found
+    length = len(source)
+    position = 0
+    comments: list[Span] = []
+    conditional: list[Span] = []
+    blocks: list[HtmlBlock] = []
+    preserved: list[Span] = []
+    problems: list[str] = []
+    pre_start: int | None = None
+
+    while True:
+
+        # 3. Jump to the next place where markup may begin; the text in between is not looked at
+        found = HTML_TOKEN_PATTERN.search(source, position)
+        if found is None:
+            break
+        start = found.start()
+        token = found.group()
+
+        # 4. A comment
+        if token == "<!--":
+            end, closed = skip_html_comment(source, start)
+            if not closed:
+                problems.append(
+                    f"a comment on line {line_of(source, start)} is not closed; it runs to the end of the file"
+                )
+            span = fit_removal_span(text, start, end)
+            comments.append(span)
+            if HTML_CONDITIONAL_PATTERN.match(source, start):
+                conditional.append(span)
+            position = end
+
+        # 5. A CDATA section (in svg and math)
+        elif token.upper() == "<![CDATA[":
+            close = source.find("]]>", start)
+            if close == -1:
+                problems.append(f"a CDATA section on line {line_of(source, start)} is not closed")
+                position = length
+            else:
+                position = close + 3
+
+        # 6. A declaration (`<!DOCTYPE html>`) or a processing instruction (`<?xml ... ?>`)
+        elif token == "<?" or token.startswith("<!"):
+            close = source.find(">", start)
+            if close == -1:
+                problems.append(f"a declaration on line {line_of(source, start)} is not closed")
+                position = length
+            else:
+                position = close + 1
+
+        # 7. An end tag; the end of `pre` closes the range where whitespace matters
+        elif token.startswith("</"):
+            end, closed = skip_html_tag(source, start)
+            if not closed:
+                problems.append(f"a tag on line {line_of(source, start)} is not closed")
+            name = HTML_TAG_NAME_PATTERN.match(source, start).group(1).lower()
+            if name == "pre" and pre_start is not None:
+                preserved.append((pre_start, start))
+                pre_start = None
+            position = end
+
+        # 8. A start tag
+        else:
+            end, closed = skip_html_tag(source, start)
+            position = end
+            if not closed:
+                problems.append(f"a tag on line {line_of(source, start)} is not closed")
+                continue
+            name = HTML_TAG_NAME_PATTERN.match(source, start).group(1).lower()
+
+            # 9. An element with raw text: the content is skipped as a whole, up to its end tag
+            end_pattern = HTML_RAW_TEXT_END_PATTERNS.get(name)
+            if end_pattern is not None:
+                closing = end_pattern.search(source, end)
+                content_end = length if closing is None else closing.start()
+                if closing is None:
+                    problems.append(f"a {name} element on line {line_of(source, start)} is not closed")
+                if name in ("script", "style") and source[end:content_end].strip():
+                    language = find_block_language(name, source[start:end])
+                    blocks.append(HtmlBlock(name, (end, content_end), language))
+                elif name == "textarea":
+                    preserved.append((end, content_end))
+                position = content_end
+
+            # 10. `pre` opens a range where whitespace matters
+            elif name == "pre" and pre_start is None:
+                pre_start = end
+
+    # 11. A `pre` that is never closed keeps its whitespace to the end of the page
+    if pre_start is not None:
+        preserved.append((pre_start, length))
+
+    # 12. What the template scan found goes into the result as well
+    template_comments = templates.comments if templates is not None else ()
+    verbatim = templates.verbatim if templates is not None else ()
+    template_problems = templates.problems if templates is not None else ()
+
+    return HtmlScan(
+        tuple(comments),
+        tuple(conditional),
+        tuple(template_comments),
+        tuple(verbatim),
+        tuple(blocks),
+        tuple(preserved),
+        template_problems + tuple(problems),
+    )
+
+
+_DESIGN_NOTES = """
+# scan_html — A Scanner, Not a Parser
+
+## Purpose
+Everything the HTML steps need to know about a page comes from this one pass:
+where the comments are (not the `<!--` inside an attribute or inside a
+script), where the code of another language lies, and where whitespace is
+meaningful.
+
+## Not a Parser
+It builds no tree. It follows what decides where a comment begins: tags (to
+skip their attributes), the elements with raw text, and the markup that starts
+with `<!` or `<?`. That is why it cannot fail: there is no syntax it refuses.
+
+## It Jumps
+Most of a page is text and tags. The scanner asks the pattern for the next
+stop and jumps there instead of walking character by character.
+
+## Raw Text
+`script` and `style` hold code, `textarea` and `title` hold text; none of them
+holds a comment. Their content is skipped up to the end tag. The content of
+`script` and `style` is reported as a block, with its language, for the step
+that cleans it; the content of `textarea` is reported as preserved.
+
+## Preserved Whitespace
+The content of `pre` and `textarea` is where a changed space changes the page.
+Comments inside `pre` are comments, so the scan goes on in it; only its range
+is recorded.
+
+## Templates
+With an `engine` the template constructs are read first and blanked, and the
+HTML is read from the blanked text; the offsets are the same in both. Where a
+cut begins and ends is decided on the original text: in the blanked one, the
+blanks that stand for a `{{ x }}` would be taken for blanks that belong to the
+comment, and the comment would cut the construct in front of it as well.
+
+## Problems
+A comment, a tag, a CDATA section, a declaration or a raw element that is never
+closed is written down in `problems`, and the steps do not trust a file that
+has any: they leave it as it is and warn (see `scan_checked`).
+
+## Known Limits
+* A `<` followed by a letter in text that is not HTML (`a<b` in prose, or in a
+  template when no engine is given) is read as a tag.
+* `<script>` is read to the first `</script`, as a browser reads it, even when
+  that is inside a string of the script.
+* The legacy raw elements `xmp`, `iframe`, `noembed` and `noframes` are read as
+  ordinary elements.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/warn_problems.py
+import warnings
+from collections.abc import Iterable
+
+
+def warn_problems(problems: Iterable[str]) -> None:
+    """Turn sentences about a damaged file into warnings.
+
+    Args:
+        problems: What looked wrong, one sentence each.
+    """
+
+    # 1. One warning for each, in the order of the file
+    for problem in problems:
+        warnings.warn(problem, UserWarning, stacklevel=2)
+
+
+_DESIGN_NOTES = """
+# warn_problems — A File That Is Not Quite Right Is Not an Error
+
+## Purpose
+A step is a plain function of a text and knows nothing about the extractor.
+`warnings.warn` is the one channel it can use without importing anything. The
+extractor collects the warnings of a file, calls the file `partial` and writes
+the sentence into the report, while the file stays in the output.
+
+## Why `UserWarning`
+It is the category the extractor listens to.
+
+## Outside the Extractor
+Called on its own, the step gives the usual Python warning on the error
+stream, once for each place.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/scan_checked.py
+# Outers
+from ...annotations import TemplateEngine
+# Inners
+from .HtmlScan import HtmlScan
+from .scan_html import scan_html
+from .warn_problems import warn_problems
+
+
+def scan_checked(text: str, *, engine: TemplateEngine | None) -> HtmlScan | None:
+    """Scan a page and say so when it cannot be trusted.
+
+    Args:
+        text: The source.
+        engine: The template language of the page; `None` for a page that is only HTML.
+
+    Returns:
+        The scan; `None` if the scanner noticed damage (a warning has been given for each problem).
+    """
+
+    # 1. One pass
+    scan = scan_html(text, engine=engine)
+
+    # 2. A page with damage is not read any further: the step leaves it as it is
+    if scan.problems:
+        warn_problems(scan.problems)
+        return None
+
+    return scan
+
+
+_DESIGN_NOTES = """
+# scan_checked — Trust the Scan Only if It Found Nothing Wrong
+
+## Purpose
+Every step starts the same way: scan, and if the page looks damaged, give up
+on it. The extractor's contract for such a file is that the step returns the
+text unchanged and warns; the file then stays in the output as `partial`.
+This is the one place where that is decided for the whole library.
+
+## Why Not Go On
+A comment that is never closed would swallow the rest of the page, and a tag
+that is never closed would hide whatever follows it. Cutting on such a basis
+loses text silently; leaving the page alone loses nothing.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/is_license_comment.py
+from ...constants import HTML_LICENSE_START, HTML_LICENSE_TAGS
+
+
+def is_license_comment(comment: str) -> bool:
+    """Say whether a comment is one that tools keep (a licence, a banner).
+
+    Args:
+        comment: The text of the comment, with its `<!--` and `-->` (blanks in front are allowed).
+
+    Returns:
+        `True` if it begins with `<!--!` or contains `@license` or `@preserve`.
+    """
+
+    # 1. The marker at the start, or one of the words anywhere
+    stripped = comment.lstrip()
+    return stripped.startswith(HTML_LICENSE_START) or any(tag in stripped for tag in HTML_LICENSE_TAGS)
+
+
+_DESIGN_NOTES = """
+# is_license_comment — Who Wants to Be Kept
+
+## Purpose
+The only comments a reader of a page may not want to lose are the licence and
+the banner of a template. The convention that marks them is the one
+minifiers already follow.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/find_comments.py
+from simplibs.text import Span
+# Outers
+from ...annotations import TemplateEngine
+# Inners
+from .is_license_comment import is_license_comment
+from .scan_checked import scan_checked
+
+
+def find_comments(
+    text: str,
+    *,
+    engine: TemplateEngine | None,
+    keep_conditional: bool,
+    keep_license: bool,
+) -> list[Span]:
+    """Scan a page and choose the HTML comments a step is going to cut.
+
+    Args:
+        text: The source.
+        engine: The template language of the page; `None` for a page that is only HTML.
+        keep_conditional: Leave out the Internet Explorer conditional comments.
+        keep_license: Leave out the comments that tools keep (`<!--! ... -->`, `@license`, `@preserve`).
+
+    Returns:
+        The comments to cut; empty for a page that looks damaged (a warning has been given).
+    """
+
+    # 1. One pass; a damaged page is left alone
+    scan = scan_checked(text, engine=engine)
+    if scan is None:
+        return []
+
+    # 2. What is to stay is told apart by the position and by the text
+    kept: set[Span] = set()
+    if keep_conditional:
+        kept.update(scan.conditional)
+    if keep_license:
+        kept.update(span for span in scan.comments if is_license_comment(text[span[0]:span[1]]))
+
+    # 3. The rest goes
+    return [span for span in scan.comments if span not in kept]
+
+
+_DESIGN_NOTES = """
+# find_comments — The One Place That Chooses the Comments
+
+## Purpose
+`html_comment_spans` and `strip_html_comments` answer the same question,
+"which comments", and differ only in what they do with the answer. The scan,
+the damage check and the exceptions are decided here, once.
+
+## HTML Comments Only
+The template comments of the scan are the business of the template step, so
+this step leaves them as they are, even when an engine is given (the engine is
+needed only to read the page correctly).
+
+## A Damaged Page
+No comments are reported at all, so a step that cuts them cuts nothing and
+returns the text unchanged.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/_helpers/__init__.py
+from .HtmlBlock import HtmlBlock
+from .HtmlScan import HtmlScan
+from .TemplateScan import TemplateScan
+from .blank_spans import blank_spans
+from .find_blanks_start import find_blanks_start
+from .find_block_language import find_block_language
+from .find_comments import find_comments
+from .fit_removal_span import fit_removal_span
+from .is_license_comment import is_license_comment
+from .line_of import line_of
+from .scan_checked import scan_checked
+from .scan_html import scan_html
+from .scan_templates import scan_templates
+from .skip_html_comment import skip_html_comment
+from .skip_html_tag import skip_html_tag
+from .warn_problems import warn_problems
+
+
+_DESIGN_NOTES = """
+# _helpers — The Scanner and Its Parts
+
+Private. Plain imports, no `__all__`.
+
+## Internal Components Registry
+
+| Component             | Type     | Description                                                          |
+| :-------------------- | :------- | :------------------------------------------------------------------- |
+| `HtmlBlock`           | Class    | The content of a `script` or `style` element, and its language.      |
+| `HtmlScan`            | Class    | Comments, blocks, preserved ranges and problems of one pass.         |
+| `TemplateScan`        | Class    | Template comments, verbatim blocks and the blanked text.             |
+| `blank_spans`         | Function | Replaces ranges with blanks, keeping every offset.                   |
+| `find_blanks_start`   | Function | Moves back over the blanks in front of a comment.                    |
+| `find_block_language` | Function | Is the content of a `script` or `style` code, and of what language?  |
+| `find_comments`       | Function | Scans and chooses the HTML comments a step cuts.                     |
+| `fit_removal_span`    | Function | The cut of one comment.                                              |
+| `is_license_comment`  | Function | Is this a comment that tools keep?                                   |
+| `line_of`             | Function | The line of an offset.                                               |
+| `scan_checked`        | Function | Scans; gives `None` and warns when the page looks damaged.           |
+| `scan_html`           | Function | One pass over a page.                                                |
+| `scan_templates`      | Function | One pass over the template constructs of a page.                     |
+| `skip_html_comment`   | Function | The end of a comment.                                                |
+| `skip_html_tag`       | Function | The end of a tag, quoted values included.                            |
+| `warn_problems`       | Function | Turns sentences about a damaged page into warnings.                  |
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/html_comment_spans.py
+from simplibs.text import Span
+from simplibs.validate import validate_call
+# Outers
+from ..annotations import TemplateEngine
+# Inners
+from ._helpers import find_comments
+
+
+@validate_call
+def html_comment_spans(
+    text: str,
+    *,
+    engine: TemplateEngine | None = None,
+    keep_conditional: bool = True,
+    keep_license: bool = False,
+) -> list[Span]:
+    """Find the HTML comments of a page.
+
+    Args:
+        text: The source.
+        engine: The template language of the page (`"django"` or `"jinja"`); `None` for a page that is only HTML.
+        keep_conditional: Leave out the Internet Explorer conditional comments (`<!--[if IE]> ... <![endif]-->`).
+        keep_license: Leave out the comments that tools keep (`<!--! ... -->`, `@license`, `@preserve`).
+
+    Returns:
+        A span for each comment, from the blanks in front of it to its end; an empty list for a page
+        that looks damaged (a comment, a tag or a `script` that is never closed), with a warning.
+    """
+
+    # 1. The comments the scanner found, the ones that are to stay aside
+    return find_comments(
+        text,
+        engine=engine,
+        keep_conditional=keep_conditional,
+        keep_license=keep_license,
+    )
+
+
+_DESIGN_NOTES = """
+# html_comment_spans — Where the Comments Are
+
+## Purpose
+The spans of the comments, for anything that wants to look at them or cut them.
+
+## What Is a Comment
+`<!-- ... -->` outside an attribute, a `script`, a `style`, a `textarea` and a
+`title`. A `<!--` inside any of those is text. Template comments (`{# #}`) are
+not reported here.
+
+## Never Raises
+The scanner has no syntax it refuses: whatever the text is, it gets an answer.
+A page that looks damaged is answered with no spans and a warning, so a step
+that cuts them leaves the page as it is.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/strip_html_comments.py
+from simplibs.text import remove_spans
+from simplibs.validate import validate_call
+# Outers
+from ..annotations import TemplateEngine
+# Inners
+from ._helpers import find_comments
+
+
+@validate_call
+def strip_html_comments(
+    text: str,
+    *,
+    engine: TemplateEngine | None = None,
+    keep_conditional: bool = True,
+    keep_license: bool = False,
+) -> str:
+    """Remove the HTML comments of a page.
+
+    Args:
+        text: The source.
+        engine: The template language of the page (`"django"` or `"jinja"`); `None` for a page that is only HTML.
+        keep_conditional: Keep the Internet Explorer conditional comments (`<!--[if IE]> ... <![endif]-->`).
+        keep_license: Keep the comments that tools keep (`<!--! ... -->`, `@license`, `@preserve`).
+
+    Returns:
+        The text without HTML comments; a line that held only a comment disappears. A page that looks
+        damaged (a comment, a tag or a `script` that is never closed) comes back unchanged, with a warning.
+    """
+
+    # 1. Which comments go
+    comments = find_comments(
+        text,
+        engine=engine,
+        keep_conditional=keep_conditional,
+        keep_license=keep_license,
+    )
+
+    # 2. Cut them
+    return remove_spans(text, comments)
+
+
+_DESIGN_NOTES = """
+# strip_html_comments — The Comments Out, The Scripts Untouched
+
+## Purpose
+A step of the profiles that clean pages. It removes only `<!-- ... -->`: a
+`<!--` inside an attribute, a `script`, a `style` or a `textarea` is text and
+stays.
+
+## Options
+`engine` tells the scanner that the page is a template, so `{{ }}`, `{% %}`
+and `{# #}` are read first and cannot confuse the HTML. It does not remove
+template comments; that is a step of its own. `keep_conditional` is on by
+default: an Internet Explorer conditional comment holds real tags, and
+`keep_license` is off by default.
+
+## A Damaged Page
+It is returned as it is, and the warning makes the extractor call the file
+`partial`. The step never cuts on a basis it does not trust.
+
+## Idempotent
+A second run finds nothing and returns the very same text.
+"""
+
+
+# >>> src/simplibs/extractor_html/logic/__init__.py
+from .html_comment_spans import html_comment_spans
+from .strip_html_comments import strip_html_comments
+
+
+_DESIGN_NOTES = """
+# logic — The Steps That Read Pages
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component             | Type     | Description                                                    |
+| :-------------------- | :------- | :------------------------------------------------------------- |
+| `html_comment_spans`  | Function | The spans of the HTML comments (by the scanner).               |
+| `strip_html_comments` | Function | Removes the HTML comments.                                     |
+| `_helpers`            | Private  | The scanners and the parts they are made of.                   |
+
+## Layering & Design
+- A page is read by a scanner that knows tags, quoted values and raw text; it is not a parser and cannot fail.
+- A template is read first, by its own scanner, and the page is then read with the template constructs blanked.
+- A file that looks damaged is left as it is and reported by a warning, so the extractor calls it `partial`.
+- Each step is a function of a text and returns a text; the `Action` wrappers come in `actions`.
+- The steps import only `constants` and `annotations`; the ranges they find are `simplibs.text.Span`.
+"""

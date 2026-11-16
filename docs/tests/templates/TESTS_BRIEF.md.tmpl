@@ -1,0 +1,66 @@
+# Brief: tests of `simplibs-<name>`
+
+Fill in what you know; leave the rest empty and the AI will derive it from the code and ask. **Delete this line and the hints in italics.**
+
+## 1. The library
+
+|                   |                                              |
+|-------------------|----------------------------------------------|
+| Package           | `simplibs-<name>` (import `simplibs.<name>`) |
+| Version           | *the version being tested*                   |
+| One line          | *what the library does*                      |
+| README            | *attached / not written yet*                 |
+| Code              | *`src/` attached*                            |
+| `requires-python` | *3.11*                                       |
+
+## 2. What to do
+
+*Choose one.*
+
+- [ ] **New suite**: the library has no tests yet.
+- [ ] **Complete the suite**: tests exist; list below which folders are done.
+- [ ] **Repair**: tests exist and must be brought in line with the guide (list the conventions in question).
+
+Existing tests, if any: *attached / folders done: …*
+
+## 3. Kinds of code
+
+*One line per folder or file group of `src/`; the AI fills in what you leave empty.*
+
+| Folder / files | Kind (constant, term, function, action, rule, type, class, registry, switch, definitions…) | Tool, if any |
+|----------------|--------------------------------------------------------------------------------------------|--------------|
+|                |                                                                                            |              |
+
+## 4. Things the tests must know
+
+- **Global state** (registries, switches, environment variables, caches): *list, or "none"*
+- **Platform-dependent code** (Windows-only, POSIX-only, links, permissions, terminals): *list, or "none"*
+- **Dependencies on other simplibs libraries and their testing tools** used here: *list*
+- **Registries of another library this library registers into:** *list, or "none"*
+- **Documented surprises to pin down** (behaviors the README says on purpose): *list*
+- **Threads, async, context variables:** *yes / no*
+- **Files and folders the library touches:** *yes / no*
+
+## 5. Out of scope and decisions
+
+- **Not to be tested** (and why): *list, or "nothing"*
+- **Deviations from the guide** you want: *list, or "none"*
+- **Delivery:** *one batch / several batches by folder*
+
+## 6. What comes back
+
+The AI returns, in this order:
+
+1. the batch (and patch scripts) as files,
+2. what it creates (files and tests, per folder),
+3. observations: surprising behavior the tests pin down,
+4. deviations from the guide with reasons,
+5. what could not be verified in the sandbox,
+6. the command to run, and what to send back.
+
+## 7. Before you send it
+
+- [ ] The guide folder and `templates/` are uploaded fresh in this thread.
+- [ ] Only **one** library's code is attached.
+- [ ] The README of every testing tool not in the guide's catalog is attached.
+- [ ] The `pyproject.toml` is attached (for `source`, `requires-python` and the test part).

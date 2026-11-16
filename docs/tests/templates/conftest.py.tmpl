@@ -1,0 +1,235 @@
+"""TODO(simplibs): A MENU of conftest blocks. Copy only the blocks the library needs, delete the rest and this header;
+do not create an empty conftest.py.
+
+A: isolate a dependency's global switch (autouse)
+B: snapshot the module-level registries (autouse)
+C: a clean environment (opt-in)
+D: platform markers and fixtures
+E: real minimal objects
+F: shared seeded test data (session)
+
+Every fixture and helper carries a one-line docstring: what it is for is not in its name.
+A place that depends on the library is marked TODO(simplibs).
+"""
+
+import os
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+import pytest
+
+
+# ----------------------------------------------------------------------
+# A: isolate a dependency's global switch (autouse)
+# ----------------------------------------------------------------------
+
+from simplibs.style import styles_disabled  # TODO(simplibs): the library whose switch the tests must not depend on
+
+
+@pytest.fixture(autouse=True)
+def plain_text():
+    """Keep every printed line free of escape codes, whatever NO_COLOR / FORCE_COLOR say."""
+    with styles_disabled():
+        yield
+
+
+# ----------------------------------------------------------------------
+# B: snapshot the module-level registries (autouse)
+# ----------------------------------------------------------------------
+
+@pytest.fixture(autouse=True)
+def isolated_registries():
+    """Give every test the registries as they were at import, and put them back afterwards.
+
+    The registries are module-level dictionaries, so whatever one test registers would otherwise stay visible to every later test.
+    """
+    from simplibs.NAME.registry._helpers import REGISTRY_A, REGISTRY_B  # TODO(simplibs): replace NAME and the registries with the library's own
+
+    registries = (REGISTRY_A, REGISTRY_B)
+    snapshots = [dict(registry) for registry in registries]
+    try:
+        yield
+    finally:
+        for registry, snapshot in zip(registries, snapshots, strict=True):
+            registry.clear()
+            registry.update(snapshot)
+
+
+# ----------------------------------------------------------------------
+# C: a clean environment (opt-in)
+# ----------------------------------------------------------------------
+
+ENVIRONMENT_NAMES = ("NO_COLOR", "FORCE_COLOR", "TERM")  # TODO(simplibs): the variables the library reads
+
+
+@pytest.fixture
+def clean_environment(monkeypatch):
+    """Remove the variables the library reads; a test then sets only what it needs with monkeypatch.setenv."""
+    for name in ENVIRONMENT_NAMES:
+        monkeypatch.delenv(name, raising=False)
+
+
+# ----------------------------------------------------------------------
+# D: platform markers and fixtures
+# ----------------------------------------------------------------------
+#
+# Markers (a reason in the marker makes the `-rs` summary readable):
+#
+#     @pytest.mark.posix_only("permission bits")      # skipped on Windows
+#     @pytest.mark.windows_only("locked files")       # skipped everywhere else
+#     @pytest.mark.revocable_permissions              # needs chmod to really take access away
+#
+# Fixtures: symlink_or_skip(link, target, *, directory=False), hardlink_or_skip(source, alias), lock_file(path)
+
+IS_WINDOWS = os.name == "nt"
+IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Register the platform markers, so pytest does not warn about unknown ones."""
+    config.addinivalue_line("markers", "posix_only(reason): skipped on Windows")
+    config.addinivalue_line("markers", "windows_only(reason): skipped on every system but Windows")
+    config.addinivalue_line("markers", "revocable_permissions: needs chmod to really take access away")
+
+
+def _skip(item: pytest.Item, text: str) -> None:
+    """Skip a test with a reason."""
+    item.add_marker(pytest.mark.skip(reason=text))
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Skip the tests whose platform marker does not match the system the run is on."""
+    for item in items:
+        posix = item.get_closest_marker("posix_only")
+        if posix and IS_WINDOWS:
+            detail = f": {posix.args[0]}" if posix.args else ""
+            _skip(item, f"POSIX only{detail}")
+
+        windows = item.get_closest_marker("windows_only")
+        if windows and not IS_WINDOWS:
+            detail = f": {windows.args[0]}" if windows.args else ""
+            _skip(item, f"Windows only{detail}")
+
+        if item.get_closest_marker("revocable_permissions"):
+            if IS_WINDOWS:
+                _skip(item, "Windows: permission bits cannot make a file unreadable")
+            elif IS_ROOT:
+                _skip(item, "Running as root: permission bits do not apply")
+
+
+@pytest.fixture
+def symlink_or_skip() -> Callable[..., None]:
+    """Create a symlink, or skip the test where that is not allowed (Windows without Developer Mode)."""
+
+    def create(link: Path, target: Path | str, *, directory: bool = False) -> None:
+        try:
+            link.symlink_to(target, target_is_directory=directory)
+        except (OSError, NotImplementedError):
+            pytest.skip("Symlinks are not available here (on Windows turn on Developer Mode).")
+
+    return create
+
+
+@pytest.fixture
+def hardlink_or_skip() -> Callable[..., None]:
+    """Create a hard link, or skip the test where the filesystem does not support it."""
+
+    def create(source: Path, alias: Path) -> None:
+        try:
+            os.link(source, alias)
+        except (OSError, NotImplementedError):
+            pytest.skip("Hard links are not available here.")
+
+    return create
+
+
+@pytest.fixture
+def lock_file() -> Callable[[Path], object]:
+    """Windows only: `with lock_file(path):` holds the file with no sharing at all (what an antivirus scanner does)."""
+    if not IS_WINDOWS:
+        pytest.skip("Windows only: file locking by share mode.")
+
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateFileW.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+        wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
+    ]
+    kernel32.CreateFileW.restype = wintypes.HANDLE
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+
+    generic_read, open_existing, file_attribute_normal = 0x80000000, 3, 0x80
+    invalid_handle = ctypes.c_void_p(-1).value
+
+    @contextmanager
+    def lock(path: Path) -> Iterator[None]:
+        # share mode 0: nobody else may read, write or delete the file while it is held
+        handle = kernel32.CreateFileW(str(path), generic_read, 0, None, open_existing, file_attribute_normal, None)
+        if handle is None or handle == invalid_handle:
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            yield
+        finally:
+            kernel32.CloseHandle(handle)
+
+    return lock
+
+
+# ----------------------------------------------------------------------
+# E: real minimal objects
+# ----------------------------------------------------------------------
+
+from simplibs.actions import Action  # TODO(simplibs): the base class whose instances the tests need
+
+
+@pytest.fixture
+def dummy_action():
+    """A minimal real Action (text in, text out) for tests that need some action instance."""
+
+    class DummyAction(Action):
+        def __call__(self, text: str) -> str:
+            return text
+
+        def run(self, text: str) -> str:
+            return text
+
+    return DummyAction()
+
+
+@pytest.fixture
+def make_action():
+    """Build a real Action from a function: `make_action(str.upper)` or `make_action(lambda t: 5, name="Broken")`."""
+
+    def _make(func, name: str = "FuncAction") -> Action:
+        class FuncAction(Action):
+            def __call__(self, text):
+                return func(text)
+
+            def run(self, text):
+                return func(text)
+
+        FuncAction.__name__ = name
+        FuncAction.__qualname__ = name
+        return FuncAction()
+
+    return _make
+
+
+# ----------------------------------------------------------------------
+# F: shared seeded test data (session)
+# ----------------------------------------------------------------------
+
+import random
+
+PIECES: list[str] = []  # TODO(simplibs): the small pieces the library's input is made of, damaged ones too (a stray closing brace for a stylesheet)
+
+
+@pytest.fixture(scope="session")
+def samples() -> list[str]:  # TODO(simplibs): a name that says what the samples are
+    """A seeded set of short random inputs, many of them damaged on purpose: one set for every test that compares two ways of doing the same thing."""
+    rng = random.Random(31)  # the same seed gives the same set on every machine
+    return ["".join(rng.choice(PIECES) for _ in range(rng.randint(0, 14))) for _ in range(300)]

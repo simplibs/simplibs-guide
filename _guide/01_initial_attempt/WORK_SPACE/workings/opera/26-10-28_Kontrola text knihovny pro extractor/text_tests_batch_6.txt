@@ -1,0 +1,919 @@
+# TEXT TESTY / BATCH 6 — logic/clean a logic/case (helpers, _conversion a všechny funkce)
+# Cesty zrcadlí src/simplibs/text/logic/... pod tests/.
+# Znaky, u kterých záleží na složeném/rozloženém zápisu (NFC/NFD), jsou v kódu zapsané escape sekvencemi
+# (\u0301), aby je editor nemohl při ukládání potichu normalizovat.
+
+
+# >>> tests/logic/clean/_helpers/test_has_category.py
+
+import pytest
+from simplibs.text.logic.clean._helpers import has_category
+
+
+@pytest.mark.parametrize(
+    "character, prefix",
+    [
+        ("a", "L"), ("a", "Ll"), ("A", "Lu"), ("č", "L"),
+        (",", "P"), ("-", "Pd"), ("_", "Pc"), ("(", "Ps"), ("\u00ab", "Pi"),
+        ("+", "S"), ("+", "Sm"), ("$", "Sc"), ("\U0001f600", "So"),
+        ("5", "N"), ("5", "Nd"),
+        (" ", "Z"), (" ", "Zs"),
+        ("\u0301", "M"),
+    ],
+)
+def test_has_category_true_when_the_category_starts_with_the_prefix(character, prefix) -> None:
+    """A one-letter prefix is the whole family, two letters one category."""
+    assert has_category(character, prefix) is True
+
+
+@pytest.mark.parametrize(
+    "character, prefix",
+    [("a", "P"), ("a", "Lu"), ("A", "Ll"), ("-", "Pc"), ("+", "P"), ("$", "Sm"), ("5", "L"), (" ", "P")],
+)
+def test_has_category_false_for_another_category(character, prefix) -> None:
+    """Different family, or the same family but another category."""
+    assert has_category(character, prefix) is False
+
+
+# >>> tests/logic/clean/_helpers/test_is_diacritic_mark.py
+
+import pytest
+from simplibs.text.logic.clean._helpers import is_diacritic_mark
+
+
+@pytest.mark.parametrize(
+    "character",
+    ["\u0300", "\u0301", "\u0308", "\u030c", "\u0323", "\u036f", "\u1ab0", "\u1aff", "\u1dc0", "\u1dff", "\u20d0", "\u20ff", "\ufe20", "\ufe2f"],
+    ids=["grave", "acute", "diaeresis", "caron", "dot-below", "block-1-end", "ext-start", "ext-end",
+         "supp-start", "supp-end", "symbols-start", "symbols-end", "half-start", "half-end"],
+)
+def test_is_diacritic_mark_true_inside_the_combining_blocks(character) -> None:
+    """The five blocks of combining diacritical marks, ends included."""
+    assert is_diacritic_mark(character) is True
+
+
+@pytest.mark.parametrize(
+    "character",
+    ["a", "\u00e9", "\u02c7", "\u02ff", "\u0370", "\u1aaf", "\u1b00", "\u0902", "\u093f", "\u093c", "\u0e48", "\u0e34", "\u200d", "\u20cf", "\ufe1f", "\ufe30"],
+    ids=["letter", "precomposed", "modifier-caron", "before-block", "after-block-1", "before-ext", "after-ext",
+         "devanagari-anusvara", "devanagari-vowel", "nukta", "thai-tone", "thai-vowel", "ZWJ", "before-symbols", "before-half", "after-half"],
+)
+def test_is_diacritic_mark_false_outside_those_blocks(character) -> None:
+    """Letters, precomposed accents and the marks of other scripts are not diacritics here."""
+    assert is_diacritic_mark(character) is False
+
+
+# >>> tests/logic/clean/test_keep_ascii.py
+
+import pytest
+from simplibs.text.logic.clean import keep_ascii
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("P\u0159\u00edli\u0161", "Pli"),
+        ("caf\u00e9", "caf"),
+        ("a\U0001f600b", "ab"),
+        ("a\u00a0b", "ab"),
+        ("\u4e2d\u6587", ""),
+    ],
+    ids=["czech", "cafe", "emoji", "nbsp", "chinese"],
+)
+def test_keep_ascii_removes_every_other_character(text, expected) -> None:
+    """Letters with accents go whole, not only their accent."""
+    assert keep_ascii(text) == expected
+
+
+def test_keep_ascii_newlines_and_tabs_stay_so_lines_stay_lines() -> None:
+    """They are ASCII."""
+    assert keep_ascii("a\u010d\n\tb\r\n") == "a\n\tb\r\n"
+
+
+@pytest.mark.parametrize("text", ["", "abc", "a\nb\t!", "\x00\x7f"])
+def test_keep_ascii_an_ascii_text_is_returned_as_it_is(text) -> None:
+    """The same object comes back; `\\x7f` is the last ASCII character."""
+    probe = "".join(list(text))
+    assert keep_ascii(probe) is probe
+
+
+def test_keep_ascii_the_first_non_ascii_code_point_goes() -> None:
+    """`\\x80` is the first one past ASCII."""
+    assert keep_ascii("a\x80b") == "ab"
+
+
+@pytest.mark.parametrize("text", ["P\u0159\u00edli\u0161", "a\u010d", "\u4e2d"])
+def test_keep_ascii_is_idempotent(text) -> None:
+    """Running it twice gives the same result."""
+    once = keep_ascii(text)
+    assert keep_ascii(once) == once
+
+
+# >>> tests/logic/clean/test_normalize_unicode.py
+
+import unicodedata
+import pytest
+from simplibs.text.logic.clean import normalize_unicode
+
+E_ACUTE = "\u00e9"
+E_PLUS_ACUTE = "e\u0301"
+LIGATURE_FI = "\ufb01"
+
+
+def test_normalize_unicode_default_is_nfc() -> None:
+    """Composed letters."""
+    assert normalize_unicode(E_PLUS_ACUTE) == E_ACUTE
+
+
+@pytest.mark.parametrize(
+    "text, form, expected",
+    [
+        (E_PLUS_ACUTE, "NFC", E_ACUTE),
+        (E_ACUTE, "NFD", E_PLUS_ACUTE),
+        (LIGATURE_FI, "NFC", LIGATURE_FI),
+        (LIGATURE_FI, "NFD", LIGATURE_FI),
+        (LIGATURE_FI, "NFKC", "fi"),
+        (LIGATURE_FI, "NFKD", "fi"),
+        (E_ACUTE, "NFKD", E_PLUS_ACUTE),
+        (E_PLUS_ACUTE, "NFKC", E_ACUTE),
+    ],
+)
+def test_normalize_unicode_each_form(text, form, expected) -> None:
+    """The canonical forms keep a ligature, the compatibility forms (K) spell it out."""
+    assert normalize_unicode(text, form) == expected
+
+
+@pytest.mark.parametrize("form", ["NFC", "NFD", "NFKC", "NFKD"])
+@pytest.mark.parametrize("text", ["abc", "", "P\u0159\u00edli\u0161", "e\u0301\u0323", "\ufb01", "\u0958"])
+def test_normalize_unicode_matches_the_standard_library_and_is_idempotent(text, form) -> None:
+    """It is `unicodedata.normalize`; a second round changes nothing."""
+    once = normalize_unicode(text, form)
+    assert once == unicodedata.normalize(form, text)
+    assert normalize_unicode(once, form) == once
+
+
+@pytest.mark.parametrize("form", ["NFC", "NFD", "NFKC", "NFKD"])
+def test_normalize_unicode_a_text_already_in_the_form_is_returned_as_it_is(form) -> None:
+    """The same object comes back."""
+    text = unicodedata.normalize(form, "".join(["caf", "\u00e9"]))
+    assert normalize_unicode(text, form) is text
+
+
+def test_normalize_unicode_the_two_spellings_of_a_letter_become_equal() -> None:
+    """The point of the function: comparing texts that look the same."""
+    assert normalize_unicode(E_ACUTE) == normalize_unicode(E_PLUS_ACUTE)
+
+
+# >>> tests/logic/clean/test_remove_diacritics.py
+
+import unicodedata
+import pytest
+from simplibs.text.logic.clean import remove_diacritics
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("P\u0159\u00edli\u0161 \u017elu\u0165ou\u010dk\u00fd k\u016f\u0148", "Prilis zlutoucky kun"),
+        ("caf\u00e9", "cafe"),
+        ("\u00c5ngstr\u00f6m", "Angstrom"),
+        ("\u01d6", "u"),
+        ("\u1ec7", "e"),
+        ("\u03ac", "\u03b1"),
+        ("\u1fb3", "\u03b1"),
+        ("\u00f1", "n"),
+    ],
+    ids=["czech", "cafe", "angstrom", "u-diaeresis-macron", "vietnamese", "greek-tonos", "greek-iota-subscript", "tilde"],
+)
+def test_remove_diacritics_removes_the_accents_and_keeps_the_letter(text, expected) -> None:
+    """An accented letter becomes its plain letter."""
+    assert remove_diacritics(text) == expected
+
+
+def test_remove_diacritics_the_angstrom_sign_is_an_accented_a() -> None:
+    """The sign U+212B decomposes to A and a ring."""
+    assert remove_diacritics("\u212b") == "A"
+
+
+@pytest.mark.parametrize("text", ["P\u0159\u00edli\u0161 caf\u00e9", "\u1ec7\u01d6", "\u00c5ngstr\u00f6m"])
+def test_remove_diacritics_composed_and_decomposed_input_give_the_same_result(text) -> None:
+    """`\u00e9` and `e` + a combining accent are one letter written two ways."""
+    assert remove_diacritics(unicodedata.normalize("NFC", text)) == remove_diacritics(unicodedata.normalize("NFD", text))
+
+
+def test_remove_diacritics_a_lone_combining_mark_is_removed() -> None:
+    """Also when it has nothing to attach to."""
+    assert remove_diacritics("\u0301") == ""
+    assert remove_diacritics("e\u0301\u0323") == "e"
+
+
+@pytest.mark.parametrize("text", ["\u0142\u00f8\u0111\u00df\u00e6", "\u0141\u00d8\u0110", "\u0131"], ids=["lower", "upper", "dotless-i"])
+def test_remove_diacritics_letters_without_a_decomposition_stay(text) -> None:
+    """Turning `\u0142` into `l` is transliteration, a different job."""
+    assert remove_diacritics(text) == text
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["\u0939\u093f\u0902\u0926\u0940", "\u0e17\u0e35\u0e48", "\ud55c\uae00", "\u4e2d\u6587", "\u0958"],
+    ids=["devanagari", "thai", "hangul", "chinese", "nukta-letter"],
+)
+def test_remove_diacritics_other_scripts_are_not_touched(text) -> None:
+    """Vowel signs and tone marks are not accents; a character that is not accented is never rewritten."""
+    assert remove_diacritics(text) == text
+
+
+@pytest.mark.parametrize("text", ["abc", "", "a\nb", "\u0142\u00f8", "\u0939\u093f\u0902"])
+def test_remove_diacritics_nothing_to_remove_gives_the_very_same_text(text) -> None:
+    """The same object comes back."""
+    probe = "".join(list(text))
+    assert remove_diacritics(probe) is probe
+
+
+def test_remove_diacritics_works_line_by_line_without_touching_newlines() -> None:
+    """Whitespace is kept."""
+    assert remove_diacritics("\u010d\n\u0161\t\u017e") == "c\ns\tz"
+
+
+@pytest.mark.parametrize("text", ["P\u0159\u00edli\u0161", "\u212b", "e\u0301\u0323", "\u0958x"])
+def test_remove_diacritics_is_idempotent(text) -> None:
+    """Running it twice gives the same result."""
+    once = remove_diacritics(text)
+    assert remove_diacritics(once) == once
+
+
+# >>> tests/logic/clean/test_remove_non_alphanumeric.py
+
+import unicodedata
+import pytest
+from simplibs.text.logic.clean import remove_non_alphanumeric
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("AB-12 / x", "AB12  x"),
+        ("a_b", "ab"),
+        ("Hello, world!", "Hello world"),
+        ("a\n-b\n", "a\nb\n"),
+        ("\u0663\u0664", "\u0663\u0664"),
+        ("\u4e2d\u6587!", "\u4e2d\u6587"),
+        ("a\U0001f600b", "ab"),
+    ],
+    ids=["codes", "underscore", "sentence", "newlines", "arabic-digits", "chinese", "emoji"],
+)
+def test_remove_non_alphanumeric_keeps_letters_digits_and_whitespace(text, expected) -> None:
+    """Letters and digits of any script stay; so does whitespace by default."""
+    assert remove_non_alphanumeric(text) == expected
+
+
+def test_remove_non_alphanumeric_without_whitespace_the_result_is_one_run() -> None:
+    """For codes and identifiers."""
+    assert remove_non_alphanumeric("AB-12 / x\n", keep_whitespace=False) == "AB12x"
+
+
+def test_remove_non_alphanumeric_the_vowel_signs_of_other_scripts_stay() -> None:
+    """The signs are marks, not letters, and still part of the word."""
+    assert remove_non_alphanumeric("\u0939\u093f\u0902\u0926\u0940, ok!") == "\u0939\u093f\u0902\u0926\u0940 ok"
+
+
+def test_remove_non_alphanumeric_an_accent_written_separately_stays_with_its_letter() -> None:
+    """Text from systems that write accents as combining characters is not damaged."""
+    assert remove_non_alphanumeric("cafe\u0301!") == "cafe\u0301"
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("\u0301a", "a"),
+        ("a \u0301b", "a b"),
+        ("a-\u0301b", "ab"),
+        ("\n\u0301a", "\na"),
+    ],
+    ids=["at-start", "after-space", "after-removed-punctuation", "after-newline"],
+)
+def test_remove_non_alphanumeric_a_mark_goes_when_the_character_before_it_did_not_stay(text, expected) -> None:
+    """A mark belongs to a kept letter or digit; otherwise it is removed with what it stood on."""
+    assert remove_non_alphanumeric(text) == expected
+
+
+def test_remove_non_alphanumeric_composed_and_decomposed_input_agree() -> None:
+    """The result differs only in how the accents are written."""
+    text = "P\u0159\u00edli\u0161, \u017elu\u0165ou\u010dk\u00fd!"
+    composed = remove_non_alphanumeric(unicodedata.normalize("NFC", text))
+    decomposed = remove_non_alphanumeric(unicodedata.normalize("NFD", text))
+    assert unicodedata.normalize("NFC", decomposed) == composed
+
+
+def test_remove_non_alphanumeric_a_keycap_stays_together() -> None:
+    """A digit with its emoji marks is not torn apart."""
+    keycap = "1\ufe0f\u20e3"
+    assert remove_non_alphanumeric(keycap) == keycap
+
+
+@pytest.mark.parametrize("text", ["abc 123", "", "a\nb", "\u0939\u093f"])
+def test_remove_non_alphanumeric_nothing_to_remove_gives_the_very_same_text(text) -> None:
+    """The same object comes back."""
+    probe = "".join(list(text))
+    assert remove_non_alphanumeric(probe) is probe
+
+
+@pytest.mark.parametrize("keep_whitespace", [True, False])
+def test_remove_non_alphanumeric_is_idempotent(keep_whitespace) -> None:
+    """Running it twice gives the same result."""
+    text = "a-b c\u0301!\u0301 \u0939\u093f, 1\ufe0f\u20e3"
+    once = remove_non_alphanumeric(text, keep_whitespace=keep_whitespace)
+    assert remove_non_alphanumeric(once, keep_whitespace=keep_whitespace) == once
+
+
+# >>> tests/logic/clean/test_remove_punctuation.py
+
+import unicodedata
+import pytest
+from simplibs.text.logic.clean import remove_punctuation
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("Hello, world! (a_b) \u00abx\u00bb", "Hello world ab x"),
+        ("a-b", "ab"),
+        ("\u201cquoted\u201d \u2014 dash", "quoted  dash"),
+        ("\u3053\u3093\u306b\u3061\u306f\u3002", "\u3053\u3093\u306b\u3061\u306f"),
+        ("a.b,c;d:e?f", "abcdef"),
+    ],
+    ids=["mixed", "hyphen", "typographic", "japanese-stop", "ascii-set"],
+)
+def test_remove_punctuation_removes_the_punctuation_family(text, expected) -> None:
+    """Dots, commas, dashes, brackets, quotes of any script."""
+    assert remove_punctuation(text) == expected
+
+
+@pytest.mark.parametrize("text", ["a+b", "$5", "x=y", "a|b", "a<b", "\u00a9", "\U0001f600"])
+def test_remove_punctuation_symbols_survive(text) -> None:
+    """Symbols are another family (`remove_symbols`)."""
+    assert remove_punctuation(text) == text
+
+
+def test_remove_punctuation_marks_and_whitespace_survive() -> None:
+    """Accents and layout are not punctuation."""
+    assert remove_punctuation("cafe\u0301, a\n\tb") == "cafe\u0301 a\n\tb"
+
+
+@pytest.mark.parametrize("text", ["abc 123", "", "a+b", "\u00e9"])
+def test_remove_punctuation_nothing_to_remove_gives_the_very_same_text(text) -> None:
+    """The same object comes back."""
+    probe = "".join(list(text))
+    assert remove_punctuation(probe) is probe
+
+
+def test_remove_punctuation_composed_and_decomposed_input_agree() -> None:
+    """Only the spelling of the letters differs."""
+    text = "P\u0159\u00edli\u0161, \u017elu\u0165ou\u010dk\u00fd!"
+    assert unicodedata.normalize("NFC", remove_punctuation(unicodedata.normalize("NFD", text))) == remove_punctuation(unicodedata.normalize("NFC", text))
+
+
+# >>> tests/logic/clean/test_remove_symbols.py
+
+import pytest
+from simplibs.text.logic.clean import remove_symbols
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("a+b=c", "abc"),
+        ("$5 < 10", "5  10"),
+        ("~|^`", ""),
+        ("\u20ac10", "10"),
+        ("\u00a9 2026", " 2026"),
+        ("a\U0001f600b", "ab"),
+        ("x \u2264 y", "x  y"),
+    ],
+    ids=["math", "currency-and-less", "ascii-symbols", "euro", "copyright", "emoji", "less-or-equal"],
+)
+def test_remove_symbols_removes_the_symbol_family(text, expected) -> None:
+    """Math, currency, modifier and other symbols, emoji included."""
+    assert remove_symbols(text) == expected
+
+
+@pytest.mark.parametrize("text", ["a-b", "a_b", "Hello, world!", "(x)", "\u00abx\u00bb"])
+def test_remove_symbols_punctuation_survives(text) -> None:
+    """Punctuation is another family (`remove_punctuation`)."""
+    assert remove_symbols(text) == text
+
+
+def test_remove_symbols_the_joiners_of_a_compound_emoji_stay_behind() -> None:
+    """The invisible zero-width joiners are not symbols themselves."""
+    family = "\U0001f468\u200d\U0001f469\u200d\U0001f467"
+    assert remove_symbols(f"a{family}b") == "a\u200d\u200db"
+
+
+@pytest.mark.parametrize("text", ["abc 123", "", "a-b", "\u00e9\n"])
+def test_remove_symbols_nothing_to_remove_gives_the_very_same_text(text) -> None:
+    """The same object comes back."""
+    probe = "".join(list(text))
+    assert remove_symbols(probe) is probe
+
+
+def test_remove_symbols_a_plus_survives_remove_punctuation_but_not_remove_symbols() -> None:
+    """The two functions are a deliberate split."""
+    from simplibs.text.logic.clean import remove_punctuation
+
+    assert remove_punctuation("a+b") == "a+b"
+    assert remove_symbols("a+b") == "ab"
+
+
+# >>> tests/logic/clean/test_replace_punctuation.py
+
+import pytest
+from simplibs.text.logic.clean import remove_punctuation, replace_punctuation
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [("a,b.c", "a b c"), ("a-b_c", "a b c"), ("(x)", " x "), ("\u201cq\u201d", " q ")],
+)
+def test_replace_punctuation_default_is_a_space(text, expected) -> None:
+    """Every punctuation character becomes one space."""
+    assert replace_punctuation(text) == expected
+
+
+@pytest.mark.parametrize(
+    "replacement, expected",
+    [("", "ab"), ("_", "a_b"), ("--", "a--b"), ("\\1", "a\\1b"), ("\n", "a\nb")],
+)
+def test_replace_punctuation_the_replacement_is_used_literally(replacement, expected) -> None:
+    """Whatever it is, including an empty text."""
+    assert replace_punctuation("a,b", replacement) == expected
+
+
+@pytest.mark.parametrize("text", ["", "a b", "a,b", "a-b\nc.", "x(y)z", "\u00abq\u00bb!"])
+def test_replace_punctuation_with_an_empty_replacement_equals_remove_punctuation(text) -> None:
+    """The two functions never disagree."""
+    assert replace_punctuation(text, "") == remove_punctuation(text)
+
+
+@pytest.mark.parametrize("text", ["a+b", "$5", "a b", ""])
+def test_replace_punctuation_nothing_to_replace_gives_the_very_same_text(text) -> None:
+    """The same object comes back."""
+    probe = "".join(list(text))
+    assert replace_punctuation(probe) is probe
+
+
+# >>> tests/logic/case/_helpers/test_is_mark.py
+
+import pytest
+from simplibs.text.logic.case._helpers import is_mark
+
+
+@pytest.mark.parametrize(
+    "character",
+    ["\u0301", "\u0902", "\u093f", "\u20e3", "\ufe0f", "\u0e48"],
+    ids=["acute-Mn", "anusvara-Mn", "vowel-sign-Mc", "keycap-Me", "variation-selector", "thai-tone"],
+)
+def test_is_mark_true_for_combining_marks_of_any_script(character) -> None:
+    """Mn, Mc and Me."""
+    assert is_mark(character) is True
+
+
+@pytest.mark.parametrize("character", ["a", "A", "5", " ", "-", "\u00e9", "\u0939", "\u200d", "\n"])
+def test_is_mark_false_for_everything_else(character) -> None:
+    """Letters (also accented and Devanagari ones), digits, spaces, punctuation and the joiner."""
+    assert is_mark(character) is False
+
+
+# >>> tests/logic/case/_helpers/test_starts_new_word.py
+
+import pytest
+from simplibs.text.logic.case._helpers import starts_new_word
+
+
+@pytest.mark.parametrize(
+    "text, index, expected",
+    [
+        ("fooBar", 3, True),
+        ("fooBar", 4, False),
+        ("fooBar", 5, False),
+        ("HTMLParser", 4, True),
+        ("HTMLParser", 3, False),
+        ("HTMLParser", 1, False),
+        ("v2Beta", 2, True),
+        ("utf8", 3, False),
+        ("base64Encode", 6, True),
+        ("ABC", 2, False),
+        ("ABc", 1, True),
+        ("Foo", 1, False),
+    ],
+)
+def test_starts_new_word_decides_by_the_neighbours(text, index, expected) -> None:
+    """A capital after a lowercase letter or digit, or the last capital of an acronym before lowercase."""
+    assert starts_new_word(text, index) is expected
+
+
+@pytest.mark.parametrize("text, index", [("a1", 1), ("ab", 1), ("1a", 1), ("a5b", 1)])
+def test_starts_new_word_digits_and_lowercase_never_start_a_word(text, index) -> None:
+    """Only a capital can."""
+    assert starts_new_word(text, index) is False
+
+
+def test_starts_new_word_looks_past_a_combining_mark_before() -> None:
+    """`e` + an accent is still the lowercase `e`."""
+    assert starts_new_word("cafe\u0301Bar", 5) is True
+
+
+def test_starts_new_word_looks_past_a_combining_mark_after() -> None:
+    """The acronym rule needs the letter after the capital, not its accent."""
+    assert starts_new_word("HTMP\u0301arser", 3) is True
+    assert starts_new_word("HTMP\u0301Arser", 3) is False
+
+
+# >>> tests/logic/case/_conversion/test_convert_lines.py
+
+import pytest
+from simplibs.text.logic.case._conversion import convert_lines
+
+
+def _bars(words: list[str]) -> str:
+    return "|".join(words)
+
+
+def test_convert_lines_rewrites_every_line_from_its_words() -> None:
+    """Each line is split into words and put together again."""
+    assert convert_lines("my var\nother_name\n", _bars) == "my|var\nother|name\n"
+
+
+def test_convert_lines_keeps_the_indentation() -> None:
+    """It is not part of the name."""
+    assert convert_lines("    my var\n\tother", _bars) == "    my|var\n\tother"
+
+
+@pytest.mark.parametrize("line", ["", "   ", "---", "!!! ...", "\t"])
+def test_convert_lines_a_line_without_words_is_kept_as_it_is(line) -> None:
+    """Blank and punctuation-only lines do not vanish."""
+    assert convert_lines(f"a b\n{line}\nc d", _bars) == f"a|b\n{line}\nc|d"
+
+
+@pytest.mark.parametrize("text, expected", [("a b", "a|b"), ("a b\n", "a|b\n"), ("a b\n\n", "a|b\n\n")])
+def test_convert_lines_keeps_the_final_newline_status(text, expected) -> None:
+    """The text ends with a newline exactly when it did before."""
+    assert convert_lines(text, _bars) == expected
+
+
+def test_convert_lines_the_function_gets_the_words_of_a_line_only_for_lines_with_words() -> None:
+    """It is never called with an empty list."""
+    seen: list[list[str]] = []
+
+    def remember(words: list[str]) -> str:
+        seen.append(list(words))
+        return " ".join(words)
+
+    convert_lines("a-b\n\n!!!\nc", remember)
+
+    assert seen == [["a", "b"], ["c"]]
+
+
+def test_convert_lines_nothing_changed_gives_the_very_same_text() -> None:
+    """The same object comes back."""
+    text = "".join(["a", "|", "b", "\n", "", "c"])
+    assert convert_lines(text, _bars) is text
+
+
+def test_convert_lines_empty_text() -> None:
+    """No lines, no calls."""
+    assert convert_lines("", _bars) == ""
+
+
+# >>> tests/logic/case/test_split_words.py
+
+import unicodedata
+import pytest
+from simplibs.text.logic.case import split_words
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["my_var_name", "my-var-name", "myVarName", "MyVarName", "my var name", "my_var-name", "MY_VAR_NAME"],
+)
+def test_split_words_every_naming_style_gives_the_same_words(text) -> None:
+    """The common ground of all case conversions (case is kept; this is the words as written)."""
+    assert [word.lower() for word in split_words(text)] == ["my", "var", "name"]
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("HTMLParser", ["HTML", "Parser"]),
+        ("getHTTPResponseCode", ["get", "HTTP", "Response", "Code"]),
+        ("HTTPServer2Go", ["HTTP", "Server2", "Go"]),
+        ("v2Beta", ["v2", "Beta"]),
+        ("utf8", ["utf8"]),
+        ("base64Encode", ["base64", "Encode"]),
+        ("2fa", ["2fa"]),
+        ("md5sum", ["md5sum"]),
+        ("ABC", ["ABC"]),
+    ],
+)
+def test_split_words_camel_case_acronyms_and_digits(text, expected) -> None:
+    """A digit stays with the word it stands next to, so `utf8` and `md5` stay recognizable."""
+    assert split_words(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("a__b--c  d", ["a", "b", "c", "d"]),
+        ("_a_", ["a"]),
+        ("  hello,   world! ", ["hello", "world"]),
+        ("a\nb\tc", ["a", "b", "c"]),
+        ("don't", ["don", "t"]),
+        ("a.b/c", ["a", "b", "c"]),
+    ],
+)
+def test_split_words_anything_that_is_not_a_letter_or_digit_separates(text, expected) -> None:
+    """Any number of separators of any kind, at the ends too; no empty words."""
+    assert split_words(text) == expected
+
+
+@pytest.mark.parametrize("text", ["", "---", "   ", "!?_", "\n\n"])
+def test_split_words_a_text_without_letters_and_digits_has_no_words(text) -> None:
+    """An empty list."""
+    assert split_words(text) == []
+
+
+def test_split_words_the_words_keep_their_original_case() -> None:
+    """Nothing is lowercased here."""
+    assert split_words("myVar_Name") == ["my", "Var", "Name"]
+
+
+def test_split_words_returns_a_list() -> None:
+    """The one function of this package that does not return a text."""
+    assert isinstance(split_words("a b"), list)
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("p\u0159\u00edli\u0161 \u017elut\u00fd", ["p\u0159\u00edli\u0161", "\u017elut\u00fd"]),
+        ("P\u0159\u00ed\u0161ern\u011b\u017dlut\u00fd", ["P\u0159\u00ed\u0161ern\u011b", "\u017dlut\u00fd"]),
+        ("\u4e2d\u6587 \u5b57", ["\u4e2d\u6587", "\u5b57"]),
+        ("\u4e2d\u6587abc", ["\u4e2d\u6587abc"]),
+        ("\u0939\u093f\u0902\u0926\u0940 \u092d\u093e\u0937\u093e", ["\u0939\u093f\u0902\u0926\u0940", "\u092d\u093e\u0937\u093e"]),
+    ],
+    ids=["czech", "czech-camel", "chinese", "chinese-with-latin", "hindi"],
+)
+def test_split_words_other_scripts(text, expected) -> None:
+    """Letters of any script; a script without letter case forms one word per run."""
+    assert split_words(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["P\u0159\u00edli\u0161 \u017elut\u00fd", "caf\u00e9Bar", "P\u0159\u00ed\u0161ern\u011b\u017dlut\u00fd", "HTML\u010cajn\u00edk", "\u00c9X2", "\u0939\u093f\u0902\u0926\u0940 ok"],
+)
+def test_split_words_composed_and_decomposed_input_give_the_same_words(text) -> None:
+    """Accents written as separate combining characters (as some file systems do) do not split words."""
+    composed = split_words(unicodedata.normalize("NFC", text))
+    decomposed = [unicodedata.normalize("NFC", word) for word in split_words(unicodedata.normalize("NFD", text))]
+    assert decomposed == composed
+
+
+def test_split_words_a_mark_with_no_word_open_is_dropped() -> None:
+    """At the start, or after a separator, it has nothing to belong to."""
+    assert split_words("\u0301abc") == ["abc"]
+    assert split_words("a -\u0301b") == ["a", "b"]
+
+
+def test_split_words_a_combining_mark_stays_in_the_word() -> None:
+    """The word is the letter and its marks."""
+    assert split_words("cafe\u0301 bar") == ["cafe\u0301", "bar"]
+
+
+# >>> tests/logic/case/test_to_snake_case.py
+
+import pytest
+from simplibs.text.logic.case import to_snake_case
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("myVarName", "my_var_name"),
+        ("MyVarName", "my_var_name"),
+        ("my-var-name", "my_var_name"),
+        ("my var name", "my_var_name"),
+        ("MY_VAR_NAME", "my_var_name"),
+        ("HTTPServer", "http_server"),
+        ("base64Encode", "base64_encode"),
+        ("item_2_name", "item_2_name"),
+        ("hello, world!", "hello_world"),
+    ],
+)
+def test_to_snake_case_converts_from_any_style(text, expected) -> None:
+    """Words in lowercase joined by an underscore."""
+    assert to_snake_case(text) == expected
+
+
+def test_to_snake_case_converts_every_line_on_its_own() -> None:
+    """A text with many lines stays a text with many lines."""
+    assert to_snake_case("myVar\nother-name\n") == "my_var\nother_name\n"
+
+
+def test_to_snake_case_keeps_the_indentation_and_the_lines_without_words() -> None:
+    """Indentation is not part of the name; blank and punctuation-only lines stay."""
+    assert to_snake_case("    myVar\n\n---\n\tother") == "    my_var\n\n---\n\tother"
+
+
+def test_to_snake_case_trailing_whitespace_of_a_line_is_not_kept() -> None:
+    """The line is rewritten from its words."""
+    assert to_snake_case("my var  ") == "my_var"
+
+
+def test_to_snake_case_other_scripts() -> None:
+    """Czech and Devanagari."""
+    assert to_snake_case("p\u0159\u00ed\u0161ern\u011b\u017dlut\u00fd") == "p\u0159\u00ed\u0161ern\u011b_\u017elut\u00fd"
+    assert to_snake_case("\u0939\u093f\u0902\u0926\u0940 \u092d\u093e\u0937\u093e") == "\u0939\u093f\u0902\u0926\u0940_\u092d\u093e\u0937\u093e"
+
+
+@pytest.mark.parametrize("text", ["my_var_name", "a", "x_1", "", "a_b\nc_d\n", "   ", "---"])
+def test_to_snake_case_a_text_that_already_is_snake_case_is_returned_as_it_is(text) -> None:
+    """The same object comes back."""
+    probe = "".join(list(text))
+    assert to_snake_case(probe) is probe
+
+
+@pytest.mark.parametrize("text", ["myVar-name Other", "HTTPServer2Go", "a  b", "x\n\ny_Z"])
+def test_to_snake_case_is_idempotent(text) -> None:
+    """Running it twice gives the same result."""
+    once = to_snake_case(text)
+    assert to_snake_case(once) == once
+
+
+# >>> tests/logic/case/test_to_kebab_case.py
+
+import pytest
+from simplibs.text.logic.case import to_kebab_case
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("myVarName", "my-var-name"),
+        ("MyVarName", "my-var-name"),
+        ("my_var_name", "my-var-name"),
+        ("my var name", "my-var-name"),
+        ("HTTPServer", "http-server"),
+        ("item_2_name", "item-2-name"),
+        ("base64Encode", "base64-encode"),
+    ],
+)
+def test_to_kebab_case_converts_from_any_style(text, expected) -> None:
+    """Words in lowercase joined by a hyphen."""
+    assert to_kebab_case(text) == expected
+
+
+def test_to_kebab_case_converts_every_line_on_its_own() -> None:
+    """A text with many lines stays a text with many lines; indentation stays."""
+    assert to_kebab_case("  myVar\nother_name\n") == "  my-var\nother-name\n"
+
+
+@pytest.mark.parametrize("text", ["my-var-name", "a", "", "a-b\nc-d\n", "---"])
+def test_to_kebab_case_a_text_that_already_is_kebab_case_is_returned_as_it_is(text) -> None:
+    """The same object comes back."""
+    probe = "".join(list(text))
+    assert to_kebab_case(probe) is probe
+
+
+@pytest.mark.parametrize("text", ["myVar_name Other", "HTTPServer2Go", "a  b"])
+def test_to_kebab_case_is_idempotent(text) -> None:
+    """Running it twice gives the same result."""
+    once = to_kebab_case(text)
+    assert to_kebab_case(once) == once
+
+
+@pytest.mark.parametrize("text", ["my-var-name", "a-b", "x-1-y", "base64-encode"])
+def test_to_kebab_case_and_to_snake_case_convert_back_and_forth(text) -> None:
+    """The two styles carry their separators, so nothing is lost."""
+    from simplibs.text.logic.case import to_snake_case
+
+    assert to_kebab_case(to_snake_case(text)) == text
+
+
+# >>> tests/logic/case/test_to_pascal_case.py
+
+import pytest
+from simplibs.text.logic.case import to_pascal_case, to_snake_case
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("my_var_name", "MyVarName"),
+        ("my-var-name", "MyVarName"),
+        ("my var name", "MyVarName"),
+        ("myVarName", "MyVarName"),
+        ("MY_VAR_NAME", "MyVarName"),
+        ("item_2_name", "Item2Name"),
+        ("x Ray", "XRay"),
+    ],
+)
+def test_to_pascal_case_converts_from_any_style(text, expected) -> None:
+    """Every word with a capital first letter, joined without a separator."""
+    assert to_pascal_case(text) == expected
+
+
+def test_to_pascal_case_an_acronym_is_not_kept_in_capitals() -> None:
+    """The style capitalizes only the first letter of each word."""
+    assert to_pascal_case("HTTPServer") == "HttpServer"
+
+
+def test_to_pascal_case_converts_every_line_on_its_own() -> None:
+    """A text with many lines stays a text with many lines; indentation stays."""
+    assert to_pascal_case("  my_var\nother-name\n") == "  MyVar\nOtherName\n"
+
+
+@pytest.mark.parametrize("text", ["MyVarName", "A", "", "AbCd\nEfGh\n", "---"])
+def test_to_pascal_case_a_text_that_already_is_pascal_case_is_returned_as_it_is(text) -> None:
+    """The same object comes back."""
+    probe = "".join(list(text))
+    assert to_pascal_case(probe) is probe
+
+
+@pytest.mark.parametrize("text", ["my_var-name Other", "HTTPServer2Go", "x Ray", "item2 name"])
+def test_to_pascal_case_is_idempotent(text) -> None:
+    """Running it twice gives the same result."""
+    once = to_pascal_case(text)
+    assert to_pascal_case(once) == once
+
+
+def test_to_pascal_case_single_letter_words_are_ambiguous_and_change_once_more() -> None:
+    """`AB` may be `A` + `B` or one word `AB`; a second conversion reads it as one word (see its design notes)."""
+    assert to_pascal_case("a b") == "AB"
+    assert to_pascal_case("AB") == "Ab"
+
+
+@pytest.mark.parametrize("text", ["my_var_name", "hello_world", "item2_name"])
+def test_to_pascal_case_and_back_to_snake_case_for_ordinary_names(text) -> None:
+    """The way back works when no word is a single letter and no digit stands alone."""
+    assert to_snake_case(to_pascal_case(text)) == text
+
+
+# >>> tests/logic/case/test_to_camel_case.py
+
+import pytest
+from simplibs.text.logic.case import to_camel_case, to_snake_case
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("my_var_name", "myVarName"),
+        ("my-var-name", "myVarName"),
+        ("my var name", "myVarName"),
+        ("MyVarName", "myVarName"),
+        ("MY_VAR_NAME", "myVarName"),
+        ("item_2_name", "item2Name"),
+        ("x Ray", "xRay"),
+        ("single", "single"),
+        ("Single", "single"),
+    ],
+)
+def test_to_camel_case_converts_from_any_style(text, expected) -> None:
+    """The first word in lowercase, every other with a capital first letter."""
+    assert to_camel_case(text) == expected
+
+
+def test_to_camel_case_an_acronym_is_not_kept_in_capitals() -> None:
+    """The style capitalizes only the first letter of each word."""
+    assert to_camel_case("HTTPServer") == "httpServer"
+
+
+def test_to_camel_case_converts_every_line_on_its_own() -> None:
+    """A text with many lines stays a text with many lines; indentation stays."""
+    assert to_camel_case("  my_var\nOther-name\n") == "  myVar\notherName\n"
+
+
+@pytest.mark.parametrize("text", ["myVarName", "a", "", "abCd\nefGh\n", "---"])
+def test_to_camel_case_a_text_that_already_is_camel_case_is_returned_as_it_is(text) -> None:
+    """The same object comes back."""
+    probe = "".join(list(text))
+    assert to_camel_case(probe) is probe
+
+
+@pytest.mark.parametrize("text", ["my_var-name Other", "HTTPServer2Go", "a  b", "x Ray"])
+def test_to_camel_case_is_idempotent(text) -> None:
+    """Running it twice gives the same result."""
+    once = to_camel_case(text)
+    assert to_camel_case(once) == once
+
+
+def test_to_camel_case_digits_stay_with_the_word_before_them_on_the_way_back() -> None:
+    """`item_2_name` becomes `item2Name`, and that is read as `item2` + `Name`."""
+    assert to_camel_case("item_2_name") == "item2Name"
+    assert to_snake_case("item2Name") == "item2_name"
+
+
+@pytest.mark.parametrize("text", ["my_var_name", "hello_world", "item2_name"])
+def test_to_camel_case_and_back_to_snake_case_for_ordinary_names(text) -> None:
+    """The way back works when no word is a single letter and no digit stands alone."""
+    assert to_snake_case(to_camel_case(text)) == text

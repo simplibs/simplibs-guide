@@ -1,0 +1,98 @@
+<!-- TEMPLATE of a helper README with contents and cards (docs/README_<LIB>_<DOMAIN>.md, or docs/logic/… for the library's own logic).
+     Guide: README_GUIDE_HELPER_READMES.md. Replace every <PLACEHOLDER>, decide every OPTIONAL block (keep or delete it), delete the comments.
+     The variants of a card (class, attributes, group, simplified, constant, annotation, rule, action, table) are in CARD_VARIANTS.md.tmpl. -->
+
+# <EMOJI> `<lib>/<folder>` — <Short Title>
+
+<One sentence: what this folder is and the one job it does. Then what it holds, in one sentence.>
+
+```python
+from simplibs.<lib> import <a_name>, <another_name>
+
+<a three-line example that shows the folder at its most typical>
+```
+
+<One or two sentences about what is true of EVERY element here ("Every function takes the text first and returns a new text").>
+
+<!-- OPTIONAL — when there are several similar elements, the table that tells which one to pick:
+
+| You want to …             | Use            |
+|---------------------------|----------------|
+| <the job>                 | `<function>`   |
+-->
+
+## A note on <the one decision a reader would otherwise wonder about>
+
+<Why it is the way it is — immutability, a strict type, one source of truth, how lines are split. Three to six lines.
+Add further "A note on …" sections only for decisions with a real reason.>
+
+---
+
+## 🧭 Table of Contents
+
+* [`<first_name>`](#<first_name>)
+* [`<second_name>`](#<second_name>)
+* [Errors of this package](#errors-of-this-package)
+
+[⬅️ Back to main README](../README.md#<anchor-of-this-domain-in-the-main-README>)
+<!-- one level down (docs/logic/…): ../../README.md#<anchor> -->
+
+---
+
+### `<first_name>`
+
+<One sentence: what it does and when you reach for it.>
+
+**Parameters:**
+* `<param>` (*<type>*): <what it is; the default if there is one>.
+* `<option>` (*<type>*, keyword-only, default `<value>`): <what it does>.
+
+**Returns:**
+* `<type>`: <what comes back, including the "always a …" guarantees>.
+
+**Raises:**
+* `<ErrorType>` (`<PREFIX_ERROR_NAME>`): <the exact condition>.
+
+**Example usage:**
+```python
+<call>                      # -> <result>
+<call that fails>           # -> raises: <why, in a few words>
+```
+
+<OPTIONAL — an explanation. Start each paragraph with a bold lead: **Why a strict `bool`.** …>
+
+**Under the hood:**
+```python
+<the real code, simplified only by removing noise — never pseudocode; numbered comments are welcome>
+```
+
+> 💡 <One fact that is easy to get wrong. At most one or two per card.>
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+### `<second_name>`
+
+<…the same card; or a lighter one from CARD_VARIANTS.md.tmpl…>
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+### Errors of this package
+
+Every error is a structured [`<ErrorType>`](https://pypi.org/project/simplibs-exception/) card; the name starts with `<PREFIX_>`.
+
+| Error name       | Card          | Wraps        | Raised by    | When                  |
+|------------------|---------------|--------------|--------------|-----------------------|
+| `<PREFIX_NAME>`  | `<ErrorType>` | `ValueError` | `<function>` | <the exact condition> |
+
+<!-- If the folder raises none:
+It raises no cards of its own: whatever the function raises surfaces unchanged. -->
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+[⬅️ Back to main README](../README.md#<anchor-of-this-domain-in-the-main-README>)

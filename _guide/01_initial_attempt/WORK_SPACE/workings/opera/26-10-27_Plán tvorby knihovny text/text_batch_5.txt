@@ -1,0 +1,886 @@
+# >>> src/simplibs/text/annotations/__init__.py
+from .LineNumber import LineNumber
+from .Pattern import Pattern
+from .Replacement import Replacement
+from .UnicodeForm import UnicodeForm
+
+
+_DESIGN_NOTES = """
+# annotations — Shared Types of simplibs-text
+
+Plain imports, no `__all__` (the package root decides what is public).
+
+## Internal Components Registry
+
+| Component     | Type           | Description                                                           |
+| :------------ | :------------- | :-------------------------------------------------------------------- |
+| `LineNumber`  | Annotated Type | A line number counted from 1.                                         |
+| `Pattern`     | Annotated Type | A literal `str`, a `re.Pattern` or a `Regex` tree to search for.      |
+| `Replacement` | Type Alias     | A literal `str`, or a function from a `re.Match` to a `str`.          |
+| `UnicodeForm` | Literal        | One of the four Unicode normalization forms.                          |
+"""
+
+
+# >>> src/simplibs/text/annotations/UnicodeForm.py
+from typing import Literal
+
+
+UnicodeForm = Literal["NFC", "NFD", "NFKC", "NFKD"]
+"""The four Unicode normalization forms."""
+
+
+_DESIGN_NOTES = """
+# UnicodeForm — the Four Ways to Write the Same Letter
+
+## Purpose
+The type of `form` in `normalize_unicode`.
+
+## The Forms
+* `NFC` — composed: `é` is one character. The usual form for storing and comparing.
+* `NFD` — decomposed: `é` is `e` plus a combining accent.
+* `NFKC` / `NFKD` — the same, and also "compatibility" characters become their
+  plain equivalents (`ﬁ` -> `fi`, `²` -> `2`, a full-width `Ａ` -> `A`).
+
+## Why a Literal
+A typo (`"NFC "`, `"nfc"`) fails at the signature, not deep inside `unicodedata`.
+"""
+
+
+# >>> src/simplibs/text/logic/__init__.py
+_DESIGN_NOTES = """
+# Text Logic Package
+
+## Purpose
+The functional core of `simplibs-text`: plain functions `str -> str`, grouped by
+what they do to the text. No `Rule` and no `Action` is known here; those are
+thin layers built on top.
+
+This package groups; it does not export. It has no imports of its own, so
+importing it costs nothing and creates no import cycles.
+
+## Internal Components Registry
+
+| Sub-package | Kind                  | What it holds                                                                |
+| :---------- | :-------------------- | :--------------------------------------------------------------------------- |
+| `_common`   | Shared internal logic | Line splitting and joining, pattern compiling and their error cards.         |
+| `case`      | Public functions      | `split_words`, `to_snake_case`, `to_kebab_case`, `to_camel_case`, `to_pascal_case`. |
+| `clean`     | Public functions      | Unicode normalizing and removing accents, punctuation, symbols, non-ASCII.   |
+| `decorate`  | Public functions      | `add_line_numbers`, `indent`, `truncate`, `wrap`.                            |
+| `keep`      | Public functions      | `keep_matches`, `keep_lines_matching`, `keep_line_range`, `keep_between`.    |
+| `remove`    | Public functions      | `remove_matches`, `remove_spans`, whitespace and blank-line cleanups, `dedent`. |
+| `replace`   | Public functions      | `replace_matches`, `map_lines`.                                              |
+
+## Layering & Design
+- Domain sub-packages never import each other, only `_common`.
+- Every function is pure: the same text in, the same text out, nothing on disk.
+- Every function returns the very same text (equal and unchanged) if there is nothing to do.
+"""
+
+
+# >>> src/simplibs/text/logic/clean/__init__.py
+from .keep_ascii import keep_ascii
+from .normalize_unicode import normalize_unicode
+from .remove_diacritics import remove_diacritics
+from .remove_non_alphanumeric import remove_non_alphanumeric
+from .remove_punctuation import remove_punctuation
+from .remove_symbols import remove_symbols
+from .replace_punctuation import replace_punctuation
+
+
+_DESIGN_NOTES = """
+# Clean Logic Sub-Package
+
+## Purpose
+Functions that clean the CHARACTERS of a text (accents, punctuation, symbols,
+non-ASCII), as opposed to `remove`, which works with matches, lines and whitespace.
+
+## Internal Components Registry
+
+| Component                 | Type     | Description                                                   |
+| :------------------------ | :------- | :------------------------------------------------------------ |
+| `keep_ascii`              | Function | Keeps only ASCII characters.                                  |
+| `normalize_unicode`       | Function | Writes the text in one Unicode normalization form.            |
+| `remove_diacritics`       | Function | Removes accents and other combining marks.                    |
+| `remove_non_alphanumeric` | Function | Keeps only letters and digits (and optionally whitespace).    |
+| `remove_punctuation`      | Function | Removes punctuation characters.                               |
+| `remove_symbols`          | Function | Removes symbol characters.                                    |
+| `replace_punctuation`     | Function | Replaces every punctuation character with a text.             |
+
+## Layering & Design
+- Decisions about characters are taken from the Unicode database, not from hand-made lists.
+"""
+
+
+# >>> src/simplibs/text/logic/clean/_helpers/__init__.py
+from .has_category import has_category
+from .is_diacritic_mark import is_diacritic_mark
+
+
+_DESIGN_NOTES = """
+# Clean Internal Helpers Sub-Package
+
+## Purpose
+Shared helper functions used internally by the clean functions.
+
+## Internal Components Registry
+
+| Component          | Type     | Description                                                        |
+| :----------------- | :------- | :----------------------------------------------------------------- |
+| `has_category`     | Function | Checks a character's Unicode general category.                     |
+| `is_diacritic_mark`| Function | Checks that a character is a combining diacritical mark.           |
+"""
+
+
+# >>> src/simplibs/text/logic/clean/_helpers/has_category.py
+import unicodedata
+
+
+def has_category(character: str, prefix: str) -> bool:
+    """Check whether a character belongs to a Unicode general category.
+
+    Args:
+        character: One character.
+        prefix: A category or its first letter: `"P"` for all punctuation, `"Pd"` for dashes only.
+
+    Returns:
+        True if the character's category starts with the prefix.
+    """
+
+    # 1. Unicode names every character's category with 1-2 letters (Lu, Nd, Po, Sc, ...)
+    return unicodedata.category(character).startswith(prefix)
+
+
+_DESIGN_NOTES = """
+# has_category — Letting Unicode Decide
+
+## Purpose
+"Is this punctuation?" is answered by the Unicode database, not by a hand-made
+list of characters that always forgets `„`, `—` or `¿`.
+
+## Categories Used Here
+`P*` punctuation (`. , ! ? - _ ( ) " « »` ...), `S*` symbols (`$ + < = > ^ | ~`
+and emoji). Letters are `L*`, digits `Nd`, marks `M*`.
+"""
+
+
+# >>> src/simplibs/text/logic/clean/_helpers/is_diacritic_mark.py
+# Ranges of the Unicode blocks that hold combining diacritical marks
+_DIACRITIC_RANGES = (
+    (0x0300, 0x036F),  # Combining Diacritical Marks
+    (0x1AB0, 0x1AFF),  # Combining Diacritical Marks Extended
+    (0x1DC0, 0x1DFF),  # Combining Diacritical Marks Supplement
+    (0x20D0, 0x20FF),  # Combining Diacritical Marks for Symbols
+    (0xFE20, 0xFE2F),  # Combining Half Marks
+)
+
+
+def is_diacritic_mark(character: str) -> bool:
+    """Check whether a character is a combining diacritical mark (an accent, a caron, ...).
+
+    Args:
+        character: One character.
+
+    Returns:
+        True for the marks in the Combining Diacritical Marks blocks.
+    """
+
+    # 1. A mark is recognized by the block it sits in
+    code = ord(character)
+    return any(low <= code <= high for low, high in _DIACRITIC_RANGES)
+
+
+_DESIGN_NOTES = """
+# is_diacritic_mark — Only the Accents
+
+## Why Not "Every Combining Mark"
+Unicode category `Mn` also holds the vowel signs of Devanagari, Thai, Arabic
+points and more. They are not accents on Latin letters: they carry the vowels
+of their scripts. Removing them would destroy those texts. Only the dedicated
+Combining Diacritical Marks blocks are taken.
+"""
+
+
+# >>> src/simplibs/text/logic/clean/keep_ascii.py
+from simplibs.validate import validate_call
+
+
+@validate_call
+def keep_ascii(text: str) -> str:
+    """Keep only the ASCII characters (code points 0 to 127).
+
+    Args:
+        text: The text.
+
+    Returns:
+        The text without any other character; the same text if it was ASCII only.
+    """
+
+    # 1. A plain ASCII text needs no work
+    if text.isascii():
+        return text
+
+    # 2. Keep what is ASCII — including newlines and tabs, so lines stay lines
+    return "".join(char for char in text if char.isascii())
+
+
+_DESIGN_NOTES = """
+# keep_ascii — What an Old System Can Read
+
+## Purpose
+Prepare text for places that accept only ASCII.
+
+## Dropping, Not Converting
+Non-ASCII characters are removed, not approximated. `Příliš` becomes `Pli`.
+Use `remove_diacritics` first to keep `Prilis`.
+"""
+
+
+# >>> src/simplibs/text/logic/clean/normalize_unicode.py
+import unicodedata
+from simplibs.validate import validate_call
+# Outers
+from ...annotations import UnicodeForm
+
+
+@validate_call
+def normalize_unicode(
+    text: str,
+    form: UnicodeForm = "NFC",
+) -> str:
+    """Write every character in one Unicode normalization form.
+
+    Args:
+        text: The text.
+        form: `"NFC"`, `"NFD"`, `"NFKC"` or `"NFKD"` (see `UnicodeForm`).
+
+    Returns:
+        The normalized text; the same text if it already was.
+    """
+
+    # 1. The standard library does the work
+    normalized = unicodedata.normalize(form, text)
+
+    # 2. Already in this form — the very same text back
+    return text if normalized == text else normalized
+
+
+_DESIGN_NOTES = """
+# normalize_unicode — One Spelling per Letter
+
+## Purpose
+`é` can be one character or two (`e` + accent). They look the same and are not
+equal, so search, comparison and file names go wrong. Normalizing first makes
+them equal. `NFC` is the safe default; `NFKC` also folds look-alikes such as
+`ﬁ` and full-width letters.
+"""
+
+
+# >>> src/simplibs/text/logic/clean/remove_diacritics.py
+import unicodedata
+from simplibs.validate import validate_call
+# Inners
+from ._helpers import is_diacritic_mark
+
+
+@validate_call
+def remove_diacritics(text: str) -> str:
+    """Remove accents and other diacritical marks from letters (`č` -> `c`, `é` -> `e`).
+
+    Args:
+        text: The text.
+
+    Returns:
+        The text without diacritics; the same text if there were none.
+    """
+
+    # 1. Split every accented letter into the letter and its marks
+    decomposed = unicodedata.normalize("NFD", text)
+
+    # 2. Drop the marks, join the rest back
+    stripped = "".join(char for char in decomposed if not is_diacritic_mark(char))
+    result = unicodedata.normalize("NFC", stripped)
+
+    # 3. Nothing to remove — the very same text back
+    return text if result == text else result
+
+
+_DESIGN_NOTES = """
+# remove_diacritics — `Příliš žluťoučký` -> `Prilis zlutoucky`
+
+## Purpose
+Search keys, slugs, file names, comparisons that should not depend on accents.
+
+## Letters Without a Decomposition
+`ł`, `ø`, `đ`, `ß` and `æ` are not "a letter plus an accent" in Unicode, so they
+stay as they are. Turning them into `l`, `o`, `d`, `ss`, `ae` is transliteration,
+a different and language-dependent job.
+
+## Other Scripts
+Only the dedicated combining-accent blocks are removed (see `is_diacritic_mark`),
+so the vowel signs of Devanagari or Thai are not damaged.
+
+## Composed Result
+The text is put back together (NFC), so unaccented parts keep their usual form.
+"""
+
+
+# >>> src/simplibs/text/logic/clean/remove_non_alphanumeric.py
+from simplibs.validate import validate_call
+
+
+@validate_call
+def remove_non_alphanumeric(
+    text: str,
+    *,
+    keep_whitespace: bool = True,
+) -> str:
+    """Keep only letters and digits (of any script).
+
+    Args:
+        text: The text.
+        keep_whitespace: Keep spaces, tabs and newlines. With False the result is one unbroken run.
+
+    Returns:
+        The text with everything else removed; the same text if there was nothing else.
+    """
+
+    # 1. A letter, a digit, or (when asked) whitespace
+    result = "".join(
+        char for char in text
+        if char.isalnum() or (keep_whitespace and char.isspace())
+    )
+
+    # 2. Nothing removed — the very same text back
+    return text if result == text else result
+
+
+_DESIGN_NOTES = """
+# remove_non_alphanumeric — Letters and Digits Only
+
+## Purpose
+The strictest cleanup: no punctuation, no symbols, no leftovers.
+
+## Whitespace Default
+Kept by default so words and lines survive; `keep_whitespace=False` is for
+codes and identifiers (`"AB-12 / x"` -> `"AB12x"`).
+
+## Any Script
+`str.isalnum` knows Czech, Greek and CJK letters and digits of other scripts.
+"""
+
+
+# >>> src/simplibs/text/logic/clean/remove_punctuation.py
+from simplibs.validate import validate_call
+# Inners
+from ._helpers import has_category
+
+
+@validate_call
+def remove_punctuation(text: str) -> str:
+    """Remove punctuation characters (`. , ! ? - _ ( ) " « »` and the like).
+
+    Args:
+        text: The text.
+
+    Returns:
+        The text without punctuation; the same text if there was none.
+    """
+
+    # 1. Unicode category P — the whole family, in every script
+    result = "".join(char for char in text if not has_category(char, "P"))
+
+    # 2. Nothing removed — the very same text back
+    return text if result == text else result
+
+
+_DESIGN_NOTES = """
+# remove_punctuation — Words Without Marks
+
+## Purpose
+Prepare text for counting words or comparing it.
+
+## What Is Punctuation
+Everything Unicode puts into category `P`: dashes, brackets, quotes, `_`, `-`,
+`.`, `,`, `!`, `?`, `/`, `#`, `%`, `@`... Characters such as `$ + < = > ^ | ~`
+are SYMBOLS (category `S`); `remove_symbols` handles those.
+
+## Words Run Together
+`well-known` becomes `wellknown`. To keep words apart use `replace_punctuation`.
+"""
+
+
+# >>> src/simplibs/text/logic/clean/remove_symbols.py
+from simplibs.validate import validate_call
+# Inners
+from ._helpers import has_category
+
+
+@validate_call
+def remove_symbols(text: str) -> str:
+    """Remove symbol characters (`$ + < = > ^ | ~`, currency signs, emoji and the like).
+
+    Args:
+        text: The text.
+
+    Returns:
+        The text without symbols; the same text if there were none.
+    """
+
+    # 1. Unicode category S — math, currency, modifier and other symbols
+    result = "".join(char for char in text if not has_category(char, "S"))
+
+    # 2. Nothing removed — the very same text back
+    return text if result == text else result
+
+
+_DESIGN_NOTES = """
+# remove_symbols — Emoji, Currency, Math
+
+## Purpose
+The other half of "special characters": what is not punctuation, not a letter,
+not a digit and not whitespace.
+
+## Mind the Code
+`<`, `>`, `=`, `+`, `|` and `~` are symbols, so removing them from source code
+breaks it. This is a function for prose.
+"""
+
+
+# >>> src/simplibs/text/logic/clean/replace_punctuation.py
+from simplibs.validate import validate_call
+# Inners
+from ._helpers import has_category
+
+
+@validate_call
+def replace_punctuation(
+    text: str,
+    replacement: str = " ",
+) -> str:
+    """Replace every punctuation character with a text.
+
+    Args:
+        text: The text.
+        replacement: What to put in place of each punctuation character. Used literally.
+
+    Returns:
+        The changed text; the same text if there was no punctuation.
+    """
+
+    # 1. Unicode category P — the same family as remove_punctuation
+    result = "".join(replacement if has_category(char, "P") else char for char in text)
+
+    # 2. Nothing replaced — the very same text back
+    return text if result == text else result
+
+
+_DESIGN_NOTES = """
+# replace_punctuation — Marks Become Gaps
+
+## Purpose
+`well-known, indeed!` -> `well known  indeed ` keeps the words apart, where
+`remove_punctuation` would glue them together.
+
+## One for One
+Every punctuation character is replaced, so two marks in a row give two
+replacements. Combine with `replace_matches` or `squeeze` steps if needed.
+"""
+
+
+# >>> src/simplibs/text/logic/case/__init__.py
+from .split_words import split_words
+from .to_camel_case import to_camel_case
+from .to_kebab_case import to_kebab_case
+from .to_pascal_case import to_pascal_case
+from .to_snake_case import to_snake_case
+
+
+_DESIGN_NOTES = """
+# Case Logic Sub-Package
+
+## Purpose
+Functions that rewrite names between naming styles: words are split out of
+whatever style the text uses and put together in the wanted one.
+
+## Internal Components Registry
+
+| Component        | Type     | Description                                                     |
+| :--------------- | :------- | :-------------------------------------------------------------- |
+| `split_words`    | Function | Splits a text or identifier into words (returns a list).        |
+| `to_camel_case`  | Function | Writes each line in `camelCase`.                                |
+| `to_kebab_case`  | Function | Writes each line in `kebab-case`.                               |
+| `to_pascal_case` | Function | Writes each line in `PascalCase`.                               |
+| `to_snake_case`  | Function | Writes each line in `snake_case`.                               |
+
+## Layering & Design
+- Layers go left to right: `_helpers` -> `split_words` -> `_conversion` -> `to_*`.
+- All four conversions share `convert_lines` and differ only in how words are joined.
+"""
+
+
+# >>> src/simplibs/text/logic/case/_helpers/__init__.py
+from .starts_new_word import starts_new_word
+
+
+_DESIGN_NOTES = """
+# Case Internal Helpers Sub-Package
+
+## Purpose
+Low-level helper functions used by `split_words`.
+
+## Internal Components Registry
+
+| Component         | Type     | Description                                                       |
+| :---------------- | :------- | :---------------------------------------------------------------- |
+| `starts_new_word` | Function | Decides whether a word begins inside a run of letters and digits. |
+
+## Layering
+`_helpers` knows nothing of `split_words`; `_conversion` builds on it.
+"""
+
+
+# >>> src/simplibs/text/logic/case/_helpers/starts_new_word.py
+def starts_new_word(text: str, index: int) -> bool:
+    """Check whether a new word begins at an index inside a run of letters and digits.
+
+    Args:
+        text: The text.
+        index: Position of a letter or digit that has a letter or digit right before it.
+
+    Returns:
+        True at a lower-to-upper step (`fooBar`), after a digit before a capital
+        (`v2Beta`), and at the end of an acronym (`HTMLParser`: before `P`).
+    """
+
+    # 1. Only a capital can begin a word inside a run
+    current = text[index]
+    if not current.isupper():
+        return False
+
+    # 2. After a lowercase letter or a digit: fooBar, v2Beta
+    previous = text[index - 1]
+    if previous.islower() or previous.isdigit():
+        return True
+
+    # 3. The last capital of an acronym that is followed by lowercase: HTMLParser
+    following = text[index + 1] if index + 1 < len(text) else ""
+    return previous.isupper() and following.islower()
+
+
+_DESIGN_NOTES = """
+# starts_new_word — Where `camelCase` Falls Apart
+
+## The Rules
+`fooBar` -> `foo|Bar`; `HTMLParser` -> `HTML|Parser`; `v2Beta` -> `v2|Beta`;
+`HTTP2Server` -> `HTTP2|Server`.
+
+## Not a Boundary
+Between a letter and a digit (`utf8`, `base64`, `2fa` stay whole) — the digits
+belong to the word they stand next to. Names such as `utf8` would otherwise
+become `utf_8` and be unrecognisable.
+"""
+
+
+# >>> src/simplibs/text/logic/case/_conversion/__init__.py
+from .convert_lines import convert_lines
+
+
+_DESIGN_NOTES = """
+# Case Conversion Sub-Package
+
+## Purpose
+The shared step of every case conversion. It stands above `split_words`
+(it calls it), which is why it is not part of `_helpers`: `split_words` imports
+`_helpers`, and a helper that imported `split_words` back would be a cycle.
+
+## Internal Components Registry
+
+| Component       | Type     | Description                                                |
+| :-------------- | :------- | :--------------------------------------------------------- |
+| `convert_lines` | Function | Rewrites each line as one identifier built from its words. |
+"""
+
+
+# >>> src/simplibs/text/logic/case/_conversion/convert_lines.py
+from collections.abc import Callable
+# Outers
+from ..._common.helpers import join_lines, split_lines
+# Inners
+from ..split_words import split_words
+
+
+def convert_lines(
+    text: str,
+    join_words: Callable[[list[str]], str],
+) -> str:
+    """Rewrite every line as one identifier built from its words.
+
+    Args:
+        text: The text.
+        join_words: Gets the words of a line and returns the line's new content.
+
+    Returns:
+        The converted text; lines without any word (blank, punctuation only) are kept as they are.
+    """
+
+    # 1. Line by line, so a text with many lines stays a text with many lines
+    lines, has_end = split_lines(text)
+    converted: list[str] = []
+    for line in lines:
+        words = split_words(line)
+        if not words:
+            converted.append(line)
+            continue
+
+        # 1.1 The indentation is not part of the name and stays
+        lead = line[:len(line) - len(line.lstrip())]
+        converted.append(lead + join_words(words))
+
+    # 2. Nothing changed — the very same text back
+    if converted == lines:
+        return text
+
+    return join_lines(converted, has_end)
+
+
+_DESIGN_NOTES = """
+# convert_lines — One Name per Line
+
+## Purpose
+The shared body of `to_snake_case`, `to_kebab_case`, `to_camel_case` and
+`to_pascal_case`. They differ only in how the words are put together.
+
+## Why per Line
+A newline is a separator for `split_words`, so converting the whole text at once
+would join all lines into one name. Converting line by line keeps the structure:
+a list of names stays a list of names.
+
+## Indentation
+Kept, so an indented line of code or a nested list stays where it is.
+"""
+
+
+# >>> src/simplibs/text/logic/case/split_words.py
+from simplibs.validate import validate_call
+# Inners
+from ._helpers import starts_new_word
+
+
+@validate_call
+def split_words(text: str) -> list[str]:
+    """Split a text or an identifier into its words.
+
+    Understands spaces, `snake_case`, `kebab-case`, `camelCase`, `PascalCase`
+    and acronyms (`HTMLParser` -> `HTML`, `Parser`).
+
+    Args:
+        text: The text.
+
+    Returns:
+        The words in their original letter case; no empty words.
+    """
+
+    # 1. Walk through the characters; anything that is not a letter or a digit separates words
+    words: list[str] = []
+    current: list[str] = []
+    for index, char in enumerate(text):
+        if not char.isalnum():
+            if current:
+                words.append("".join(current))
+                current = []
+            continue
+
+        # 1.1 Inside a run a capital may start a new word (fooBar, HTMLParser)
+        if current and starts_new_word(text, index):
+            words.append("".join(current))
+            current = []
+        current.append(char)
+
+    # 2. The last word
+    if current:
+        words.append("".join(current))
+
+    return words
+
+
+_DESIGN_NOTES = """
+# split_words — the Common Ground of All Naming Styles
+
+## Purpose
+Every case conversion starts here: take the words out, then put them together
+the way the target style wants.
+
+## Examples
+`"my_var-name"`, `"myVarName"`, `"MyVarName"`, `"my var name"` -> `["my", "var", "name"]`.
+`"HTTPServer2Go"` -> `["HTTP", "Server2", "Go"]`. `"don't"` -> `["don", "t"]`.
+
+## Any Script
+`isalnum`, `isupper` and `islower` are Unicode-aware, so `"příliš žlutý"` and
+`"PříšerněŽlutý"` split as expected. A script without letter case (Chinese) forms
+one word per run.
+
+## Returns a List
+It is the one function of this package that does not return a text. It is still a
+fine pipeline step, and it is what a caller with their own style (Title Case,
+`CONSTANT_CASE`) builds on.
+"""
+
+
+# >>> src/simplibs/text/logic/case/to_camel_case.py
+from simplibs.validate import validate_call
+# Inners
+from ._conversion import convert_lines
+
+
+def _join_camel(words: list[str]) -> str:
+    """The first word in lowercase, every other with a capital first letter."""
+
+    # 1. First word small, the rest as in PascalCase
+    first, *rest = words
+    return first.lower() + "".join(word[:1].upper() + word[1:].lower() for word in rest)
+
+
+@validate_call
+def to_camel_case(text: str) -> str:
+    """Write every line of a text in `camelCase`.
+
+    Args:
+        text: The text; each line is converted separately.
+
+    Returns:
+        The converted text; the same text if it already was in this style.
+    """
+
+    # 1. One name per line
+    return convert_lines(text, _join_camel)
+
+
+_DESIGN_NOTES = """
+# to_camel_case — `camelCase`
+
+`my_var_name` and `MyVarName` become `myVarName`.
+
+## Acronyms
+`HTTPServer` becomes `httpServer` (see `to_pascal_case`).
+
+## Digits
+A word that is only digits stays as it is: `item_2_name` becomes `item2Name`.
+
+## Single-Letter Words
+`PascalCase` and `camelCase` cannot tell a one-letter word followed by a capital
+from an acronym: `AB` may be `A` + `B` or `AB`. A text with such words (`x Ray`)
+may change once more when converted a second time. `snake_case` and `kebab-case`
+carry their separators and do not have this problem.
+
+## Per Line, Indentation Kept
+See `convert_lines`.
+"""
+
+
+# >>> src/simplibs/text/logic/case/to_kebab_case.py
+from simplibs.validate import validate_call
+# Inners
+from ._conversion import convert_lines
+
+
+@validate_call
+def to_kebab_case(text: str) -> str:
+    """Write every line of a text in `kebab-case`.
+
+    Args:
+        text: The text; each line is converted separately.
+
+    Returns:
+        The converted text; the same text if it already was in this style.
+    """
+
+    # 1. Words in lowercase, joined into one name per line
+    return convert_lines(text, lambda words: "-".join(word.lower() for word in words))
+
+
+_DESIGN_NOTES = """
+# to_kebab_case — `kebab-case`
+
+`MyVarName`, `my_var_name` and `my var name` all become `my-var-name`.
+
+## Per Line, Indentation Kept
+See `convert_lines`. A line without any word (blank, only punctuation) is kept as it is.
+
+## Idempotent
+A text that is already in this style comes back unchanged.
+"""
+
+
+# >>> src/simplibs/text/logic/case/to_pascal_case.py
+from simplibs.validate import validate_call
+# Inners
+from ._conversion import convert_lines
+
+
+@validate_call
+def to_pascal_case(text: str) -> str:
+    """Write every line of a text in `PascalCase`.
+
+    Args:
+        text: The text; each line is converted separately.
+
+    Returns:
+        The converted text; the same text if it already was in this style.
+    """
+
+    # 1. Every word with a capital first letter, joined without a separator
+    return convert_lines(text, lambda words: "".join(word[:1].upper() + word[1:].lower() for word in words))
+
+
+_DESIGN_NOTES = """
+# to_pascal_case — `PascalCase`
+
+`my_var_name` and `my var name` become `MyVarName`.
+
+## Acronyms
+`HTTPServer` becomes `HttpServer`: the style capitalizes only the first letter of
+each word. Converting back with `to_snake_case` gives `http_server`.
+
+## Single-Letter Words
+`PascalCase` and `camelCase` cannot tell a one-letter word followed by a capital
+from an acronym: `AB` may be `A` + `B` or `AB`. A text with such words (`x Ray`)
+may change once more when converted a second time. `snake_case` and `kebab-case`
+carry their separators and do not have this problem.
+
+## Per Line, Indentation Kept
+See `convert_lines`.
+"""
+
+
+# >>> src/simplibs/text/logic/case/to_snake_case.py
+from simplibs.validate import validate_call
+# Inners
+from ._conversion import convert_lines
+
+
+@validate_call
+def to_snake_case(text: str) -> str:
+    """Write every line of a text in `snake_case`.
+
+    Args:
+        text: The text; each line is converted separately.
+
+    Returns:
+        The converted text; the same text if it already was in this style.
+    """
+
+    # 1. Words in lowercase, joined into one name per line
+    return convert_lines(text, lambda words: "_".join(word.lower() for word in words))
+
+
+_DESIGN_NOTES = """
+# to_snake_case — `snake_case`
+
+`MyVarName`, `my-var-name` and `my var name` all become `my_var_name`.
+
+## Per Line, Indentation Kept
+See `convert_lines`. A line without any word (blank, only punctuation) is kept as it is.
+
+## Idempotent
+A text that is already in this style comes back unchanged.
+"""

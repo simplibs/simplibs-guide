@@ -1,0 +1,648 @@
+# EXTRACTOR TESTY / BATCH 9 — veřejné API, architektura, okrajové případy a příkazová řádka
+# Nové jsou: tests/test_public_api.py, tests/test_architecture.py, tests/integration/*
+# Pozn.: složka tests/integration/ záměrně nezrcadlí src/ - jsou to testy napříč vrstvami.
+
+
+# >>> tests/test_public_api.py
+
+import importlib
+from pathlib import Path
+import pytest
+import simplibs.extractor as extractor
+
+EXPECTED = {
+    # Running an extraction
+    "extract", "extract_many", "extract_here", "generate_local_script",
+    # Profiles and formats
+    "expand_profile_keys", "get_profile", "get_renderer", "list_formats", "list_profiles",
+    "list_systems", "register_profile", "register_renderer", "load_plugins",
+    # Data objects
+    "Entry", "ExtractionConfig", "ExtractionResult", "FileReport", "Profile", "RenderContext",
+    # Reporting
+    "estimate_tokens", "format_summary",
+    # Annotations and constants
+    "FileStatus", "OutputFormat", "OverwritePolicy", "StepsSpec", "DEFAULT_PROFILE_KEY", "GENERATED_MARKER",
+}
+
+SUBPACKAGES = {"annotations", "cli", "constants", "definitions", "exceptions", "logic", "plugins", "registry", "scripts"}
+
+
+def test_the_public_names_are_exactly_the_agreed_ones() -> None:
+    """Adding or removing a public name is a decision; it must change this test on purpose."""
+    assert set(extractor.__all__) == EXPECTED
+    assert len(extractor.__all__) == 27
+
+
+def test_no_name_is_listed_twice() -> None:
+    assert len(extractor.__all__) == len(set(extractor.__all__))
+
+
+@pytest.mark.parametrize("name", sorted(EXPECTED))
+def test_every_public_name_exists(name) -> None:
+    assert hasattr(extractor, name)
+
+
+def test_a_star_import_brings_exactly_the_public_names() -> None:
+    namespace: dict = {}
+    exec("from simplibs.extractor import *", namespace)
+    namespace.pop("__builtins__")
+    assert set(namespace) == EXPECTED
+
+
+def test_nothing_else_is_public() -> None:
+    """Besides the public names, the package shows only its own sub-packages."""
+    public = {name for name in dir(extractor) if not name.startswith("_")}
+    assert public - set(extractor.__all__) <= SUBPACKAGES
+
+
+def test_run_cli_is_not_in_the_root_but_in_the_cli_package() -> None:
+    assert "run_cli" not in extractor.__all__
+    assert not hasattr(extractor, "run_cli")
+    assert callable(importlib.import_module("simplibs.extractor.cli").run_cli)
+
+
+def test_the_two_constants_have_their_documented_values() -> None:
+    assert extractor.DEFAULT_PROFILE_KEY == "generic/all"
+    assert extractor.GENERATED_MARKER == "simplibs-extractor:generated"
+
+
+def test_the_functions_and_classes_are_what_they_say() -> None:
+    for name in ["extract", "extract_many", "extract_here", "generate_local_script", "get_profile", "get_renderer",
+                 "list_formats", "list_profiles", "list_systems", "register_profile", "register_renderer",
+                 "load_plugins", "expand_profile_keys", "estimate_tokens", "format_summary"]:
+        assert callable(getattr(extractor, name)), name
+    for name in ["Entry", "ExtractionConfig", "ExtractionResult", "FileReport", "Profile", "RenderContext"]:
+        assert isinstance(getattr(extractor, name), type), name
+
+
+def test_the_package_is_marked_as_typed() -> None:
+    assert (Path(extractor.__file__).parent / "py.typed").is_file()
+
+
+def test_the_package_can_be_run_as_a_module() -> None:
+    assert (Path(extractor.__file__).parent / "__main__.py").is_file()
+
+
+# >>> tests/test_architecture.py
+
+import ast
+from pathlib import Path
+import pytest
+import simplibs.extractor
+
+PACKAGE = Path(simplibs.extractor.__file__).parent
+TESTS = Path(__file__).parent
+
+# Every layer looks only at the layers before it (to the left).
+LAYERS = ["annotations", "constants", "exceptions", "definitions", "registry", "logic", "plugins", "scripts", "cli"]
+
+ROOT_FILES = {"__init__.py", "__main__.py"}
+
+
+def _sources() -> list[Path]:
+    return sorted(path for path in PACKAGE.rglob("*.py") if "__pycache__" not in path.parts)
+
+
+def _relative(path: Path) -> str:
+    return path.relative_to(PACKAGE).as_posix()
+
+
+def _parse(path: Path) -> ast.Module:
+    return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+
+
+def _top_level_names(tree: ast.Module) -> set[str]:
+    names: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+        elif isinstance(node, ast.Assign):
+            names.update(target.id for target in node.targets if isinstance(target, ast.Name))
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            names.add(node.target.id)
+    return names
+
+
+def _imported_modules(path: Path, tree: ast.Module) -> list[list[str]]:
+    """Every module this file imports from the package, as dotted parts such as ['simplibs', 'extractor', 'registry', ...]."""
+    parts = ["simplibs", "extractor", *path.relative_to(PACKAGE).with_suffix("").parts]
+    package = parts[:-1]      # the folder of a module, and the folder of an __init__ alike
+    found: list[list[str]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            if node.level:
+                base = package[: len(package) - (node.level - 1)]
+                if node.module:
+                    found.append(base + node.module.split("."))
+                else:
+                    found.extend(base + [alias.name] for alias in node.names)
+            elif node.module and node.module.split(".")[:2] == ["simplibs", "extractor"]:
+                found.append(node.module.split("."))
+        elif isinstance(node, ast.Import):
+            found.extend(alias.name.split(".") for alias in node.names if alias.name.split(".")[:2] == ["simplibs", "extractor"])
+    return found
+
+
+def test_the_package_was_found() -> None:
+    assert len(_sources()) > 50
+
+
+def test_every_layer_looks_only_at_the_layers_to_its_left() -> None:
+    problems: list[str] = []
+    for path in _sources():
+        relative = _relative(path)
+        if relative in ROOT_FILES:
+            continue
+        own = relative.split("/")[0]
+        assert own in LAYERS, f"{relative}: its folder is not a known layer"
+        for target in _imported_modules(path, _parse(path)):
+            if len(target) < 3:
+                problems.append(f"{relative}: imports the package root ({'.'.join(target)})")
+                continue
+            layer = target[2]
+            if layer not in LAYERS:
+                problems.append(f"{relative}: imports {'.'.join(target)}, which is not a known layer")
+            elif LAYERS.index(layer) > LAYERS.index(own):
+                problems.append(f"{relative}: layer '{own}' imports from the higher layer '{layer}' ({'.'.join(target)})")
+    assert problems == []
+
+
+def test_every_file_is_named_after_the_thing_it_defines() -> None:
+    """One file, one thing: `register_profile.py` defines `register_profile`."""
+    problems = [
+        _relative(path)
+        for path in _sources()
+        if path.name not in ROOT_FILES and path.name != "__init__.py" and path.stem not in _top_level_names(_parse(path))
+    ]
+    assert problems == []
+
+
+def test_every_file_ends_with_its_design_notes() -> None:
+    problems = []
+    for path in _sources():
+        tree = _parse(path)
+        if "_DESIGN_NOTES" not in _top_level_names(tree):
+            problems.append(_relative(path))
+        elif path.name != "__main__.py" and not (
+            isinstance(tree.body[-1], ast.Assign)
+            and getattr(tree.body[-1].targets[0], "id", None) == "_DESIGN_NOTES"
+        ):
+            problems.append(f"{_relative(path)} (the notes are not the last statement)")
+    assert problems == []
+
+
+def test_every_source_file_has_its_test_file_in_the_mirrored_place() -> None:
+    """tests/ mirrors src/: `a/b/name.py` is tested by `tests/a/b/test_name.py`."""
+    missing = []
+    for path in _sources():
+        if path.name == "__init__.py" or path.name in ROOT_FILES:
+            continue
+        expected = TESTS / path.relative_to(PACKAGE).parent / f"test_{path.stem}.py"
+        if not expected.is_file():
+            missing.append(expected.relative_to(TESTS).as_posix())
+    assert missing == []
+
+
+def test_every_test_file_belongs_to_a_source_file() -> None:
+    """The other direction: no test file is left behind after its source was renamed or removed."""
+    known = {
+        (TESTS / path.relative_to(PACKAGE).parent / f"test_{path.stem}.py").relative_to(TESTS).as_posix()
+        for path in _sources()
+    }
+    extra_by_design = {"test_public_api.py", "test_architecture.py"}
+    leftovers = [
+        path.relative_to(TESTS).as_posix()
+        for path in sorted(TESTS.rglob("test_*.py"))
+        if path.relative_to(TESTS).as_posix() not in known
+        and path.relative_to(TESTS).as_posix() not in extra_by_design
+        and path.relative_to(TESTS).parts[0] != "integration"
+    ]
+    assert leftovers == []
+
+
+# >>> tests/integration/conftest.py
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def no_terminal(monkeypatch):
+    """Standard input is never a terminal here, so no command stops to ask a question (even under `pytest -s`)."""
+
+    class _NotATerminal:
+        def isatty(self):
+            return False
+
+        def read(self, *args):
+            return ""
+
+        def readline(self, *args):
+            return ""
+
+    monkeypatch.setattr("sys.stdin", _NotATerminal())
+
+
+# >>> tests/integration/test_edge_cases.py
+
+import os
+from pathlib import Path
+import pytest
+from simplibs.exception import SimpleException
+from simplibs.extractor.constants import GENERATED_MARKER, MARKER_SCAN_LINES
+from simplibs.extractor.definitions import ExtractionConfig
+from simplibs.extractor.logic import extract, extract_many
+
+
+def _write(root: Path, name: str, content: str | bytes) -> Path:
+    path = root / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
+    return path
+
+
+@pytest.fixture
+def root(tmp_path) -> Path:
+    folder = tmp_path / "project"
+    folder.mkdir()
+    return folder
+
+
+def _output(result) -> str:
+    return result.target.read_text(encoding="utf-8")
+
+
+def _symlink(link: Path, target: Path) -> None:
+    try:
+        link.symlink_to(target)
+    except (OSError, NotImplementedError):
+        pytest.skip("symbolic links are not available here")
+
+
+# ---------------------------------------------------------------- how a file is encoded
+
+def test_a_byte_order_mark_does_not_end_up_in_the_output(root) -> None:
+    _write(root, "a.txt", b"\xef\xbb\xbfx = 1\n")
+    result = extract(source=root)
+    assert result.ok_files[0].relative == "a.txt"
+    assert "x = 1" in _output(result)
+    assert "\ufeff" not in _output(result)
+
+
+def test_windows_line_endings_come_out_as_plain_line_breaks(root) -> None:
+    _write(root, "a.txt", b"first\r\nsecond\r\n")
+    result = extract(source=root)
+    assert "first\nsecond" in _output(result)
+    assert "\r" not in _output(result)
+
+
+def test_the_output_is_the_same_whatever_the_line_endings_of_the_sources(tmp_path) -> None:
+    unix, windows = tmp_path / "unix", tmp_path / "windows"
+    for folder, data in [(unix, b"one\ntwo\n"), (windows, b"one\r\ntwo\r\n")]:
+        folder.mkdir()
+        _write(folder, "a.txt", data)
+    first = extract(source=unix, title="Same")
+    second = extract(source=windows, title="Same")
+    assert first.target.read_bytes() == second.target.read_bytes()
+
+
+def test_a_text_file_in_another_encoding_is_skipped_not_fatal(root) -> None:
+    _write(root, "latin.txt", "café\n".encode("latin-1"))
+    _write(root, "ok.txt", "plain\n")
+    result = extract(source=root)
+    assert [report.relative for report in result.ok_files] == ["ok.txt"]
+    assert {report.relative: report.status for report in result.skipped_files} == {"latin.txt": "skipped"}
+    assert result.fatal is None
+
+
+def test_a_utf_16_file_is_skipped_with_the_default_reading(root) -> None:
+    _write(root, "wide.txt", "hello\n".encode("utf-16"))
+    _write(root, "ok.txt", "plain\n")
+    result = extract(source=root)
+    assert [report.relative for report in result.skipped_files] == ["wide.txt"]
+
+
+def test_diacritics_and_symbols_in_the_text_survive(root) -> None:
+    text = "Příliš žluťoučký kůň úpěl ďábelské ódy — ✓ 😀\n"
+    _write(root, "a.txt", text)
+    assert text.rstrip("\n") in _output(extract(source=root))
+
+
+# ---------------------------------------------------------------- how a file is named
+
+def test_unusual_file_names_are_kept_in_headings_and_in_the_tree(root) -> None:
+    names = ["příliš žluťoučký.py", "a (1).txt", "[x].md", "sub dir/kůň.txt", "UPPER.TXT"]
+    for name in names:
+        _write(root, name, "x\n")
+    result = extract(source=root, format="plain", add_tree=True)
+    text = _output(result)
+    for name in names:
+        assert f"# FILE: {name}" in text
+    assert len(result.ok_files) == len(names)
+
+
+def test_many_files_keep_one_stable_order(root) -> None:
+    for number in range(120):
+        _write(root, f"dir{number % 7}/file{number:03d}.txt", f"{number}\n")
+    first = extract(source=root)
+    second = extract(source=root)
+    assert [report.relative for report in first.files] == [report.relative for report in second.files]
+    assert len(first.ok_files) == 120
+    assert first.target.read_bytes() == second.target.read_bytes()
+
+
+def test_an_empty_file_is_part_of_the_run_and_shown_as_empty(root) -> None:
+    _write(root, "a.txt", "x\n")
+    _write(root, "empty.txt", "")
+    result = extract(source=root)
+    assert [report.relative for report in result.ok_files] == ["a.txt", "empty.txt"]
+    assert "(empty file)" in _output(result)
+
+
+# ---------------------------------------------------------------- the marker
+
+def test_a_user_file_that_mentions_the_marker_below_the_head_is_still_extracted(root) -> None:
+    lines = ["filler"] * MARKER_SCAN_LINES + [f"mentions {GENERATED_MARKER} here"]
+    _write(root, "notes.txt", "\n".join(lines) + "\n")
+    result = extract(source=root)
+    assert [report.relative for report in result.ok_files] == ["notes.txt"]
+
+
+def test_a_file_that_starts_with_the_marker_is_taken_for_an_old_output(root) -> None:
+    """The documented price of the marker: whatever starts with it is never extracted."""
+    _write(root, "old.txt", f"# {GENERATED_MARKER}\nbody\n")
+    _write(root, "ok.txt", "x\n")
+    result = extract(source=root)
+    assert [report.relative for report in result.skipped_files] == ["old.txt"]
+    assert [report.relative for report in result.ok_files] == ["ok.txt"]
+
+
+# ---------------------------------------------------------------- what is never written
+
+def test_the_output_never_shows_where_the_project_lies_on_the_disk(root) -> None:
+    _write(root, "a.txt", "x\n")
+    for format_name in ["markdown", "plain"]:
+        text = _output(extract(source=root, format=format_name, add_tree=True))
+        assert str(root.parent) not in text
+        assert str(root) not in text
+
+
+# ---------------------------------------------------------------- symbolic links
+
+def test_a_link_to_a_file_outside_never_leaks_its_location(root, tmp_path) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    secret = _write(outside, "secret.txt", "TOP SECRET\n")
+    _write(root, "a.txt", "x\n")
+    _symlink(root / "link.txt", secret)
+
+    result = extract(source=root)
+
+    assert result.fatal is None
+    assert str(outside) not in _output(result)
+    assert all(report.status in {"ok", "skipped", "error"} for report in result.files)
+
+
+def test_a_broken_link_does_not_stop_the_run(root, tmp_path) -> None:
+    _write(root, "a.txt", "x\n")
+    _symlink(root / "dangling.txt", tmp_path / "does-not-exist.txt")
+
+    result = extract(source=root)
+
+    assert result.fatal is None
+    assert "a.txt" in [report.relative for report in result.ok_files]
+
+
+# ---------------------------------------------------------------- a target that cannot be written
+
+def test_a_target_below_a_file_fails_with_a_card_and_hurts_nothing(root, tmp_path) -> None:
+    _write(root, "a.txt", "x\n")
+    blocker = _write(tmp_path, "blocker", "I am a file, not a folder\n")
+
+    with pytest.raises((SimpleException, OSError)):
+        extract(source=root, target=blocker / "out.md")
+
+    assert blocker.read_text(encoding="utf-8") == "I am a file, not a folder\n"
+    assert (root / "a.txt").read_text(encoding="utf-8") == "x\n"
+
+
+def test_extract_many_turns_an_unwritable_target_into_a_failed_result(root, tmp_path) -> None:
+    _write(root, "a.txt", "x\n")
+    blocker = _write(tmp_path, "blocker", "I am a file, not a folder\n")
+    good = tmp_path / "good.md"
+
+    results = extract_many(
+        [
+            ExtractionConfig(source=root, target=blocker / "out.md"),
+            ExtractionConfig(source=root, target=good),
+        ]
+    )
+
+    assert [result.success for result in results] == [False, True]
+    assert results[0].fatal
+    assert good.is_file()
+
+
+def test_a_read_only_source_file_is_still_extracted(root) -> None:
+    path = _write(root, "a.txt", "x\n")
+    os.chmod(path, 0o444)
+    try:
+        assert extract(source=root).ok_files[0].relative == "a.txt"
+    finally:
+        os.chmod(path, 0o644)
+
+
+# >>> tests/integration/test_command_line.py
+
+import importlib.metadata
+import os
+import runpy
+import subprocess
+import sys
+from pathlib import Path
+import pytest
+import simplibs.extractor
+from simplibs.extractor.cli import run_cli
+from simplibs.extractor.constants import GENERATED_MARKER
+from simplibs.extractor.definitions import Profile
+from simplibs.extractor.registry import register_profile
+
+
+@pytest.fixture
+def root(tmp_path) -> Path:
+    folder = tmp_path / "project"
+    folder.mkdir()
+    (folder / "a.txt").write_text("hello from a\n", encoding="utf-8")
+    (folder / "b.py").write_text("x = 1\n", encoding="utf-8")
+    return folder
+
+
+# ---------------------------------------------------------------- a normal command
+
+def test_a_command_with_all_the_words_extracts_and_exits_with_zero(root, capsys) -> None:
+    assert run_cli(["generic/all", str(root)]) == 0
+
+    output = root / "extraction.md"
+    assert output.read_text(encoding="utf-8").splitlines()[0] == f"<!-- {GENERATED_MARKER} -->"
+    assert "Extraction: generic/all" in capsys.readouterr().out
+
+
+def test_system_profile_and_source_as_three_words(root) -> None:
+    register_profile(Profile("t", "dump", output_name="dump.md"))
+    assert run_cli(["t", "dump", str(root)]) == 0
+    assert (root / "dump.md").is_file()
+
+
+def test_quiet_prints_nothing_but_still_writes(root, capsys) -> None:
+    assert run_cli(["generic/all", str(root), "-q"]) == 0
+    assert capsys.readouterr().out == ""
+    assert (root / "extraction.md").is_file()
+
+
+def test_dry_run_writes_nothing(root, capsys) -> None:
+    assert run_cli(["generic/all", str(root), "--dry-run"]) == 0
+    assert not (root / "extraction.md").exists()
+    assert "dry run, not written" in capsys.readouterr().out
+
+
+def test_o_sends_the_output_to_another_folder(root, tmp_path) -> None:
+    out = tmp_path / "out"
+    assert run_cli(["generic/all", str(root), "-o", str(out)]) == 0
+    assert (out / "extraction.md").is_file()
+    assert not (root / "extraction.md").exists()
+
+
+def test_format_and_tree_options(root) -> None:
+    assert run_cli(["generic/all", str(root), "--format", "plain", "--no-tree"]) == 0
+    text = (root / "extraction.md").read_text(encoding="utf-8")
+    assert "# FILE: a.txt" in text
+    assert "# TREE" not in text
+
+
+def test_two_profiles_in_one_command_write_two_files(root) -> None:
+    register_profile(Profile("t", "a", output_name="one.md"))
+    register_profile(Profile("t", "b", output_name="two.md", format="plain"))
+    assert run_cli(["t/a,t/b", str(root)]) == 0
+    assert (root / "one.md").is_file()
+    assert "# FILE: a.txt" in (root / "two.md").read_text(encoding="utf-8")
+
+
+def test_running_again_gives_the_same_file(root) -> None:
+    run_cli(["generic/all", str(root), "-q"])
+    first = (root / "extraction.md").read_bytes()
+    run_cli(["generic/all", str(root), "-q"])
+    assert (root / "extraction.md").read_bytes() == first
+
+
+# ---------------------------------------------------------------- exit code 1: it ran, but did not succeed
+
+def test_an_empty_folder_exits_with_one_and_says_why(tmp_path, capsys) -> None:
+    empty = tmp_path / "empty"
+    empty.mkdir()
+
+    assert run_cli(["generic/all", str(empty)]) == 1
+
+    printed = capsys.readouterr().out
+    assert "The following items failed:" in printed
+    assert "generic/all: no file was selected" in printed
+    assert not (empty / "extraction.md").exists()
+
+
+def test_a_second_run_with_the_error_policy_exits_with_one_and_keeps_the_file(root, capsys) -> None:
+    run_cli(["generic/all", str(root), "-q"])
+    before = (root / "extraction.md").read_bytes()
+
+    assert run_cli(["generic/all", str(root), "--overwrite", "error"]) == 1
+
+    assert (root / "extraction.md").read_bytes() == before
+    assert "FAILED" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- exit code 2: refused before anything ran
+
+def test_an_unknown_profile_exits_with_two_and_names_it_on_standard_error(root, capsys) -> None:
+    assert run_cli(["python/nothing", str(root)]) == 2
+    captured = capsys.readouterr()
+    assert "python/nothing" in captured.err
+    assert not (root / "extraction.md").exists()
+
+
+def test_a_source_that_is_not_a_folder_exits_with_two(root, capsys) -> None:
+    assert run_cli(["generic/all", str(root / "a.txt")]) == 2
+    assert "SOURCE" in capsys.readouterr().err
+
+
+def test_a_missing_profile_without_a_terminal_exits_with_two(root, capsys) -> None:
+    assert run_cli([str(root)]) == 2
+    assert "no profile was given" in capsys.readouterr().err
+    assert not (root / "extraction.md").exists()
+
+
+def test_a_wrong_option_leaves_through_argparse() -> None:
+    with pytest.raises(SystemExit) as caught:
+        run_cli(["--nonsense"])
+    assert caught.value.code == 2
+
+
+# ---------------------------------------------------------------- questions
+
+def test_list_systems(capsys) -> None:
+    assert run_cli(["--list-systems"]) == 0
+    printed = capsys.readouterr().out
+    assert printed.startswith("Systems:")
+    assert "generic" in printed
+
+
+def test_list_profiles(capsys) -> None:
+    assert run_cli(["--list-profiles", "generic"]) == 0
+    assert "Profiles of generic:" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- add-ons
+
+class _EntryPoint:
+    def __init__(self, name, function) -> None:
+        self.name = name
+        self._function = function
+
+    def load(self):
+        return self._function
+
+
+def test_a_profile_from_an_installed_add_on_is_usable_from_the_command_line(root, monkeypatch) -> None:
+    def addon() -> None:
+        register_profile(Profile("addon", "one", output_name="addon.md"))
+
+    monkeypatch.setattr(importlib.metadata, "entry_points", lambda *, group: [_EntryPoint("addon", addon)])
+
+    assert run_cli(["addon/one", str(root)]) == 0
+    assert (root / "addon.md").is_file()
+
+
+# ---------------------------------------------------------------- python -m simplibs.extractor
+
+def test_the_module_runs_the_same_command(monkeypatch, capsys) -> None:
+    monkeypatch.setattr(sys, "argv", ["simplibs-extractor", "--list-systems"])
+    with pytest.raises(SystemExit) as caught:
+        runpy.run_module("simplibs.extractor", run_name="__main__", alter_sys=True)
+    assert caught.value.code == 0
+    assert "Systems:" in capsys.readouterr().out
+
+
+def test_the_command_runs_in_a_separate_process(root) -> None:
+    """The real thing: a new interpreter, no test helpers, the exit code of the process."""
+    source_folder = Path(simplibs.extractor.__file__).resolve().parents[2]
+    environment = dict(os.environ)
+    environment["PYTHONPATH"] = os.pathsep.join(filter(None, [str(source_folder), environment.get("PYTHONPATH", "")]))
+    environment["NO_COLOR"] = "1"
+
+    completed = subprocess.run(
+        [sys.executable, "-m", "simplibs.extractor", "generic/all", str(root), "-q"],
+        capture_output=True,
+        text=True,
+        env=environment,
+        timeout=120,
+        stdin=subprocess.DEVNULL,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    assert (root / "extraction.md").is_file()
