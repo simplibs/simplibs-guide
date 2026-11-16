@@ -29,12 +29,12 @@ except the package name**, and each part has a template, linked in the table bel
 
 | File | What it is for | Template |
 |---|---|---|
-| `pyproject.toml` (test part) | the `dev` extra, pytest, coverage with the floor, `py.typed` in the wheel | [`pyproject.toml.tmpl`](../../structure/templates/pyproject.toml.tmpl) |
+| `pyproject.toml` (test part) | the `dev` extra, pytest, coverage with the floor, `py.typed` in the wheel | [`pyproject.toml.tmpl`](../../../src/simplibs/guide/templates/files/pyproject.toml.tmpl) |
 | `src/simplibs/<name>/py.typed` | the marker that the package is typed | an empty file |
 | `tests/conftest.py` | shared fixtures, only if needed | [`conftest.py.tmpl`](../templates/conftest.py.tmpl) |
-| `tests/test_public_api.py` | the root's `__all__` | [`test_public_api.py.tmpl`](../templates/test_public_api.py.tmpl) |
-| `tests/test_architecture.py` | the layout rules | [`test_architecture.py.tmpl`](../templates/test_architecture.py.tmpl) |
-| `.github/workflows/tests.yml` | the test run on three systems and four Python versions | [`tests.yml.tmpl`](../../structure/templates/tests.yml.tmpl) |
+| `tests/test_public_api.py` | the root's `__all__` | [`test_public_api.py.tmpl`](../../../src/simplibs/guide/templates/files/test_public_api.py.tmpl) |
+| `tests/test_architecture.py` | the layout rules | [`test_architecture.py.tmpl`](../../../src/simplibs/guide/templates/files/test_architecture.py.tmpl) |
+| `.github/workflows/tests.yml` | the test run on three systems and four Python versions | [`tests.yml.tmpl`](../../../src/simplibs/guide/templates/files/tests.yml.tmpl) |
 | `.gitignore` | keeps coverage and cache files out of the repository | [below](#gitignore) |
 
 [▲ Back to top](#-table-of-contents)
@@ -43,7 +43,7 @@ except the package name**, and each part has a template, linked in the table bel
 
 ## `pyproject.toml`
 
-The test part is the same in every library; only `<name>` changes ([template](../../structure/templates/pyproject.toml.tmpl)):
+The test part is the same in every library; only `<name>` changes ([template](../../../src/simplibs/guide/templates/files/pyproject.toml.tmpl)):
 
 ```toml
 [project.optional-dependencies]
@@ -97,7 +97,7 @@ When the CI matrix gains or loses a Python version, the classifiers (`Programmin
 An empty file `src/simplibs/<name>/py.typed` next to the package's `__init__.py`, plus the `package-data` line above, plus the classifier
 `Typing :: Typed`. Two checks keep it honest:
 
-* **`test_public_api.py`** asserts the file exists next to the package ([template](../templates/test_public_api.py.tmpl));
+* **`test_public_api.py`** asserts the file exists next to the package ([template](../../../src/simplibs/guide/templates/files/test_public_api.py.tmpl));
 * **the built wheel contains it:** `python -m build`, then `python -m zipfile -l dist/*.whl` and look for `py.typed`.
 
 [▲ Back to top](#-table-of-contents)
@@ -135,12 +135,12 @@ The recipe behind each block is in [section_testing_recipes](section_testing_rec
 
 * **`tests/test_public_api.py`** is in **every** library, because every library has a root with an `__all__`. It lists the public names by hand, in
   groups, and checks them ([recipe](section_testing_recipes.md#test_public_apipy-the-one-place-a-user-meets-the-library)).
-  Template: [`test_public_api.py.tmpl`](../templates/test_public_api.py.tmpl); the generator fills in `PACKAGE_NAME`, and `EXPECTED` is written by hand.
+  Template: [`test_public_api.py.tmpl`](../../../src/simplibs/guide/templates/files/test_public_api.py.tmpl); the generator fills in `PACKAGE_NAME`, and `EXPECTED` is written by hand.
   Until it is filled in the test fails, which is the reminder.
 * **`tests/test_architecture.py`** is in **every** library. The **general part** is mandatory: files named after what they define,
   `_DESIGN_NOTES` as the last statement, the mirror of `src/` and `tests/` in both directions. The **layer check** only where the folders are layers
   that import from the left: fill `LAYERS`; with an empty list the test is skipped **with a reason**.
-  Template: [`test_architecture.py.tmpl`](../templates/test_architecture.py.tmpl).
+  Template: [`test_architecture.py.tmpl`](../../../src/simplibs/guide/templates/files/test_architecture.py.tmpl).
 
 [▲ Back to top](#-table-of-contents)
 
@@ -148,7 +148,7 @@ The recipe behind each block is in [section_testing_recipes](section_testing_rec
 
 ## CI: `tests.yml`
 
-The file is `.github/workflows/tests.yml`, and it is **the same in every library**. Template: [`tests.yml.tmpl`](../../structure/templates/tests.yml.tmpl).
+The file is `.github/workflows/tests.yml`, and it is **the same in every library**. Template: [`tests.yml.tmpl`](../../../src/simplibs/guide/templates/files/tests.yml.tmpl).
 
 ```yaml
 name: tests

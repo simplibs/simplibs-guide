@@ -1165,6 +1165,8 @@ still works. The price is that a single library cannot be caught on its own, whi
 a class of the library's own, passed as `exception=`. The categories are in the
 [section](sections/section_code_validation_exceptions.md#which-exception).
 
+*When not:* a library that stands before `exception` (level 00, such as `simplibs-guide`, which has no dependencies at all) defines its own base error with a plain-text message (in `simplibs-guide` it is `GuideError`). The rest of the rules stays: a `raise_…` in `_validations/`, and a message that says what happened and what to do next. *Why:* a tool that sets the other libraries up cannot depend on them.
+
 ### 7.7 `error_name`
 
 Usually `UPPER_SNAKE_CASE`, such as `PARAM_NOT_TYPE_ERROR`. The name is a **code**, not a sentence, and

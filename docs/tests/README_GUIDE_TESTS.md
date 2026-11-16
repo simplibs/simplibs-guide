@@ -52,7 +52,7 @@ A suite written from this guide is delivered as marker batches and verified on t
 | [section_testing_setup](sections/section_testing_setup.md) | `pyproject.toml` (pytest, coverage, `py.typed`), `conftest.py`, `tests.yml`, badges | ✅ |
 | [README_GUIDE_WORKFLOW](../collaboration/README_GUIDE_WORKFLOW.md) | how tests and code are handed over and changed: marker batches, `create_files`, patch scripts | ✅ |
 | [TESTS_BRIEF.md.tmpl](templates/TESTS_BRIEF.md.tmpl) | what the author hands over for a new library, and what comes back | ✅ |
-| [templates/](templates/) | `conftest` (a menu of blocks), `test_public_api`, `test_architecture`; `tests.yml` and the `pyproject` test block are in [structure/templates/](../structure/templates/), `create_files` and `patch` in its [scripts/](../structure/templates/scripts/) | ✅ |
+| [templates/](templates/) | `conftest` (a menu of blocks) and the brief; `test_public_api`, `test_architecture`, `tests.yml` and the `pyproject` test block are among the templates of the skeleton in [src/simplibs/guide/templates/files/](../../src/simplibs/guide/templates/files/), `create_files` in its [scripts/](../../src/simplibs/guide/templates/scripts/) and `patch` in [structure/templates/scripts/](../structure/templates/scripts/) | ✅ |
 
 ---
 
@@ -89,7 +89,7 @@ Rules:
   adding `__init__.py` files.
 * **`conftest.py` lives in the root of `tests/`.** Template: [`templates/conftest.py.tmpl`](templates/conftest.py.tmpl), a **menu of blocks**: copy only the blocks the library needs.
   A library whose tests need nothing shared has no `conftest.py`; do not create an empty one.
-* **`test_public_api.py` and `test_architecture.py` are in every library.** The architecture test's general part (names, design notes, the mirror) is always on; its layer check only where the folders are layers. Templates: [`test_public_api.py.tmpl`](templates/test_public_api.py.tmpl), [`test_architecture.py.tmpl`](templates/test_architecture.py.tmpl); the rest of the setup is in [section_testing_setup](sections/section_testing_setup.md).
+* **`test_public_api.py` and `test_architecture.py` are in every library.** The architecture test's general part (names, design notes, the mirror) is always on; its layer check only where the folders are layers. Templates: [`test_public_api.py.tmpl`](../../src/simplibs/guide/templates/files/test_public_api.py.tmpl), [`test_architecture.py.tmpl`](../../src/simplibs/guide/templates/files/test_architecture.py.tmpl); the rest of the setup is in [section_testing_setup](sections/section_testing_setup.md).
 
 [▲ Back to top](#-table-of-contents)
 

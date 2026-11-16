@@ -56,7 +56,7 @@ A new library is made in **three threads, one after another**. A thread that hol
 |---|---|---|---|---|
 | **1. Code** | the content of `src/simplibs/<IMPORT>/` | the code guide with its three sections and templates; [chapter 2 of the structure guide](structure/README_GUIDE_STRUCTURE.md#2-names-one-name-three-shapes) (the names); the workflow and collaboration guides | [`CODE_BRIEF`](code/templates/CODE_BRIEF.md.tmpl) | the code with its `_DESIGN_NOTES`, handed over |
 | **2. Tests** | the content of `tests/` | the tests guides with their templates; the workflow and collaboration guides; the `src/` of this library | [`TESTS_BRIEF`](tests/templates/TESTS_BRIEF.md.tmpl) | a run with the coverage floor reached |
-| **3. Documentation and upload** | the README, `docs/`, the project files (`pyproject.toml`, `LICENSE`, `.gitignore`, `.gitattributes`, `tests.yml`), the CHANGELOG, a check of all the files, and the upload | the README guides with their templates; the structure guide with its templates and `MANIFEST.toml`; the release guide; the workflow and collaboration guides | [`DOCS_BRIEF`](readme/templates/DOCS_BRIEF.md.tmpl) | the library on PyPI |
+| **3. Documentation and upload** | the README, `docs/`, the project files (`pyproject.toml`, `LICENSE`, `.gitignore`, `.gitattributes`, `tests.yml`), the CHANGELOG, a check of all the files, and the upload | the README guides with their templates; the structure guide, with the templates and `MANIFEST.toml` of `src/simplibs/guide/templates/`; the release guide; the workflow and collaboration guides | [`DOCS_BRIEF`](readme/templates/DOCS_BRIEF.md.tmpl) | the library on PyPI |
 
 **Reviewing an older library** is the case where the whole guide is handed over.
 
@@ -77,11 +77,11 @@ docs/
 ├── code/                           the code guide: sections/, templates/
 ├── tests/                          the tests guides: sections/, templates/
 ├── readme/                         the README guides: templates/, examples/
-├── structure/                      the structure and release guides, MANIFEST.toml, templates/
+├── structure/                      the structure and release guides, templates/scripts/ (the apply script)
 └── collaboration/                  workflow and collaboration, templates/
 ```
 
-Each area keeps the same three kinds of folder: `sections/` (parts of a long guide), `templates/` (files to copy and fill in) and `examples/` (real files as they look). `structure/MANIFEST.toml` says which template becomes which file of a new library.
+Each area keeps the same three kinds of folder: `sections/` (parts of a long guide), `templates/` (files to copy and fill in) and `examples/` (real files as they look). `src/simplibs/guide/templates/MANIFEST.toml` says which template becomes which file of a new library (the templates that the commands read live there, in the wheel; the templates that only the guide reads stay in `templates/` of their area).
 
 [▲ Back to top](#-table-of-contents)
 
@@ -99,7 +99,7 @@ Each area keeps the same three kinds of folder: `sections/` (parts of a long gui
 
 ## Open questions
 
-* **The tools** (`check_docs.py` for the links and anchors, a generator of a new library from `MANIFEST.toml`) are planned in `src/simplibs/guide/`; none exists yet.
+* **The tools** (`check_docs.py` for the links and anchors, a generator of a new library from `MANIFEST.toml`) are planned in `src/simplibs/guide/`; none exists yet. The templates of the skeleton and `MANIFEST.toml`, which the generator reads, already live in `src/simplibs/guide/templates/`.
 * **The numbers** that some guides still quote (how many libraries, how many files) are a snapshot of the libraries at one moment, not a rule.
 
 [▲ Back to top](#-table-of-contents)

@@ -8,7 +8,7 @@ MARKER = re.compile(r"^# >>> (.+?)\s*$", re.MULTILINE)
 
 def create_files() -> None:
     root = Path(__file__).resolve().parent
-    source = root / "markdown_batch.txt"
+    source = root / "_create_files_batch.txt"
 
     text = source.read_text(encoding="utf-8")
     matches = list(MARKER.finditer(text))

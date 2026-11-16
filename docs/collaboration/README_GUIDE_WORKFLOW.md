@@ -50,7 +50,7 @@ A batch is a text file. Every file in it starts with a **marker line**: the char
 | A later batch may contain a path of an earlier one **only on purpose** | it replaces that file; the reply says so |
 | **A batch has a number** and is handed over under its own name: `markdown_batch_01.txt`, `markdown_batch_02.txt`, … | one name for every batch makes each overwrite the last, and the earlier ones are lost (this has happened) |
 
-The script is [`create_files.py.tmpl`](../structure/templates/scripts/create_files.py.tmpl): the author's script plus a few safeguards. It takes the batch file **on the command line** (`BATCH_FILE` at its top is only the default),
+The script is [`create_files.py.tmpl`](../../src/simplibs/guide/templates/scripts/create_files.py.tmpl): the author's script plus a few safeguards. It takes the batch file **on the command line** (`BATCH_FILE` at its top is only the default),
 **checks every path first and writes only then**, and prints `Created` or `Overwritten` for each file, so an overwrite is visible. `--dry-run` lists what would be created or overwritten and writes nothing. An empty content makes an empty file (for `py.typed`), and any other content ends with one newline.
 
 A batch can carry **non-file things too**: an apply script is a file in the batch (`apply_tests_4.py`) and the author runs it after creating the files.

@@ -3,7 +3,7 @@ import re
 from pathlib import Path
 
 
-BATCH_FILE = "batch.txt"                           # the default batch, next to this script; a name on the command line wins
+BATCH_FILE = "_create_files_batch.txt"             # the default batch, next to this script; a name on the command line wins
 ALLOWED_ROOTS: tuple[str, ...] = ()                # e.g. ("src", "tests"); empty means any first folder
 
 MARKER = re.compile(r"^# >>> (.+?)[ \t]*$", re.MULTILINE)

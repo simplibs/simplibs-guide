@@ -1,0 +1,94 @@
+# MANIFEST of the templates: which template becomes which file of a new library, and how.
+# The sources are paths relative to this folder, `src/simplibs/guide/templates/`, which is part of the wheel: the commands find the templates after `pip install`. A target may contain tokens.
+# Rules and reasons: docs/structure/README_GUIDE_STRUCTURE.md.
+
+# The tokens between two @@ signs. They are the only things the generator fills in; everything else is written by the author.
+[tokens]
+NAME = "the part of the name after `simplibs-`, with hyphens (extractor-python)"
+IMPORT = "NAME with the hyphens turned into underscores (extractor_python): the folder and the import name"
+UPPER = "IMPORT in upper case (EXTRACTOR_PYTHON): the prefix of error names and of the helper READMEs"
+YEAR = "the year the generator runs in (a later year of the first release is set by hand, and the check reports the difference)"
+ABOUT = "the whole content of files/ABOUT_SIMPLIBS.md.tmpl, unchanged"
+
+# kind: copy   = the target is the template, byte for byte
+#       tokens = the tokens are filled in, nothing is left for the author
+#       fill   = the tokens are filled in, and every TODO(simplibs) is left for the author
+#       empty  = the target is an empty file and there is no source
+# status = "pending" (an optional key): the template is not written yet, and the generator skips the entry until the key is removed.
+# [[folder]] = a folder that the generator makes although no file of the manifest lies in it (git stores no empty folder).
+# Not listed on purpose: docs/tests/templates/conftest.py.tmpl is a menu of blocks to copy from, not a file every library has (see section_testing_setup.md); docs/structure/templates/scripts/patch.py.tmpl is not copied into a library (it is the template of the apply scripts that the assistant writes).
+
+[[template]]
+source = "files/.gitignore.tmpl"
+target = ".gitignore"
+kind = "copy"
+
+[[template]]
+source = "files/.gitattributes.tmpl"
+target = ".gitattributes"
+kind = "copy"
+
+[[template]]
+source = "files/LICENSE.tmpl"
+target = "LICENSE"
+kind = "tokens"
+
+[[template]]
+source = "files/tests.yml.tmpl"
+target = ".github/workflows/tests.yml"
+kind = "copy"
+
+[[template]]
+source = "files/pyproject.toml.tmpl"
+target = "pyproject.toml"
+kind = "fill"
+
+[[template]]
+source = "files/CHANGELOG.md.tmpl"
+target = "CHANGELOG.md"
+kind = "fill"
+
+[[template]]
+source = "files/README_MAIN.md.tmpl"
+target = "README.md"
+kind = "fill"
+
+[[template]]
+source = "files/__init__.py.tmpl"
+target = "src/simplibs/@@IMPORT@@/__init__.py"
+kind = "fill"
+
+[[template]]
+target = "src/simplibs/@@IMPORT@@/py.typed"
+kind = "empty"
+
+[[template]]
+source = "files/test_public_api.py.tmpl"
+target = "tests/test_public_api.py"
+kind = "fill"
+
+[[template]]
+source = "files/test_architecture.py.tmpl"
+target = "tests/test_architecture.py"
+kind = "fill"
+
+[[template]]
+source = "scripts/create_files.py.tmpl"
+target = "_create_files.py"
+kind = "copy"
+
+[[template]]
+target = "_create_files_batch.txt"
+kind = "empty"
+
+[[template]]
+source = "scripts/create_code_zip.py.tmpl"
+target = "__DOC__/_tools/_create_code_zip.py"
+kind = "copy"
+status = "pending"
+
+[[folder]]
+target = "docs"
+
+[[folder]]
+target = "__DOC__/_tools"

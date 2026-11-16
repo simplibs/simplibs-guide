@@ -1,0 +1,468 @@
+# Dotaz:
+
+Ahojky :-)
+
+Nahraji ti zde nějaké soubory a zítra nad nimi budeme pracovat :-)
+A ted ynahrávám ti je dnes tak aby se do zítra stačil znovu obnovit ktrredit který se vypotřebuje na jejich nahrátí, a tedy zítra jsme mohli o oto více dělat :-)
+1) Zip s docs z knihovny k guide pro můj simplibs knihovnáí mikrosystém:
+file:/G:/!!!PYTHON/simplibs/LIBS/00-02__GUIDE/simplibs-guide/docs/docs.zip
+
+2) První dotaz a dopověď z minulého vlákna:
+file:/G:/!!!PYTHON/simplibs/LIBS/00-02__GUIDE/simplibs-guide/_guide/09_final4_src/tests/chat.md
+
+3) assert funkce které jsi tam po mě chtěl:
+file:/G:/!!!PYTHON/simplibs/LIBS/00-02__GUIDE/simplibs-guide/_guide/09_final4_src/tests/asserts.zip
+
+A zip s testy pro poslední knihovnu kde e část  nich použita:
+file:/G:/!!!PYTHON/simplibs/LIBS/03-05__EXTRACTOR_HTML/simplibs-extractor-html/tests/tests.zip
+
+
+A tedy zítra pak budeme pracovat na té části pro tyto asserty, takže dneska veškerý kredit použij na načtení těch podkladů - ideálně asi začni tím md souborem kde je přepis prvního dotazu z minulého vlákna z ktrého pochopíš o co jde :-) A ted dy zde řešíme jen tu část s asserty a tedy pokud můžeš si to vše zmapovat a napsat co vše bude potřeba odemě ještě odat a pak i vytvořit plán cesty  - tedy kroky pro toto vlákno a tuto část :-)
+
+# Claude:
+
+Začnu tím, že se podívám, jak se zipy správně číst, a pak je rozbalím a zmapuju.
+
+Čtu zip s assert funkcemi: profily jsem dočetl, `assert_action` rodinu právě také, teď jdu na README k actions, rules a validate. Pak přijdou exception, object a testy z HTML add-onu.
+
+Zbývá projít, jak testy z HTML add-onu asserty používají, a ověřit, co v zipech chybí. Pak napíšu mapu a plán.
+
+Hotovo, načetl jsem všechno, co k assert funkcím potřebuju. Čtení jsem měl zaměřené jen na assert funkce: z `docs.zip` jsem otevřel jen `section_testing_tools`, `README_GUIDE_TESTS` a `section_testing_setup`. Z README u objektů a exceptions jsem četl přehledy a signatury, ne každý řádek.
+
+## Co v podkladech je
+
+| Zdroj | Obsah | Použitelnost |
+|---|---|---|
+| `assert_profile` + 3 čepele | **kód i README** (`README_EXTRACTOR_TESTING.md`, 35 kB) | úplné |
+| `assert_action`, `assert_action_alias` + 4 čepele | **kód i oba README** | úplné |
+| `assert_type_contract`, `assert_type_validate_call_integration`, `assert_validate_wrapper` | **kód i 3 README** | úplné |
+| `simplibs-exception/testing` | celý kód včetně `asserts/`, `orchestrators/`, `tools/` a všech README | úplné |
+| `assert_rule_contract` + 6 čepelí | **jen README a testy nástroje** (`test_assert_rule_*.py`), **kód chybí** | částečné |
+| `simplibs-object/testing` | **jen 4 README a testy nástroje** (`testing_object/…`), **kód chybí** | částečné |
+| `assert_pattern` (regex) | **nic**, ani kód, ani README | chybí |
+| `assert_round_trip` (serialize) | **nic**, ani kód, ani README | chybí |
+| `tests.zip` | skutečné použití: `assert_profile` ×13, `assert_action` ×8, `assert_rule_contract` ×9, `assert_exception_function` ×1 | jen pro 4 nástroje |
+
+Pro `assert_type_contract`, `assert_validate_wrapper`, `assert_exception_class`, objekty, `assert_pattern` a `assert_round_trip` tedy nemám žádný skutečný test, jen ukázky v README.
+
+## Co jsem při čtení našel
+
+**Karta `assert_profile` je zastaralá.**
+- Karta i „Open questions“ tvrdí, že nástroj nemá README. Přitom existuje `README_EXTRACTOR_TESTING.md`.
+- Z README kartě chybí:
+  - chyba testu (cesta v obou seznamech, přípona `"*"` nebo `".PY"`) se vyhodí hned jako `AssertionError`, ne jako selhaný subtest;
+  - `unchanged_suffixes` ptá se `steps_for(...) is None`, takže pár „text = výsledek“ ho nenahradí;
+  - `cover_all_suffixes` u fallbacku `"*"` chce příponu, kterou nezná žádný klíč (např. `.xyz`);
+  - tabulka „co to nedělá“ (registrace, `warns`, běh nad soubory).
+- Z tabulky „Where the tools differ“ chybí řádek pro `assert_profile`.
+
+**Verbose × „vidím všechny chyby“.**
+README profilu zdůrazňuje, že jeden běh ukáže všechno, co je špatně. Naše výchozí `verbose=False` (C3) ale zastaví na prvním selhání. Všech 13 profilových testů z HTML add-onu proto tuhle hlavní výhodu nevyužívá. Společný kontrakt v kartách říká „first failing check stops it“, což platí jen pro `verbose=False`. Je to rozhodnutí k potvrzení: buď to v kartách pojmenovat a nechat, nebo pro velké datové tabulky doporučit `verbose=True`.
+
+**Odkazy v kartách se neshodují s názvy souborů v zipu.**
+
+| Karta odkazuje na | V zipu je |
+|---|---|
+| `README_ASSERT_TYPE_CONTRACT.md` | `README_ASSERTS_TYPE_CONTRACT.md` |
+| `README_ASSERT_TYPE_VALIDATE_CALL_INTEGRATION.md` | `README_ASSERTS_TYPE_VALIDATE_CALL_INTEGRATION.md` |
+| `README_TESTING_ASSERTS_VALIDATE_WRAPPER.md` | `README_ASSERTS_VALIDATE_WARPER.md` (překlep „WARPER“) |
+
+Nevím, jestli se v repozitářích soubory jmenují jako v zipu. Je potřeba ověřit na GitHubu. V zipu se také srazily dva `README_BULK_TEST.md` (objektový a exception).
+
+**Pasti z kódu, které karty nemají.**
+- `assert_action`
+  - Async se spouští přes `asyncio.run`, takže nástroj nejde volat z testu, který už běží v event loopu (pytest-asyncio).
+  - Akce bez `use_validations` spadne na `deep_check` (chybí `_input_type`), takže má dostat `deep_check=False`. Karta zmiňuje jen řetězce presetů.
+  - Chybějící `expected_outputs` vyhodí `ValueError`, ne `AssertionError`.
+- `assert_action_alias` volá `alias.__name__`. Pro objekt bez `__name__` (instance akce, `partial`) spadne s `AttributeError`. Jako jediný z rodiny nepoužívá `maybe_subtest` a prefix skládá jinak.
+- `assert_type_contract` nepředává `expected_description` ani `rule_factory`. Popis typu se tedy nedá pinnout a konstruktor guard nejde otestovat, a karta to neříká.
+- `assert_exception_class` má parametry `exact_match`, `startswith`, `verbose_constructor` a vrací vytvořenou instanci. Karta zmiňuje jen `expected_parents` a `deep_check`.
+- `maybe_subtest`, `Kwargs`, `FuncCase` a atomické `assert_class_*`, `assert_function_*`, `assert_exception_fields` v katalogu nejsou. `maybe_subtest` přitom používají všechny ostatní nástroje, takže stojí za zmínku.
+
+**Co je v kartách v pořádku.** Tabulka rozdílů mezi nástroji, `ParamError` × `ValidationError` u konstruktoru, `deep_check` default u `exceptions_bulk_test` a formát `invalid_init_params` odpovídají kódu.
+
+## Co po tobě budu potřebovat
+
+**Nutné (dnes tam nic není):**
+1. Složka `testing/` ze `simplibs-regex`, tedy kód `assert_pattern` a `README_REGEX_TESTING.md`, plus 1–2 skutečné testy s `flags=` a `finds=`.
+2. Složka `testing/` ze `simplibs-serialize`, tedy kód `assert_round_trip` a `README_SERIALIZE_TESTING.md`, plus 1–2 skutečné testy (ideálně jeden s `register_type` a fixturou s `unregister_type`).
+
+**Důležité:**
+3. Kód `assert_rule_contract.py` a jeho 6 čepelí (`assert_rule_is_valid`, `_validate`, `_build_exception`, `_describe`, `_slots`, `_param_error`). Je to nejpoužívanější nástroj a chci ověřit README proti kódu a přečíst `_DESIGN_NOTES`. Samotné README stačí na kartu, ne na ověření pastí.
+4. Po jednom skutečném testu pro `assert_type_contract` (nejlépe z `simplibs-types` se seznamem v `expected_error_name`), `assert_validate_wrapper` a `assert_exception_class`.
+5. Kód `simplibs-object/testing` (`assert_simple_object`, `assert_simple_mixin`, `bulk_test`, `containers/`) a 2–3 skutečné testy z loggeru. README mám, takže bez kódu mohu napsat kartu, jen neověřím pasti.
+
+**Dobré mít:** `__init__.py` ze `testing/` všech knihoven (co se exportuje odkud, třeba `assert_pattern` se z `simplibs.regex` neimportuje) a výpis `pyproject.toml` sekce `[dev]` s `pytest>=9`.
+
+Doporučuji poslat to po skupinách, ať se čtení vejde do jednoho vlákna: nejdřív body 1 a 2, pak 3 a 4, nakonec 5.
+
+## Plán vlákna
+
+1. **Rozhodnutí před psaním.** Kolik detailu mají karty mít, čepele jako řádky v tabulce nebo vlastní karty, a verbose výchozí (viz výše).
+2. **Opravy bez nových podkladů.** Karta `assert_profile` (README existuje, tabulka rozdílů, past s `verbose`), oprava odkazů v kartách, past `asyncio.run`, `deep_check` u akcí bez validací, `__name__` u aliasů, `assert_type_contract` bez popisu a konstruktoru, parametry `assert_exception_class`.
+3. **Nové karty podle dodaných podkladů:** `assert_pattern` a `assert_round_trip` (po dodání bodů 1 a 2).
+4. **`assert_rule_contract`:** ověřit kartu proti kódu (po bodu 3) a doplnit tabulku čepelí.
+5. **Objektová rodina** (po bodě 5) a případně **toolkit exception** (`maybe_subtest`, `Kwargs`, `FuncCase`, atomické asserty) jako krátká sekce.
+6. **Krátká sekce „Čepele a atomické asserty“** s tabulkou, kdy volat čepel samostatně (`assert_profile_selection` je dobrý příklad).
+7. **Dodání:** úpravy `section_testing_tools.md` a `README_GUIDE_TESTS.md` jako `apply_*.py`, podle vašeho zvyku.
+
+Pořadí 2 a 3 můžeme v dalším vlákně obrátit, pokud pošleš podklady hned.
+
+Je ještě něco, na co se mám při příštím čtení soustředit víc? A potvrzuješ, že chceš v kartách řešit i čepele, nebo jen orchestrátory?
+
+# Dotaz:
+
+Super a díky :-)
+
+a tedy pro mě je nový den a tedy můžeme na první krok, kde píšeš rozhodnutí před psaním - a tedy poprosil bych tě zda by jsi mi každou otázku kterou máš mohl napsat, vždy i s možnostmi které připadají v úvahu, jejich případné klady a zápory, a pak co by jsi mi doporučil a proč :-)
+
+# Claude:
+
+Dobré ráno! Rozhodnutí mám sedm, seřazená tak, jak na sobě závisí. U každého jsou možnosti s klady a zápory a moje doporučení.
+
+## 1. Jak podrobné mají karty být
+
+Dnes má karta: *Tests / Use when / Not for / příklad / Watch for / odkaz na README*. Parametry v ní záměrně nejsou, protože je vlastní README knihovny.
+
+| Možnost | Klady | Zápory |
+|---|---|---|
+| **A. Zůstat u dnešní hloubky** | Karty jsou krátké a jednotné. Pravidlo „guide vlastní *kdy a jak*, README parametry“ zůstává čisté. | Pro `assert_pattern` a `assert_round_trip` bez README by nikdo nenašel, co volat. |
+| **B. Přidat tabulku parametrů ke všem** | Karta je samostatná. | Dvě místa pravdy, parametry se rozejdou s README (u akcí už mají pět klíčových slov víc, než karta zmiňuje). |
+| **C. Hybrid:** A, a navíc u každé karty krátká tabulka „co nástroj kontroluje / jak se jmenují subtesty / co hlásí při chybě“ | Přidává to, co README často nemá a co potřebuje ten, kdo čte report testů. Parametry zůstávají v README. | Karty povyrostou asi o třetinu. |
+
+**Doporučuji C.** README profilu už tuhle informaci má (jména subtestů, texty chyb) a při čtení reportu je to nejužitečnější. Guide ji tak nezduplikuje, jen ukáže, jak ji číst.
+
+## 2. Čepele: řádky tabulky, vlastní karty, nebo samostatná sekce
+
+Čepele jsou malé nástroje pod orchestrátorem (`assert_profile_selection`, `assert_action_raises`, `assert_rule_is_valid` a další).
+
+| Možnost | Klady | Zápory |
+|---|---|---|
+| **A. Tabulka čepelí v kartě orchestrátoru** (jméno, co kontroluje, kdy ho volat samostatně) | Čtenář vidí vše na jednom místě. Odpovídá tomu, jak to dělají README. | Karta u `assert_rule_contract` (6 čepelí) bude dlouhá. |
+| **B. Každá čepel vlastní karta** | Úplné. | Katalog naroste o 20+ karet, které skoro nikdo nepoužije samostatně. |
+| **C. Zvláštní sekce „Čepele“ na konci katalogu** | Karty orchestrátorů zůstanou krátké. | Čtenář musí skákat mezi dvěma místy. |
+
+**Doporučuji A, ale jen pro čepele, které dává smysl volat samostatně.** Jsou to hlavně `assert_profile_selection` (test jen výběru souborů) a `assert_type_validate_call_integration` (jen zapojení do `@validate_call`). Ostatní čepele se jen vyjmenují v jedné větě. Dovolí nám to u `assert_action` psát, že `assert_action_construction` opravdu běží, jen když zadáš `action_class` a `invalid_init_params`.
+
+## 3. Výchozí `verbose`
+
+Dnes máme `verbose=False` (C3). README profilu přitom zdůrazňuje, že jeden běh ukáže všechny chyby profilu, což platí jen s `verbose=True`. S `False` se zastaví první selhání.
+
+| Možnost | Klady | Zápory |
+|---|---|---|
+| **A. Beze změny: vždy `verbose=False`** | Jednotné, krátké zprávy, rychlejší běh. Už to tak mají všechny testy z pilotů. | U velkých datových tabulek (profily, `invalid_values` se 10 hodnotami) se opravuje po jedné chybě. |
+| **B. Vždy `verbose=True`** | Vidíš všechno najednou. | Spousta subtestů v reportu. Spadne-li něco hned, report je nepřehledný. Mění se konvence C3, tedy všechny testy. |
+| **C. `False` jako výchozí, `True` doporučený pro velké datové tabulky a při ladění** | Zachová C3 a využije hlavní přednost nástrojů tam, kde pomůže. | Je to výjimka, kterou si čtenář musí pamatovat. |
+
+**Doporučuji C.** Nechceš měnit už zavedenou konvenci, ale zapsat ji s výhradou: po prvním selhání nasaď `verbose=True`, uvidíš všechno naráz. Tím se ukáže, že `False` je volba, ne omezení nástroje.
+
+## 4. Co s pastmi, které jsou spíš chyby nebo zvláštnosti nástrojů
+
+Šlo by o tyto: `asyncio.run` nejde z už běžícího event loopu, `assert_action_alias` volá `alias.__name__`, `assert_type_contract` nepředává `expected_description` ani `rule_factory`, `assert_action_io_types` selže pro akci bez validací.
+
+| Možnost | Klady | Zápory |
+|---|---|---|
+| **A. Všechno zapsat do guidu jako past** | Čtenář se vyhne chybě hned. | Guide pak popisuje chyby, které jednou opravíš v kódu. Dokumentace zastará. |
+| **B. Nic nepsat, opravit v kódu** | Guide zůstane čistý. | Než to opravíš, na to někdo narazí (jako v pilotech). |
+| **C. Rozdělit:** do guidu jen pasti, které se nemění (design rozhodnutí, např. akce bez validací patří na `deep_check=False`), ostatní do seznamu úprav kódu | Guide nelže a nic neuteče. | Vyžaduje jedno rozhodnutí u každé pasti. |
+
+**Doporučuji C.** Rozdělení navrhnu já, ty jen potvrdíš. Podle mého by do kódu patřily: `__name__` u aliasu (stačí `getattr` s náhradou), pinování `expected_description` u typů (je to jedna řádka) a podpora běžícího loopu. Do guidu by šla jen `deep_check=False` u akcí bez validací a to, že async test se nedá spustit z async testu.
+
+## 5. Kde mají být atomické asserty a toolkit z `simplibs-exception`
+
+Jde o `maybe_subtest`, `Kwargs`, `FuncCase`, `assert_class_*`, `assert_function_*`, `assert_exception_fields`. Tyto nástroje se v testech používají nebo používají vnitřně, ale katalog je dnes nezná.
+
+| Možnost | Klady | Zápory |
+|---|---|---|
+| **A. Do `section_testing_tools`, krátká sekce na konci** | Všechno o nástrojích je na jednom místě. | Soubor má už dnes 20 kB. |
+| **B. Samostatný soubor `section_testing_toolkit.md`** | Katalog zůstane čitelný. Dá se linkovat z `README_GUIDE_EXCEPTION_FUNCTION`. | Nový soubor, nový odkaz z README guide. |
+| **C. Jen odkaz na README knihovny, bez vlastní sekce** | Nic nepřibývá. | Zůstane mezera, `maybe_subtest` se objeví v testech a nikdo neví, co to je. |
+
+**Doporučuji A, ale jen krátce:** tabulka s pěti řádky (nástroj, k čemu, kdy se používá přímo) a odkaz. `maybe_subtest` potřebuje člověk, který píše **vlastní** asserty, a to je téma pro „guide pro tvorbu nového nástroje“, který je v open questions. Důkladnější rozpracování tam patří, ne sem.
+
+## 6. Datové tabulky v testech: konstanty na úrovni modulu
+
+V `tests.zip` mají všech 13 profilových testů stejný tvar: `INCLUDED`, `EXCLUDED` a `STEP_CASES` jako konstanty nad funkcí a samotné volání je krátké. Karta z CSS pilotu má všechno inline v jednom volání.
+
+| Možnost | Klady | Zápory |
+|---|---|---|
+| **A. Příklad zůstane inline** | Kratší, vidíš celé volání naráz. | U skutečných profilů je volání na 30 řádků a špatně se čte. |
+| **B. Příklad s konstantami nad funkcí a komentář k formátu dat** | Odpovídá reálným testům. Konstanty jsou čitelná dokumentace (viz `INCLUDED` v `test_JINJA_CLEAN`). | Příklad je delší. |
+| **C. Obojí:** inline pro malé, konstanty pro velké | Pokrývá všechny případy. | Čtenář má dvě varianty. |
+
+**Doporučuji C** s jednoduchým pravidlem: pokud tabulka přesáhne zhruba osm řádků, vyndej ji do konstanty. Funguje i pro `assert_rule_contract` s dlouhými `invalid_values`, kde to dnes děláme (`TAKEN`/`LEFT_OUT` v `test_DOT_NAME`).
+
+## 7. Jak označit karty bez skutečného testu
+
+Pro `assert_type_contract`, `assert_validate_wrapper`, `assert_exception_class`, objekty, `assert_pattern` a `assert_round_trip` zatím nemám skutečné testy z pilotů. Karty budou vycházet z README a kódu.
+
+| Možnost | Klady | Zápory |
+|---|---|---|
+| **A. Označit štítkem** (např. *potvrzeno během / ze zdroje*) | Čtenář ví, čemu věřit. Navazuje na dnešní „*unused so far*“. | Štítky je třeba udržovat. |
+| **B. Neoznačovat** | Karty vypadají stejně. | Neověřená karta vypadá jako ověřená. |
+| **C. Označit jen u neověřených** | Minimum práce. | Čtenář si musí domyslet, že ostatní ověřené jsou. |
+
+**Doporučuji A**, ale v jednotném tvaru, který už máš: hlavička souboru „*Described from their code, READMEs and real tests*“ doplněná u každé karty jednou větou *„Confirmed by: pilot CSS, HTML add-on“* nebo *„From the code and README only“*. Jakmile pošleš skutečné testy, štítek se změní bez zásahu do zbytku karty.
+
+## Souhrn doporučení
+
+| # | Rozhodnutí | Doporučení |
+|---|---|---|
+| 1 | Hloubka karet | **C**, hybrid s tabulkou subtestů a hlášek |
+| 2 | Čepele | **A**, tabulka v kartě, samostatně jen ty užitečné |
+| 3 | `verbose` | **C**, `False` výchozí, `True` pro velké tabulky a ladění |
+| 4 | Pasti × chyby | **C**, rozdělit: design do guidu, chyby do seznamu pro kód |
+| 5 | Toolkit z exception | **A**, krátká tabulka na konci katalogu |
+| 6 | Datové tabulky | **C**, inline malé, konstanty velké |
+| 7 | Štítek důvěry | **A**, jedna věta u každé karty |
+
+Napiš, kde souhlasíš a kde chceš jinak, a pak napíšu návrh oprav z kroku 2 plánu. Případně jen odepiš „vše podle doporučení“ a rovnou začnu. Ještě bych si od tebe potřeboval ověřit jedno: **jak se dnes soubory README opravdu jmenují v repozitářích** (viz neshodné odkazy z včerejška), ať karty neodkazují na neexistující stránky.
+
+# Dotaz:
+
+Super a tedy kromě 4 bodu (pasti a chyby) souhlas se všemi ostatními - tedy s tím jaké navrhuješ řešení - a tedy to čím bych začel je že se zaměříme na přepis všech chyb v assertech - a edy představoval bych si to tak, že mi vždy jen uvedeš cestu, kde daný assert leří - nebo alespoň jeho knihovnu a přepíšeš mi ho do správně podoby tak aby byl konzistentí a bez případných chyb - přeci jenom vznikaly samostatně a odděleně takže je dobré nad nimi udělat takovouto auditní kontrolu a opravu tak aby byli všechny v pořádku a správné.
+
+s tím že mi tedy přepisuj jen ty které je potřeba měnit.
+
+a tedy tím zísskám soubory ve správné podobě, které si pak rosdistribuji do jednotlivých knbhioven a rovnou jim pak upravím i jejich readme podle změn - takže readme řešit nemusíš a ted yjen mi vytvoř dávku pro create_files, která mi do jednoho soubory - třeba new_asserts všechny soubory vytvoří a bvytvoří mi i tabulku kde bude uvedeno do kterých knihoven patří a co se vše měnilo - a já pak tyto soubory rosdistribuji a podle popisu změn nechám upravit i readme - tedy toto už nebude dělat zde, ale v novém vláknu  - a zde jen budeme vědět e tento problém reálně už neexistuje - a ted ynebudem ho muset nějak polovičatě řešit :-)
+
+A ted ypokud souhlasíš vytvoř mi banch textový soubor který by mi vytvořil všechny nové assert funkce včetně jejích desing notes, tak abych s nima jen mohl pak přepsat ty původní - a tedy po tomto kroku pak budeme pokračovat podle našeho plánu zde a distribuci do knihoven si pořeším v jiném vláknu :-)
+
+s tím že kdyby jsi ode mě pro to potřeboval ještě nějaké kody tak napiš :-)
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+

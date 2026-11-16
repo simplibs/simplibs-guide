@@ -39,7 +39,7 @@ U každého bloku: otázky, moje doporučení, a na konci řádek **Rozhodnuto**
 * Chování na neprázdné složce: `--force`, `--dry-run`, nikdy nepřepsat bez dotazu. `git init` jen na požádání, `.venv` nikdy.
 * Rok v `LICENSE`: rok spuštění, nebo rok prvního vydání (otevřené v kap. 9 `STRUCTURE`)?
 
-**Rozhodnuto ✅:** jméno z názvu aktuální složky, volitelný argument ho přebije, před zápisem se ukážou odvozená jména a čeká se na potvrzení. Žádné dotazy v 0.1.0, vše zůstává `TODO(simplibs)`. Existující soubory se přeskočí, přepíše je jen `--force`; `--dry-run` jen vypíše. `.venv` ani `.git` se nevytvářejí, žádný `git init`. Rok v `LICENSE` = rok spuštění; kontrola upozorní, když se liší od roku v nadpisu `CHANGELOG`.
+**Rozhodnuto ✅:** jméno knihovny je vždy jméno její složky (žádný argument, který by ho měnil; 🟡 čeká na potvrzení autora, skript 23), volitelná cesta ke složce (výchozí aktuální); před zápisem se ukážou odvozená jména a čeká se na potvrzení (`--yes` ho přeskočí). Žádné dotazy v 0.1.0, vše zůstává `TODO(simplibs)`. Existující soubory se přeskočí, přepíše je jen `--force`; `--dry-run` jen vypíše. `.venv` ani `.git` se nevytvářejí, žádný `git init`. Rok v `LICENSE` = rok spuštění; kontrola upozorní, když se liší od roku v nadpisu `CHANGELOG`.
 
 ### C. Pracovní soubory v kořeni
 

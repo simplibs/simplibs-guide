@@ -845,145 +845,509 @@ Chceš nejdřív skript spustit a poslat mi výpis, nebo se mám mezitím pustit
 
 # Dotaz:
 
+Super a díky moc :-)
 
+A ted ypro mě je už nový den a teprve budu snídat, tak, klidně zatím pokračuj, a já až se nasnídám, tak to spustím a dám vědět jak to dopadlo - ale tak nějak ať s něčím začneme a mám tak i časové razítko pro obnovení kreditu, až se nám vyčerpá :-)
 
 # Claude:
 
+Tak ať se ti dobře snídá :-) Než napíšu první kód, přečtu si z guide kódu kapitoly o rozvržení souborů, funkcích, docstringu a chybách a podívám se na šablony, aby kód seděl na tvůj standard.
 
+Pokračuju kapitolami o importech, funkcích a chybách.
+
+Zatím čtu guide kódu, který musí nový kód dodržet. Cestou jsem našel poškozené importy v `docs/code/templates/init.py.tmpl`, takže se na ně podívám přesněji.
+
+Teď píšu první dávku kódu: chybu `GuideError` a odvození jmen knihovny (`NAME`, `IMPORT`, `UPPER`). Je to nejmenší samostatný kus, na kterém se vyzkouší celý styl guide kódu.
+
+Mezitím jsem udělal dvě věci, ať máš po snídani na čem navázat: první kousek kódu a opravu jedné chyby v šabloně. Nic z toho jsem zatím nepustil na tvé složce.
+
+## Oprava `init.py.tmpl` (skript 22)
+
+V `docs/code/templates/init.py.tmpl` byly tři řádky `from .<něco> import …` rozdělené na dva a začínaly `from src.simplibs.guide.templates.code`. Vypadá to jako následek přejmenování složky v IDE, a bylo to už v zipu. Skript `apply_fix_22.py` je opraví. Zkoušel jsem `--dry-run`, ostrý běh i druhý běh na kopii. Spouští se stejně jako skript 21 z kořene repozitáře, nejdřív s `--dry-run`. Pořadí je 21, pak 22.
+
+## První dávka kódu (`scaffold_batch_03.txt`, 14 souborů)
+
+* **`errors/`:** `GuideError`, tedy vlastní chyba knihovny s prostým textem (co se stalo, hodnota, co se čekalo, jak opravit) a pomocník `build_error_message`.
+* **`logic/names/`:** `derive_name_tokens("simplibs-extractor-html")` vrátí `NAME`, `IMPORT` a `UPPER`. Kontroluje prefix, tvar jména a Python klíčová slova. Rychlá cesta je řetěz podmínek a podrobné `validate_…` a tři `raise_…` se pustí jen při chybě.
+
+Soubory jsou psané podle guide kódu: jedna věc v souboru, číslované kroky, kotvy v importech, `_DESIGN_NOTES`, `__init__` s tabulkou komponent. Rozbalil jsem je na kopii přes `_create_files.py`. Vyzkoušel jsem dobrá jména (`simplibs-extractor-html`, `simplibs-guide`) i devět špatných a každá skončila správnou chybou s radou. Strukturu (název souboru = jeho obsah, `_DESIGN_NOTES`) jsem zkontroloval skriptem. Testy ještě nejsou a `__init__.py` kořene doplníme, až budou všechny exporty známé.
+
+## Jak to zkusit
+
+1. Spusť skript 21 a pak 22 (obojí nejdřív `--dry-run`).
+2. Dávku rozbal pomocí `create_files`: `python create_files.py scaffold_batch_03.txt --dry-run`, potom bez přepínače.
+
+Do plánu jsem připsal návrh rozvržení zbytku kódu (`manifest/`, `scaffold/`, `check/`, `cli/`) jako 🟡, který se upřesní při psaní. Další krok je doména `manifest`: čtení `MANIFEST.toml` a nalezení šablon v balíčku.
+
+Jedna věc k rozhodnutí, až budeš u počítače: argument příkazu `new`, který přebíjí jméno složky, má být celé jméno `simplibs-extractor-html` (jak jsem ho zatím napsal do chyb), nebo jen `extractor-html`?
 
 # Dotaz:
 
+Super a díky moc :-)
 
+A ted nnyí už se pouštím do práce :-)
+
+A ted yzd je neprve výstup z apply_src_21.py:
+---
+G:\!!!PYTHON\simplibs\LIBS\00-02__GUIDE\simplibs-guide\.venv\Scripts\python.exe G:\!!!PYTHON\simplibs\LIBS\00-02__GUIDE\simplibs-guide\apply_src_21.py 
+docs/structure/README_GUIDE_STRUCTURE.md: 13 done, 0 already applied
+docs/code/README_GUIDE_CODE.md: 1 done, 0 already applied
+docs/README_GUIDE.md: 4 done, 0 already applied
+docs/tests/README_GUIDE_TESTS.md: 1 done, 0 already applied
+docs/readme/templates/DOCS_BRIEF.md.tmpl: 1 done, 0 already applied
+src/simplibs/guide/templates/files/.gitignore.tmpl: 1 done, 0 already applied
+src/simplibs/guide/templates/scripts/create_files.py.tmpl: 1 done, 0 already applied
+src/simplibs/guide/templates/MANIFEST.toml: 17 done, 0 already applied
+docs/collaboration/README_GUIDE_WORKFLOW.md: 1 links pointed at the new place
+docs/readme/README_GUIDE_MAIN_README.md: 3 links pointed at the new place
+docs/structure/README_GUIDE_STRUCTURE.md: 11 links pointed at the new place
+docs/tests/README_GUIDE_TESTS.md: 2 links pointed at the new place
+docs/tests/sections/section_testing_recipes.md: 2 links pointed at the new place
+docs/tests/sections/section_testing_setup.md: 9 links pointed at the new place
+Move: docs/structure/MANIFEST.toml -> src/simplibs/guide/templates/MANIFEST.toml
+Move: docs/structure/templates/.gitignore.tmpl -> src/simplibs/guide/templates/files/.gitignore.tmpl
+Move: docs/structure/templates/.gitattributes.tmpl -> src/simplibs/guide/templates/files/.gitattributes.tmpl
+Move: docs/structure/templates/LICENSE.tmpl -> src/simplibs/guide/templates/files/LICENSE.tmpl
+Move: docs/structure/templates/tests.yml.tmpl -> src/simplibs/guide/templates/files/tests.yml.tmpl
+Move: docs/structure/templates/pyproject.toml.tmpl -> src/simplibs/guide/templates/files/pyproject.toml.tmpl
+Move: docs/structure/templates/CHANGELOG.md.tmpl -> src/simplibs/guide/templates/files/CHANGELOG.md.tmpl
+Move: docs/structure/templates/__init__.py.tmpl -> src/simplibs/guide/templates/files/__init__.py.tmpl
+Move: docs/readme/templates/main_readmes/README_MAIN.md.tmpl -> src/simplibs/guide/templates/files/README_MAIN.md.tmpl
+Move: docs/readme/templates/main_readmes/ABOUT_SIMPLIBS.md.tmpl -> src/simplibs/guide/templates/files/ABOUT_SIMPLIBS.md.tmpl
+Move: docs/tests/templates/test_public_api.py.tmpl -> src/simplibs/guide/templates/files/test_public_api.py.tmpl
+Move: docs/tests/templates/test_architecture.py.tmpl -> src/simplibs/guide/templates/files/test_architecture.py.tmpl
+Move: docs/structure/templates/scripts/create_files.py.tmpl -> src/simplibs/guide/templates/scripts/create_files.py.tmpl
+Patched: docs\structure\README_GUIDE_STRUCTURE.md
+Patched: docs\code\README_GUIDE_CODE.md
+Patched: docs\README_GUIDE.md
+Patched: docs\tests\README_GUIDE_TESTS.md
+Patched: docs\readme\templates\DOCS_BRIEF.md.tmpl
+Patched: docs\structure\templates\.gitignore.tmpl
+Patched: docs\structure\templates\scripts\create_files.py.tmpl
+Patched: docs\structure\MANIFEST.toml
+Patched: docs\collaboration\README_GUIDE_WORKFLOW.md
+Patched: docs\readme\README_GUIDE_MAIN_README.md
+Patched: docs\tests\sections\section_testing_recipes.md
+Patched: docs\tests\sections\section_testing_setup.md
+Moved: src\simplibs\guide\templates\MANIFEST.toml
+Moved: src\simplibs\guide\templates\files\.gitignore.tmpl
+Moved: src\simplibs\guide\templates\files\.gitattributes.tmpl
+Moved: src\simplibs\guide\templates\files\LICENSE.tmpl
+Moved: src\simplibs\guide\templates\files\tests.yml.tmpl
+Moved: src\simplibs\guide\templates\files\pyproject.toml.tmpl
+Moved: src\simplibs\guide\templates\files\CHANGELOG.md.tmpl
+Moved: src\simplibs\guide\templates\files\__init__.py.tmpl
+Moved: src\simplibs\guide\templates\files\README_MAIN.md.tmpl
+Moved: src\simplibs\guide\templates\files\ABOUT_SIMPLIBS.md.tmpl
+Removed the empty folder: docs\readme\templates\main_readmes
+Moved: src\simplibs\guide\templates\files\test_public_api.py.tmpl
+Moved: src\simplibs\guide\templates\files\test_architecture.py.tmpl
+Moved: src\simplibs\guide\templates\scripts\create_files.py.tmpl
+
+Process finished with exit code 0
+---
+
+A tedy pak jsem spustil apply_fix_22.py:
+---
+G:\!!!PYTHON\simplibs\LIBS\00-02__GUIDE\simplibs-guide\.venv\Scripts\python.exe G:\!!!PYTHON\simplibs\LIBS\00-02__GUIDE\simplibs-guide\apply_fix_22.py 
+docs/code/templates/init.py.tmpl: 3 done, 0 already applied
+Patched: docs\code\templates\init.py.tmpl
+
+Process finished with exit code 0
+---
+
+A nakonec jsem pustil skript na obsah scaffold_batch_03.txt:
+---
+G:\!!!PYTHON\simplibs\LIBS\00-02__GUIDE\simplibs-guide\.venv\Scripts\python.exe G:\!!!PYTHON\simplibs\LIBS\00-02__GUIDE\simplibs-guide\script.py 
+Created: src\simplibs\guide\errors\__init__.py
+Created: src\simplibs\guide\errors\GuideError.py
+Created: src\simplibs\guide\errors\_helpers\__init__.py
+Created: src\simplibs\guide\errors\_helpers\build_error_message.py
+Created: src\simplibs\guide\logic\names\__init__.py
+Created: src\simplibs\guide\logic\names\derive_name_tokens.py
+Created: src\simplibs\guide\logic\names\_helpers\__init__.py
+Created: src\simplibs\guide\logic\names\_helpers\LIBRARY_PREFIX.py
+Created: src\simplibs\guide\logic\names\_helpers\NAME_PATTERN.py
+Created: src\simplibs\guide\logic\names\_validations\__init__.py
+Created: src\simplibs\guide\logic\names\_validations\validate_library_folder_name.py
+Created: src\simplibs\guide\logic\names\_validations\raise_missing_prefix_error.py
+Created: src\simplibs\guide\logic\names\_validations\raise_invalid_name_error.py
+Created: src\simplibs\guide\logic\names\_validations\raise_keyword_name_error.py
+
+Finished: 14 files processed.
+
+Process finished with exit code 0
+---
+
+
+A tedy poprosil bych tě o zhodnocení výsledku - a tím že zde je struktura docs a src:
+1) docs:
+docs
+docs/code
+docs/code/sections
+docs/code/sections/section_code_classes.md
+docs/code/sections/section_code_design_notes.md
+docs/code/sections/section_code_validation_exceptions.md
+docs/code/templates
+docs/code/templates/class.py.tmpl
+docs/code/templates/CODE_BRIEF.md.tmpl
+docs/code/templates/definition.py.tmpl
+docs/code/templates/init.py.tmpl
+docs/code/templates/logic_function.py.tmpl
+docs/code/templates/raiser.py.tmpl
+docs/code/templates/rule.py.tmpl
+docs/code/README_GUIDE_CODE.md
+docs/collaboration
+docs/collaboration/templates
+docs/collaboration/templates/FIRST_MESSAGE.md.tmpl
+docs/collaboration/templates/HANDOVER.md.tmpl
+docs/collaboration/README_GUIDE_COLLABORATION.md
+docs/collaboration/README_GUIDE_WORKFLOW.md
+docs/readme
+docs/readme/examples
+docs/readme/examples/helper_readmes
+docs/readme/examples/helper_readmes/EXAMPLE_CARDS_LOGGER_SIMPLELOGGER.md
+docs/readme/examples/helper_readmes/EXAMPLE_CARDS_PATH_ENSURE.md
+docs/readme/examples/helper_readmes/EXAMPLE_CARDS_PATH_RULES.md
+docs/readme/examples/helper_readmes/EXAMPLE_CARDS_TEXT_ACTIONS.md
+docs/readme/examples/helper_readmes/EXAMPLE_CARDS_TEXT_ANNOTATIONS.md
+docs/readme/examples/helper_readmes/EXAMPLE_CARDS_TEXT_PRESETS.md
+docs/readme/examples/helper_readmes/EXAMPLE_CARDS_TEXT_REMOVE.md
+docs/readme/examples/helper_readmes/EXAMPLE_OVERVIEW_EXCEPTION_TESTING.md
+docs/readme/examples/helper_readmes/EXAMPLE_SINGLE_EXCEPTION_RAISE_LOCATION_OFFSET.md
+docs/readme/examples/helper_readmes/EXAMPLE_SINGLE_VALIDATE_INT.md
+docs/readme/examples/helper_readmes/EXAMPLE_TABLES_STYLE_PRESETS.md
+docs/readme/examples/main_readmes
+docs/readme/examples/main_readmes/EXAMPLE_CLI.md
+docs/readme/examples/main_readmes/EXAMPLE_EXTRACTOR_PYTHON.md
+docs/readme/examples/main_readmes/EXAMPLE_STYLE.md
+docs/readme/examples/main_readmes/EXAMPLE_TEXT.md
+docs/readme/templates
+docs/readme/templates/helper_readmes
+docs/readme/templates/helper_readmes/CARD_VARIANTS.md.tmpl
+docs/readme/templates/helper_readmes/README_HELPER_CARDS.md.tmpl
+docs/readme/templates/helper_readmes/README_HELPER_SINGLE.md.tmpl
+docs/readme/templates/DOCS_BRIEF.md.tmpl
+docs/readme/README_GUIDE_HELPER_READMES.md
+docs/readme/README_GUIDE_MAIN_README.md
+docs/structure
+docs/structure/templates
+docs/structure/templates/scripts
+docs/structure/templates/scripts/patch.py.tmpl
+docs/structure/README_GUIDE_RELEASE.md
+docs/structure/README_GUIDE_STRUCTURE.md
+docs/tests
+docs/tests/sections
+docs/tests/sections/section_testing_recipes.md
+docs/tests/sections/section_testing_setup.md
+docs/tests/sections/section_testing_tools.md
+docs/tests/templates
+docs/tests/templates/conftest.py.tmpl
+docs/tests/templates/TESTS_BRIEF.md.tmpl
+docs/tests/README_GUIDE_TESTS.md
+docs/tests/README_GUIDE_TESTS_EXCEPTION_FUNCTION.md
+docs/README_GUIDE.md
+
+2) src:
+src
+src/simplibs
+src/simplibs/guide
+src/simplibs/guide/errors
+src/simplibs/guide/errors/_helpers
+src/simplibs/guide/errors/_helpers/__init__.py
+src/simplibs/guide/errors/_helpers/build_error_message.py
+src/simplibs/guide/errors/__init__.py
+src/simplibs/guide/errors/GuideError.py
+src/simplibs/guide/logic
+src/simplibs/guide/logic/names
+src/simplibs/guide/logic/names/_helpers
+src/simplibs/guide/logic/names/_helpers/__init__.py
+src/simplibs/guide/logic/names/_helpers/LIBRARY_PREFIX.py
+src/simplibs/guide/logic/names/_helpers/NAME_PATTERN.py
+src/simplibs/guide/logic/names/_validations
+src/simplibs/guide/logic/names/_validations/__init__.py
+src/simplibs/guide/logic/names/_validations/raise_invalid_name_error.py
+src/simplibs/guide/logic/names/_validations/raise_keyword_name_error.py
+src/simplibs/guide/logic/names/_validations/raise_missing_prefix_error.py
+src/simplibs/guide/logic/names/_validations/validate_library_folder_name.py
+src/simplibs/guide/logic/names/__init__.py
+src/simplibs/guide/logic/names/derive_name_tokens.py
+src/simplibs/guide/templates
+src/simplibs/guide/templates/files
+src/simplibs/guide/templates/files/.gitattributes.tmpl
+src/simplibs/guide/templates/files/.gitignore.tmpl
+src/simplibs/guide/templates/files/__init__.py.tmpl
+src/simplibs/guide/templates/files/ABOUT_SIMPLIBS.md.tmpl
+src/simplibs/guide/templates/files/CHANGELOG.md.tmpl
+src/simplibs/guide/templates/files/LICENSE.tmpl
+src/simplibs/guide/templates/files/pyproject.toml.tmpl
+src/simplibs/guide/templates/files/README_MAIN.md.tmpl
+src/simplibs/guide/templates/files/test_architecture.py.tmpl
+src/simplibs/guide/templates/files/test_public_api.py.tmpl
+src/simplibs/guide/templates/files/tests.yml.tmpl
+src/simplibs/guide/templates/scripts
+src/simplibs/guide/templates/scripts/create_files.py.tmpl
+src/simplibs/guide/templates/MANIFEST.toml
+
+A tedy poprosím aby jsi to vše zkontrooval zda to proběhlo dle očekávaní a připravil tedy plán na další kroky :-)
+
+A co se týká toho argumentu který přebíjíjméno složky - tak když nad tím dneska přemýšlím, říkám, si zda to není krok špatným směrem - protože defakto říká, že knihovna se může jmenovat jinak než složka v které je obsažená a to mi tpříjde jako takový antipater - tedy že není logické aby se jmenovala jinak - a tedy včera mi to přišlo jako takový dobrý komporomis, ale když se nad tím zamýšlím dnes, příjde mi to jeko věc navíc která nemá logiku a podrývá samotný smysl toho jak mají být knihovny tvořené - co ty na to?
 
 # Claude:
 
+## Zhodnocení výsledku
 
+Vše proběhlo, jak mělo. Porovnal jsem tvé výpisy s během na mé kopii:
+
+* **Skript 21** hlásí stejné počty jako u mě: 13 úprav ve `STRUCTURE`, 1 v guide kódu, 4 v hubu, 1 v testech, 1 v `DOCS_BRIEF`, po 1 v `.gitignore` a `create_files`, 17 v `MANIFEST` a 28 přepsaných odkazů (1+3+11+2+2+9). Přesunulo se všech 13 souborů a prázdná `main_readmes/` zmizela.
+* **Strom `docs/`** sedí. `docs/structure/templates/` drží jen `scripts/patch.py.tmpl`, v `docs/tests/templates/` zůstaly `conftest` a `TESTS_BRIEF`, a `MANIFEST.toml` v `docs/structure/` už není.
+* **Strom `src/`** sedí: `errors/` (4 soubory), `logic/names/` (9) a `templates/` (13 souborů v `files/` a `scripts/` + `MANIFEST.toml`).
+* **Skript 22 a dávka (14 souborů)** také souhlasí. Druhé spuštění skriptu 21 by mělo vše přeskočit.
+
+Dvě věci ověř u sebe, protože je z výpisu nepoznám:
+
+1. V tvém výpisu `src/` nevidím `src/simplibs/guide/__init__.py`, `logic/__init__.py`, `cli/` ani `tools/`. Pokud jsi je smazal, je to v pořádku, ale `__init__.py` v `guide/` a `logic/` doplníme, až budou známé exporty. Bez nich `packages.find` v `pyproject.toml` tyto balíčky nenajde a kolo by je neobsahovalo.
+2. Zkus `python -c "from simplibs.guide.logic.names import derive_name_tokens as d; print(d('simplibs-extractor-html'))"`. U mě vypíše `{'NAME': 'extractor-html', 'IMPORT': 'extractor_html', 'UPPER': 'EXTRACTOR_HTML'}`. Funguje to jen v prostředí, kde je knihovna nainstalovaná jako `pip install -e .`, takže mi případně napiš, co vypíše.
+
+## Argument, který přebíjí jméno složky
+
+Dnešní pohled považuju za správný a doporučuji argument zrušit. Důvody:
+
+* **Odporuje pravidlu systému.** Knihovna `simplibs-extractor-html` leží ve složce se stejným jménem, takže druhé jméno by vytvářelo situaci, která se nemá stát.
+* **Je to kód navíc** (větev v `cli`, test, text v chybě, věta v guide) bez skutečného použití.
+* **Rizika se kryjí jinak.** Spuštění ve špatné složce zachytí kontrola prefixu a potvrzení se zobrazenými jmény před zápisem.
+
+Co zůstane: volitelná **cesta ke složce** (výchozí je aktuální). To není přebití jména, jméno se stále bere ze složky, ale umožní spouštět příkaz i odjinud a hodí se v testech (`tmp_path / "simplibs-x"`). Potvrzení před zápisem zůstane a jde přeskočit přepínačem `--yes`.
+
+Připravil jsem `apply_names_23.py`, který jednu větu v chybě o prefixu (zmínka o argumentu) nahradí větou „Spusť příkaz v té složce: jméno knihovny je vždy jméno její složky.“ Zkoušel jsem to na kopii. Pustíš ho, až budeš souhlasit, a v plánu je rozhodnutí označené jako čekající na tvé potvrzení.
+
+## Plán dalších kroků
+
+1. **`logic/manifest/`**: načtení `MANIFEST.toml`, nalezení šablon v balíčku, zpracování `status = "pending"` a `[[folder]]`.
+2. **`logic/scaffold/`**: plán souborů, doplnění tokenů (`NAME`, `IMPORT`, `UPPER`, `YEAR`, `ABOUT`), kontrola, že nezůstalo `@@…@@`, zápis podle rozhodnutí z bloku B (přeskočit existující, `--force`, `--dry-run`).
+3. **`cli/`**: příkaz `new` (cesta, `--yes`, `--dry-run`, `--force`) a `run_cli`, který chytá `GuideError`.
+4. **`logic/check/`**: `Finding`, jedna funkce na jednu kontrolu a seznam ručních bodů.
+5. **Příkaz `check`** v `cli/` a zip skript pro `__DOC__/_tools`.
+6. **Kořen balíčku:** `__init__.py`, `__main__.py`, `pyproject.toml` (`package-data`, entry point). K tomu potřebuji vidět tvůj `pyproject.toml`.
+7. **Testy** zrcadlené podle guide testů a nakonec dokumentace, CHANGELOG a vydání `0.1.0`.
+
+Mezi 2 a 3 doporučuji první ruční zkoušku: scaffold do prázdné složky `simplibs-test-lib` a kontrolu výsledku proti `MANIFEST.toml`. Souhlasíš, že začnu bodem 1 (`manifest`)?
 
 # Dotaz:
 
+Super a díky moc :-)
 
+A tedy ty inity jsem smazal ještě před spuštěním apply_src_21.py - tedy smazal jsem kompletní obsah guide složky s tím že to vše znovu vytvoříme :-)
+
+A tedy nnyí jsem do všech složek které to neměli doplnil i inity:
+src/simplibs/guide
+src/simplibs/guide/errors
+src/simplibs/guide/errors/_helpers
+src/simplibs/guide/errors/__init__.py
+src/simplibs/guide/errors/GuideError.py
+src/simplibs/guide/logic
+src/simplibs/guide/logic/names
+src/simplibs/guide/logic/__init__.py
+src/simplibs/guide/templates
+src/simplibs/guide/templates/files
+src/simplibs/guide/templates/scripts
+src/simplibs/guide/templates/__init__.py
+src/simplibs/guide/templates/MANIFEST.toml
+src/simplibs/guide/__init__.py
+
+Takže tam nyní jsou a jen jsou prázdné :-)
+
+Co se týká příkazu: python -c "from simplibs.guide.logic.names import derive_name_tokens as d; print(d('simplibs-extractor-html'))"
+Tak ten mi nejprve neprošel a tak pak jsem zadal pip install -e . a po té už prošel, takže asi toto také v pořádku:
+(.venv) PS G:\!!!PYTHON\simplibs\LIBS\00-02__GUIDE\simplibs-guide> python -c "from simplibs.guide.logic.names import derive_name_tokens as d; print(d('simplibs-extractor-html'))"
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'simplibs'
+(.venv) PS G:\!!!PYTHON\simplibs\LIBS\00-02__GUIDE\simplibs-guide> pip install -e .
+Obtaining file:///G:/%21%21%21PYTHON/simplibs/LIBS/00-02__GUIDE/simplibs-guide
+  Installing build dependencies ... done
+  Checking if build backend supports build_editable ... done
+  Getting requirements to build editable ... done
+  Preparing editable metadata (pyproject.toml) ... done
+Building wheels for collected packages: simplibs-exception
+  Building editable for simplibs-exception (pyproject.toml) ... done
+  Created wheel for simplibs-exception: filename=simplibs_exception-1.1.4-0.editable-py3-none-any.whl size=2663 sha256=0aef816ff4f429a0e933d48f488f873add8615b3deaf9b30a9af567d0a018cdf
+  Stored in directory: C:\Users\Sudip2708\AppData\Local\Temp\pip-ephem-wheel-cache-evu4y1ct\wheels\e0\15\4e\aa0674b3e1d1ce1fe4095e1820b5fc05aba1a4302e4535248b
+Successfully built simplibs-exception
+Installing collected packages: simplibs-exception
+Successfully installed simplibs-exception-1.1.4
+
+[notice] A new release of pip is available: 26.2.2 -> 26.3
+[notice] To update, run: python.exe -m pip install --upgrade pip
+(.venv) PS G:\!!!PYTHON\simplibs\LIBS\00-02__GUIDE\simplibs-guide> python -c "from simplibs.guide.logic.names import derive_name_tokens as d; print(d('simplibs-extractor-html'))"                                                                          
+{'NAME': 'extractor-html', 'IMPORT': 'extractor_html', 'UPPER': 'EXTRACTOR_HTML'}
+(.venv) PS G:\!!!PYTHON\simplibs\LIBS\00-02__GUIDE\simplibs-guide> 
+
+S tím že asi bych tě rovnou poprosil o vytvoření pyproject souboru - zde asi není na co čekat - zatím zda mám pyproject z exception knihovny, tak ho přepiš na tuto a ideálně podle toho jak je v guide uvedeno že by měl vypadat:
+
+```
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "simplibs-exception"
+version = "1.1.4"
+description = "A structured Python exception with diagnostic output and actionable remediation hints."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+keywords = [
+    "exception",
+    "error",
+    "debugging",
+    "diagnostics",
+    "simplibs",
+    "developer-tools",
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: Software Development :: Debuggers",
+]
+dependencies = [
+#    "simplibs-sentinels>=0.1.0",
+]
+
+[[project.authors]]
+name = "Dalibor Sova (Sudip2708)"
+email = "daliborsova@seznam.cz"
+
+[project.urls]
+Homepage = "https://github.com/simplibs/simplibs-exception"
+Repository = "https://github.com/simplibs/simplibs-exception"
+Issues = "https://github.com/simplibs/simplibs-exception/issues"
+Changelog = "https://github.com/simplibs/simplibs-exception/blob/main/CHANGELOG.md"
+
+[project.optional-dependencies]
+dev = [
+#    "pytest>=7.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-v"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+```
+
+A tedy hlásí mi to že už máme jen 10% free kreitu, tak v další odpovědi tě poprosím jen o ten pyprojec - klidně ho napiš i do konverzace tak aby se stihl přepsat - a ted ykoukla jsem na délku vlákna - a je pravda že už je docela dlouhé, takže přemýšlím, že bych to celé přesunul na nové čisté vláknu, kde ti předám celou tuto načí předešlou konverzaci, aktuální zipy všech souborů a tedy že na zbytek navážeme tam - s tím že mi jen tedy napiš co všechno by jsi odeme chtěl tam takto předat - tak abychom mohli pokračovat hned dále :-)
 
 # Claude:
 
+Tady je `pyproject.toml` pro `simplibs-guide`. Je postavený podle šablony z guide a ve všem, co není specifické pro tuto knihovnu, stejný jako ostatní knihovny. Nic jsem nespouštěl.
+
+```toml
+[build-system]
+requires = ["setuptools>=77.0.3"]                 # 77+ is needed for `license = "MIT"` (SPDX string)
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "simplibs-guide"
+version = "0.1.0"                                 # the first release; the heading of the same version in CHANGELOG.md says the same
+description = "The guides, templates and tools for building a library of the simplibs system: set up a new library and check it before the upload."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"                        # the README badge, the classifiers and the matrix of tests.yml must say the same
+keywords = [
+    "library-template",
+    "project-scaffold",
+    "project-structure",
+    "code-style",
+    "documentation",
+    "checks",
+    "simplibs",
+    "simplibs-guide",
+    "developer-tools",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",            # 0.x is Alpha; from 1.0.0 on "Development Status :: 5 - Production/Stable"
+    "Intended Audience :: Developers",
+    "Environment :: Console",                     # the library has a command
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: Software Development :: Code Generators",
+    "Typing :: Typed",
+]
+dependencies = []                                 # a library with no dependency has `dependencies = []`
+
+[[project.authors]]
+name = "Dalibor Sova (Sudip2708)"
+email = "daliborsova@seznam.cz"
+
+[project.urls]
+Homepage = "https://github.com/simplibs/simplibs-guide"
+Repository = "https://github.com/simplibs/simplibs-guide"
+Issues = "https://github.com/simplibs/simplibs-guide/issues"
+Changelog = "https://github.com/simplibs/simplibs-guide/blob/main/CHANGELOG.md"
+
+[project.scripts]
+simplibs-guide = "simplibs.guide.cli:run_cli"     # the function that starts the command; it returns the exit code
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=9.0",          # the `subtests` fixture is built in since pytest 9.0
+    "pytest-cov>=5.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-v -rs"                                # -rs lists every skipped test with its reason
+
+[tool.coverage.run]
+branch = true
+source = ["simplibs.guide"]
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
+fail_under = 100
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"simplibs.guide" = [
+    "py.typed",                                   # without this section py.typed is NOT in the wheel
+    "templates/**/*",                             # the templates and MANIFEST.toml, which the commands read after `pip install`
+    "templates/**/.*",                            # the files that begin with a dot (`.gitignore.tmpl`); `**/*` leaves them out
+]
+```
+
+Tři věci k tomu:
+
+* **`README.md` musí existovat**, i jako zástupný soubor. Bez něj sestavení balíčku selže, protože `readme = "README.md"` na něj ukazuje.
+* **`py.typed` je potřeba doplnit** jako prázdný soubor do `src/simplibs/guide/`. Jinak ho `package-data` nenajde.
+* **Příkaz `simplibs-guide` ještě nefunguje**, protože `cli/` zatím neexistuje. Po `pip install -e .` se vytvoří, ale spuštění skončí chybou, dokud nenapíšeme `run_cli`. Dvě `package-data` pro šablony (obyčejné soubory a soubory s tečkou) jsem ověřil na zkušebním balíčku v sandboxu, ne na tvém. Zkus to u sebe: `pip wheel . --no-deps` a `python -m zipfile -l <kolo>.whl`, a v seznamu hledej `.gitignore.tmpl`.
+
+Tvůj výsledek `ModuleNotFoundError` a pak úspěch po `pip install -e .` je v pořádku: bez instalace Python balíček v `src/` nenajde.
+
+## Co předat do nového vlákna
+
+Nové vlákno je dobrý nápad. Celý přepis konverzace bych ale nepřikládal: je dlouhý, stojí hodně kreditu a důležité rozhodnutí je v plánu. Navrhuji:
+
+1. **Handout 7**, který napíšu na začátku nové odpovědi, až bude kredit (nebo ho chceš teď?). Shrne rozhodnutí A až F, stav hotových souborů, číslování (další skript je 24, další dávka 04), co je ověřeno a co ne, a co zbývá z plánu.
+2. **Čerstvý `docs.zip`** po skriptech 21, 22 a 23.
+3. **Zip `src/` a `pyproject.toml`**: `src/simplibs/guide/` bez `__pycache__` a `.venv`, a tento nový `pyproject.toml`.
+4. **`PLAN_SRC_THREAD.md`**.
+5. **Handout 5**, kvůli pravidlům spolupráce. Handout 6 už ne, jeho obsah je v plánu.
+6. **`script.py` (`create_files`)**, jen pokud chceš, aby ho nové vlákno vidělo. Není potřeba, má ho ve šabloně.
 
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
+Nic s tokenem ani kódy. Chceš, abych Handout 7 napsal hned v další odpovědi?

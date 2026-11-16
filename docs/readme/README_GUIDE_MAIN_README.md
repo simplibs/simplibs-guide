@@ -38,8 +38,8 @@ never a model.
 **To write a main README** you need, besides the code of the library:
 
 1. this guide,
-2. [`README_MAIN.md.tmpl`](templates/main_readmes/README_MAIN.md.tmpl) — the skeleton to fill in,
-3. [`ABOUT_SIMPLIBS.md`](templates/main_readmes/ABOUT_SIMPLIBS.md.tmpl) — the closing block, pasted unchanged,
+2. [`README_MAIN.md.tmpl`](../../src/simplibs/guide/templates/files/README_MAIN.md.tmpl) — the skeleton to fill in,
+3. [`ABOUT_SIMPLIBS.md`](../../src/simplibs/guide/templates/files/ABOUT_SIMPLIBS.md.tmpl) — the closing block, pasted unchanged,
 4. the example that is closest to the library ([which one](#the-examples)).
 
 Every rule below has a reason. When a case is not covered, decide by the reason, not by the nearest example.
@@ -95,7 +95,7 @@ change as the workflow, otherwise it shows a broken image.
 ### 3. The About block is pasted, never rewritten
 
 Everything from `## ☯️ About simplibs` to the end of the file is the content of
-[`ABOUT_SIMPLIBS.md`](templates/main_readmes/ABOUT_SIMPLIBS.md.tmpl), character for character.
+[`ABOUT_SIMPLIBS.md`](../../src/simplibs/guide/templates/files/ABOUT_SIMPLIBS.md.tmpl), character for character.
 
 *Why:* it is the one place that speaks for the whole ecosystem. If it is edited in one library it is
 different in each, and no reader can tell which version is true. A single source file makes a change one

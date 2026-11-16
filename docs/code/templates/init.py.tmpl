@@ -3,10 +3,8 @@
 # and these comments. Variants: A) a sub-package, B) a standalone domain, C) the root.
 
 # ---------------------------------------------------------------- A) a sub-package: plain re-imports, no __all__
-from src.simplibs.guide.templates.code
-<file_one> import <file_one>
-from src.simplibs.guide.templates.code
-<file_two> import <file_two>
+from .<file_one> import <file_one>
+from .<file_two> import <file_two>
 
 
 _DESIGN_NOTES = """
@@ -29,8 +27,7 @@ _DESIGN_NOTES = """
 
 
 # ---------------------------------------------------------------- B) a standalone domain (rules, actions): __all__ with groups
-from src.simplibs.guide.templates.code
-<group_one> import (
+from .<group_one> import (
     <ClassOne>,
     <ClassTwo>,
 )

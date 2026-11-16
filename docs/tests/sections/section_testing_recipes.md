@@ -432,7 +432,7 @@ def test_register_all_is_the_very_function_of_the_plugin_package() -> None:
     assert package.register_all is plugin.register_all
 ```
 
-The file is named `test_public_api.py` in every library and starts from [the template](../templates/test_public_api.py.tmpl).
+The file is named `test_public_api.py` in every library and starts from [the template](../../../src/simplibs/guide/templates/files/test_public_api.py.tmpl).
 
 ### The shape of a package
 
@@ -474,7 +474,7 @@ In `simplibs-extractor` it checks that:
 * **`tests/` mirrors `src/` in both directions**: every source file has its test file, and no test file is left behind after a rename.
 
 It is the mechanical half of this guide, and **every library has it**: the general checks always, the layer check only where the folders are layers
-([template](../templates/test_architecture.py.tmpl)).
+([template](../../../src/simplibs/guide/templates/files/test_architecture.py.tmpl)).
 
 [▲ Back to top](#-table-of-contents)
 
