@@ -85,7 +85,6 @@ kind = "empty"
 source = "scripts/create_code_zip.py.tmpl"
 target = "__DOC__/_tools/_create_code_zip.py"
 kind = "copy"
-status = "pending"
 
 [[folder]]
 target = "docs"

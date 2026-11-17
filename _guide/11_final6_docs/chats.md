@@ -306,6 +306,184 @@ file:/G:/!!!PYTHON/simplibs/LIBS/00-02__GUIDE/simplibs-guide/_guide/10_final5_sr
 
 # Claude:
 
+Podívám se na nové zipy a porovnám je s verzí, kterou jsem dosud četl.
+
+# Dotaz:
+
+SUper a díky moc :-)
+
+a tedy povedlo se nám vyčeprat free kredit - který už je tedy zase obnovený - a tak jen poprosím aby jsi navázal tam kde jsi skončil a pokračoval dál :-)
+
+# Claude:
+
+Navazuji: templates se přesunuly z `docs` do `src`, teď ověřím, co se změnilo v obsahu a v odkazech.
+
+Navazuji tam, kde jsem skončil: nové zipy jsem prošel a porovnal se starou verzí. Plán na tři dávky platí, mění se jen cesty a pojmenování.
+
+## Co se mezi verzemi změnilo
+
+**Šablony se přesunuly z `docs/` do `src/simplibs/guide/templates/`.** Jde o `README_MAIN.md.tmpl`, `ABOUT_SIMPLIBS.md.tmpl`, `test_architecture.py.tmpl`, `test_public_api.py.tmpl`, projektové šablony a `MANIFEST.toml`. Obsah je u všech stejný, jen u `.gitignore.tmpl`, `create_files.py.tmpl` a `MANIFEST.toml` je drobná změna. V `docs/` zůstaly jen šablony, které čte pouze guide: `DOCS_BRIEF`, helper šablony, `TESTS_BRIEF`, `conftest` a `patch.py.tmpl`.
+
+**Odkazy v guidech už míří do `src/`.** Upravené jsou README_GUIDE, main README guide, DOCS_BRIEF, tests guide, recipes, setup, workflow a structure guide.
+
+**Další změny v guidech:**
+- Pracovní soubory `_create_files.py` a `_create_files_batch.txt` leží v rootu a `.gitignore` je pouští.
+- Apply skript se jmenuje `apply_<topic>_<N>.py`.
+- `check` a `new` jsou rozhodnuté příkazy `simplibs-guide`.
+- Code guide má nové „When not“ pro knihovnu na úrovni 00 s vlastní `GuideError`.
+
+## Co to znamená pro plán
+
+| Dávka | Změna |
+|---|---|
+| **1 – nadpisy a emoji** | Úpravy zasáhnou i šablonu `README_MAIN.md.tmpl`, která je teď v `src/simplibs/guide/templates/files/`. V ní jsou 🧭 (Core Philosophy, Design Status), 🧩 (třídní sekce, presets, Note on Scope) a 🔌 (Operational notes). Apply skript tak bude psát do `docs/` i `src/`. Řádky s emoji žádné tokeny nemají, generátor je tedy neovlivní. |
+| **2 – karty a texty README** | Beze změny obsahu. Nové odkazy na šablony píšu ve tvaru `../../src/simplibs/guide/templates/files/…` podle hloubky souboru. |
+| **3 – testy** | Šablony testů v `src` měnit nepotřebuji, protože A3 zůstává „zrcadlo bez výjimek“. Změní se jen guidy a recipes v `docs/`, plus `conftest` pro A8. |
+
+Další dvě věci:
+- **Bod 12 (nástroje):** zůstává jako „guide popíše, co se kontroluje“. V `src` zatím nic z toho nebylo napsáno, jen generátor a `names`. Kontroly README by se později staly dalšími podpříkazy `check`. To souhlasí s tím, že skripty z pilotů do guidu nepřidáváme.
+- **Pojmenování dávek:** guide teď říká `apply_<topic>_<N>.py`, takže navrhuji `apply_headings_1.py`, `apply_readme_cards_2.py` a `apply_tests_3.py`. Přesné názvy odsouhlasím v každé dávce.
+
+## Co jsem při čtení zjistil
+
+- **A1 stále platí.** Věta „three Python versions“ je dál v recipes na ř. 530, zatímco setup říká čtyři. Půjde do dávky 3.
+- **Pojmenování se rozchází.** Šablona se jmenuje `patch.py.tmpl`, ale všechny guidy mluví o „apply skriptu“. Můžeme ji přejmenovat na `apply.py.tmpl`, což dotkne asi pěti odkazů, nebo nechat. Navrhuji přejmenovat v dávce 3.
+
+Pokud ti to takto sedí, začnu dávkou 1 a nejdřív ti napíšu, co v ní přesně bude (konkrétní emoji a které soubory se změní), než ji udělám.
+
+# Dotaz:
+
+Super a díky moc :-)
+
+A tedy můžeme se rouvnou pustit do práce :-)
+
+# Claude:
+
+Začnu dávkou 1. Nejdřív projdu, kde všude se ta emoji a tabulka domén vyskytují, abych ti mohl přesně říct, co se změní.
+
+Prošel jsem tabulku domén v main README guide, šablonu `README_MAIN.md.tmpl` a nadpisy ve čtyřech ukázkách. Než dávku napíšu, potřebuji od tebe odsouhlasit konkrétní emoji. Zjistil jsem totiž, že ukázky už některé standardy fakticky stanovily jinak než guide.
+
+## Co ukázky ukazují
+
+- Reálné README Python add-onu už používá **🔧 logic, 📋 profiles, 📐 file_rules, 🔖 annotations a constants, 🔌 plugin**. CSS a HTML z pilotů šly stejnou cestou, takže tyto emoji navrhuji převzít beze změny.
+- Python add-on používá pro `actions/` **🔗**, tedy stejné emoji jako `🔗 Related libraries` ve stejném README. Guide přitom pro `actions/` předepisuje ⚙️. Platí ⚙️ z guidu a README add-onu se opraví při příštím přegenerování.
+- `cli` používá 🔌 pro „Pipes, CI and Ctrl+C“, a to je emoji, které si bere `plugin/`.
+
+## Navržené emoji
+
+| Nadpis | Emoji | Poznámka |
+|---|---|---|
+| `rules/`, `actions/`, `presets/`, `annotations/`, `testing/` | 📐 ⚙️ 🧩 🏷️ 🧪 | beze změny |
+| `logic/` | 🔧 | nový řádek v tabulce |
+| `logic/templates/` | 🧾 | nový řádek (rozhodnutí 7) |
+| `profiles/` | 📋 | nový řádek |
+| `file_rules/` | 📐 | nový řádek; sdílí emoji s `rules/`, protože se v jedné knihovně nepotkají |
+| `constants/` | 🔖 | nový řádek; malé `annotations/` a `constants/` smějí sdílet jeden nadpis, jako v Python add-onu |
+| `plugin/` | 🔌 | nový řádek, 🔌 se tím vyhradí pro `plugin/` |
+| Třídní sekce | 🧩 → **🏛️** | 🧩 zůstává jen presetům |
+| `Design Status` | 🧭 → **🚧** | 🧭 zůstává jen Core Philosophy |
+| `A Note on Scope` | 🧩 → **🎯** | |
+| `Operational notes` | 🔌 → **🌍** | |
+
+Nové pravidlo: v jednom README má každé emoji jedno významu a emoji standardních domén jsou vyhrazená.
+
+## Co dávka změní
+
+| Soubor | Změna |
+|---|---|
+| `docs/readme/README_GUIDE_MAIN_README.md` | šest nových řádků v tabulce „Standard domain names“ a věta pod ní, pravidlo o jedinečnosti emoji, třídní sekce, tři řádky v katalogu volitelných sekcí |
+| `src/simplibs/guide/templates/files/README_MAIN.md.tmpl` | třídní sekce (ř. 121) a komentář s volitelnými sekcemi (ř. 190) |
+
+Je to jeden `apply_headings_1.py`, každý hledaný text musí odpovídat právě jednou a `--dry-run` projde nejdřív. Ukázky v `examples/` neměním, jsou to kopie reálných README. Po změně se v nich budou lišit třídní sekce (`style`), `actions/` (Python add-on) a 🔌 u `cli`, což se srovná při regeneraci těch README.
+
+Od tebe nic dalšího nepotřebuji. Souhlasíš s těmito emoji, nebo chceš některé z těch čtyř změn (🏛️, 🚧, 🎯, 🌍) vyměnit?
+
+# Dotaz:
+
+Super a tedy se vším souhlas :-)
+
+# Claude:
+
+Super, dávku teď připravím. Nejdřív se podívám na přesné texty, které se budou nahrazovat, a na šablonu apply skriptu.
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
+
+
+# Dotaz:
+
+
+
+# Claude:
+
 
 
 # Dotaz:

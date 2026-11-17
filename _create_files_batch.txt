@@ -1,462 +1,104 @@
-# >>> src/simplibs/guide/errors/__init__.py
-from .GuideError import GuideError
+# >>> src/simplibs/guide/__init__.py
+from .errors import GuideError
+from .logic.check import Finding, check_library
+from .logic.names import derive_name_tokens
+from .logic.scaffold import ScaffoldPlan, ScaffoldReport, plan_scaffold, scaffold_library, write_scaffold
+
+__all__ = [
+    # scaffold: make the files of a new library
+    "plan_scaffold",
+    "scaffold_library",
+    "write_scaffold",
+    "ScaffoldPlan",
+    "ScaffoldReport",
+    # check: list what is not ready for the upload
+    "check_library",
+    "Finding",
+    # names: the shapes of the name of a library
+    "derive_name_tokens",
+    # errors: the one error of the library
+    "GuideError",
+]
 
 
 _DESIGN_NOTES = """
-# Errors Sub-Package
+# simplibs-guide — Package Root
 
 ## Purpose
-The error of the library: one class, `GuideError`, which every command catches, prints and turns into the exit code 1.
+The guides, the templates and the tools for building a library of the simplibs system: make the files of a new library
+from the templates, and check a library folder before the upload. Everything is also a command, `simplibs-guide`.
 
 ## Internal Components Registry
 
-| Component    | Type   | Description                                                                  |
-| :----------- | :----- | :--------------------------------------------------------------------------- |
-| `GuideError` | Class  | The one error of the library: a plain message that says what to do next.     |
-| `_helpers`   | Folder | Internal helpers of the error; not exported.                                 |
+| Component      | Type    | Description                                                                         |
+| :------------- | :------ | :---------------------------------------------------------------------------------- |
+| `errors`       | Folder  | `GuideError`, the one error of the library.                                         |
+| `logic`        | Folder  | What the tools do: the names, the manifest, the scaffold and the check.             |
+| `cli`          | Folder  | The command line: `new` and `check`; the entry point `run_cli` is in here.          |
+| `templates`    | Folder  | The data: `MANIFEST.toml` and the templates that the generator and the check read.  |
+| `__main__.py`  | File    | `python -m simplibs.guide`, the same command as `simplibs-guide`.                   |
+| `py.typed`     | File    | The marker that the package has type annotations.                                   |
+
+## What the Root Exports
+The functions that make and check a library, and the types that appear in their signatures:
+
+    from simplibs.guide import check_library, scaffold_library, GuideError
+
+## What the Root Deliberately Does NOT Export
+* **`cli/`**: the command line is started by the command, not imported; its entry point is `simplibs.guide.cli:run_cli`.
+* **`load_manifest`, `find_templates_root` and `Manifest`**: the manifest is the file of the tools themselves; a caller
+  has no use for it, and a name that is not public can be changed without a new major version.
+* **`MANUAL_CHECKS`**: the list of the points a person checks by hand is printed by the command and is not a function of the library.
+
+## `__all__`
+Defined here only. The sub-packages have plain re-imports.
+
+## Level 00
+The library stands before `simplibs-exception` and has no dependency, so `GuideError` is its own plain error and not
+a card of the exception library. The rest of the rules of the guide holds.
+"""
+
+
+# >>> src/simplibs/guide/logic/__init__.py
+_DESIGN_NOTES = """
+# Logic Sub-Package
+
+## Purpose
+What the tools do, apart from the command line: the commands only read the arguments, call these domains and print.
+The root imports the public names from them directly (`simplibs.guide.logic.scaffold`, …).
+
+## Internal Components Registry
+
+| Component  | Type   | Description                                                                          |
+| :--------- | :----- | :----------------------------------------------------------------------------------- |
+| `names`    | Folder | The three shapes of a library name, `NAME`, `IMPORT` and `UPPER`, from the folder name. |
+| `manifest` | Folder | Reads and checks `MANIFEST.toml`: the tokens, the templates, the folders.            |
+| `scaffold` | Folder | Plans and writes the files of a new library from the templates.                      |
+| `check`    | Folder | Lists what is not ready for the upload in a library folder.                          |
 
 ## Layering & Design
-- `simplibs-guide` stands at level 00 and has no dependency, so it cannot raise through `simplibs-exception`. The error is its own and plain, and the style of the other libraries stays: the message says what happened and how to go on.
+- `names` and `manifest` stand on their own; `scaffold` uses both; `check` uses `scaffold` to know what the skeleton should hold.
+- A domain never imports the `_helpers` or `_validations` of another one.
 """
 
 
-# >>> src/simplibs/guide/errors/GuideError.py
-# Inners
-from ._helpers import build_error_message
-
-
-class GuideError(Exception):
-    """The error of `simplibs-guide`: a plain message that says what happened and what to do next.
-
-    The text holds the code of the error, what happened, the value that failed, what was expected
-    and the steps that help. The commands print it as it is.
-    """
-
-    # --- Attributes Type Annotations ---
-    error_name: str
-    what: str
-    value: object
-    expected: str | None
-    how_to_fix: tuple[str, ...]
-
-    def __init__(
-        self,
-        error_name: str,
-        what: str,
-        *,
-        value: object = None,
-        expected: str | None = None,
-        how_to_fix: tuple[str, ...] = (),
-    ) -> None:
-        """Build the error and its text.
-
-        Args:
-            error_name: The code of the error, `UPPER_SNAKE_CASE`, such as `GUIDE_INVALID_NAME_ERROR`.
-            what: One sentence: what happened.
-            value: The value that failed; `None` when there is none to show.
-            expected: What was expected.
-            how_to_fix: Steps that help, one sentence each.
-        """
-
-        # 1. The parts stay on the error, so that a test can compare them
-        self.error_name = error_name
-        self.what = what
-        self.value = value
-        self.expected = expected
-        self.how_to_fix = how_to_fix
-
-        # 2. The text is made once, from the parts
-        super().__init__(build_error_message(error_name, what, value, expected, how_to_fix))
-
-
+# >>> src/simplibs/guide/templates/__init__.py
 _DESIGN_NOTES = """
-# GuideError — a Plain Error That Advises
+# Templates — Data of the Tools
 
 ## Purpose
-The one error of `simplibs-guide`. A command that fails raises it, and `run_cli` prints its text and returns 1.
-
-## State
-
-| Attribute    | Type                | Role                                              |
-| :----------- | :------------------ | :------------------------------------------------ |
-| `error_name` | `str`               | The code of the error, one token, easy to search. |
-| `what`       | `str`               | What happened, in one sentence.                   |
-| `value`      | `object`            | The value that failed, or `None`.                 |
-| `expected`   | `str \\| None`       | What was expected.                                |
-| `how_to_fix` | `tuple[str, ...]`   | Steps that help.                                  |
-
-## Why Its Own Class
-The library has no dependency, so it cannot use the card of `simplibs-exception`. The message keeps the same idea
-(what happened, the value, what was expected, how to fix it), only as plain text. The parts also stay as attributes,
-so a test checks `error.error_name` and not a sentence.
-
-## Why No Subclasses
-A command only needs to know that the library failed and to print why. The code in `error_name` tells the cases apart.
-"""
-
-
-# >>> src/simplibs/guide/errors/_helpers/__init__.py
-from .build_error_message import build_error_message
-
-
-_DESIGN_NOTES = """
-# Helpers Sub-Package
-
-## Purpose
-Internal helpers of the error. Nothing here leaves the library.
+The files that the generator copies and fills in and that the check compares with. It is a package only so that the
+wheel carries it and `importlib.resources` finds it after `pip install`; no code runs from it.
 
 ## Internal Components Registry
 
-| Component             | Type     | Description                                           |
-| :-------------------- | :------- | :---------------------------------------------------- |
-| `build_error_message` | Function | Puts the parts of an error together into its text.    |
-"""
-
-
-# >>> src/simplibs/guide/errors/_helpers/build_error_message.py
-def build_error_message(
-    error_name: str,
-    what: str,
-    value: object,
-    expected: str | None,
-    how_to_fix: tuple[str, ...],
-) -> str:
-    """Put the parts of an error together into the plain text the commands print.
-
-    Args:
-        error_name: The code of the error.
-        what: One sentence: what happened.
-        value: The value that failed, or `None` for none.
-        expected: What was expected, or `None`.
-        how_to_fix: Steps that help; empty for none.
-
-    Returns:
-        The text: the first line holds the code and what happened, then only the filled parts follow, one per line.
-    """
-
-    # 1. The first line: the code and what happened
-    lines = [f"{error_name}: {what}"]
-
-    # 2. The value and what was expected, when there are any
-    if value is not None:
-        lines.append(f"  value:      {value!r}")
-    if expected:
-        lines.append(f"  expected:   {expected}")
-
-    # 3. The steps that help
-    if how_to_fix:
-        lines.append("  how to fix:")
-        lines.extend(f"    - {step}" for step in how_to_fix)
-
-    return "\n".join(lines)
-
-
-_DESIGN_NOTES = """
-# build_error_message — the Text of an Error
-
-## Purpose
-One place for the look of every message, so that all errors of the library read the same: the first line says the
-code and what happened, the lines under it are indented and only the filled ones are written.
-
-## Why `repr` for the Value
-The quotes show an empty text, a space at the end and a path with a space, which a plain `print` would hide.
-"""
-
-
-# >>> src/simplibs/guide/logic/names/__init__.py
-from .derive_name_tokens import derive_name_tokens
-
-
-_DESIGN_NOTES = """
-# Names Sub-Package
-
-## Purpose
-The name of a library in its three shapes: from the folder `simplibs-extractor-html` to `NAME`, `IMPORT` and `UPPER`.
-
-## Internal Components Registry
-
-| Component           | Type     | Description                                                              |
-| :------------------ | :------- | :----------------------------------------------------------------------- |
-| `derive_name_tokens` | Function | Turns the name of a library folder into the tokens `NAME`, `IMPORT`, `UPPER`. |
-| `_helpers`          | Folder   | The prefix and the pattern of the name; not exported.                    |
-| `_validations`      | Folder   | The checks of the name and the errors they raise; not exported.          |
+| Component       | Type   | Description                                                                              |
+| :-------------- | :----- | :--------------------------------------------------------------------------------------- |
+| `MANIFEST.toml` | File   | The list of what a new library is made of: the tokens, the templates (source, target, kind) and the folders. |
+| `files/`        | Folder | The templates of the files of a library (`pyproject.toml.tmpl`, `.gitignore.tmpl`, …).   |
+| `scripts/`      | Folder | The templates of the working scripts (`create_files.py.tmpl`, `create_code_zip.py.tmpl`). |
 
 ## Layering & Design
-- The rules of the name are written in the structure guide (chapter 2, *The rules of the name*); this folder only applies them.
-"""
-
-
-# >>> src/simplibs/guide/logic/names/derive_name_tokens.py
-import keyword
-# Inners
-from ._helpers import LIBRARY_PREFIX, NAME_PATTERN
-from ._validations import validate_library_folder_name
-
-
-def derive_name_tokens(folder_name: str) -> dict[str, str]:
-    """Turn the name of a library folder into the three shapes of its name.
-
-    Args:
-        folder_name: The name of the folder, `simplibs-<name>`, for example `simplibs-extractor-html`.
-
-    Returns:
-        The tokens `NAME` (`extractor-html`), `IMPORT` (`extractor_html`) and `UPPER` (`EXTRACTOR_HTML`).
-
-    Raises:
-        GuideError: If the folder does not start with `simplibs-`, if the name breaks the rules of the name,
-            or if `IMPORT` is a Python keyword.
-    """
-
-    # 1. A name that follows every rule needs no more checking; the detailed checks run only after it failed
-    name = folder_name[len(LIBRARY_PREFIX):]
-    if not (
-        folder_name.startswith(LIBRARY_PREFIX)
-        and NAME_PATTERN.fullmatch(name)
-        and not keyword.iskeyword(name.replace("-", "_"))
-    ):
-        validate_library_folder_name(folder_name)
-
-    # 2. The three shapes of the one name
-    import_name = name.replace("-", "_")
-    return {"NAME": name, "IMPORT": import_name, "UPPER": import_name.upper()}
-
-
-_DESIGN_NOTES = """
-# derive_name_tokens — One Name, Three Shapes
-
-## Purpose
-The generator is given only the folder; `NAME`, `IMPORT` and `UPPER` follow from it, so that no one types the same
-name three times and no spelling can differ between the files.
-
-## The Fast Path
-The chain of conditions in step 1 is the whole check of a good name. A bad one falls through to
-`validate_library_folder_name`, which says which rule it broke, so the cost of the message is paid only on an error.
-
-## Why a `dict`
-The tokens go to the templates by their names (`@@NAME@@`), and a `dict` is exactly that. A class would only carry
-the same three words.
-"""
-
-
-# >>> src/simplibs/guide/logic/names/_helpers/__init__.py
-from .LIBRARY_PREFIX import LIBRARY_PREFIX
-from .NAME_PATTERN import NAME_PATTERN
-
-
-_DESIGN_NOTES = """
-# Helpers Sub-Package
-
-## Purpose
-The two constants of the rules of the name. Nothing here leaves the library.
-
-## Internal Components Registry
-
-| Component        | Type     | Description                                                      |
-| :--------------- | :------- | :--------------------------------------------------------------- |
-| `LIBRARY_PREFIX` | Constant | The start of the name of every library of the system.            |
-| `NAME_PATTERN`   | Constant | The shape of `NAME`: words of lowercase letters and digits, joined by single hyphens. |
-"""
-
-
-# >>> src/simplibs/guide/logic/names/_helpers/LIBRARY_PREFIX.py
-from typing import Final
-
-
-LIBRARY_PREFIX: Final[str] = "simplibs-"
-"""The start of the name of every library of the system, and so of the name of its folder."""
-
-
-# >>> src/simplibs/guide/logic/names/_helpers/NAME_PATTERN.py
-import re
-from typing import Final
-
-
-NAME_PATTERN: Final[re.Pattern[str]] = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
-"""The shape of `NAME`: it begins with a letter and holds lowercase letters and digits, in words joined by single hyphens."""
-
-
-# >>> src/simplibs/guide/logic/names/_validations/__init__.py
-from .validate_library_folder_name import validate_library_folder_name
-
-
-_DESIGN_NOTES = """
-# Validations Sub-Package
-
-## Purpose
-The checks of the name of a library and the errors they raise. Nothing here leaves the library.
-
-## Internal Components Registry
-
-| Component                       | Type     | Description                                                      |
-| :------------------------------ | :------- | :--------------------------------------------------------------- |
-| `validate_library_folder_name`  | Function | Checks the prefix, the shape and the keyword; raises on the first failure. |
-| `raise_missing_prefix_error`    | Function | The folder does not start with `simplibs-`.                      |
-| `raise_invalid_name_error`      | Function | The name breaks the rules of the name.                           |
-| `raise_keyword_name_error`      | Function | `IMPORT` would be a Python keyword.                              |
-"""
-
-
-# >>> src/simplibs/guide/logic/names/_validations/validate_library_folder_name.py
-import keyword
-# Outers
-from .._helpers import LIBRARY_PREFIX, NAME_PATTERN
-# Inners
-from .raise_invalid_name_error import raise_invalid_name_error
-from .raise_keyword_name_error import raise_keyword_name_error
-from .raise_missing_prefix_error import raise_missing_prefix_error
-
-
-def validate_library_folder_name(
-    folder_name: str,
-) -> None:
-    """Check the name of a library folder against the rules of the name.
-
-    Args:
-        folder_name: The name of the folder, `simplibs-<name>`.
-
-    Raises:
-        GuideError: If the prefix is missing, the name is not valid, or `IMPORT` is a Python keyword.
-    """
-
-    # 1. The prefix
-    if not folder_name.startswith(LIBRARY_PREFIX):
-        raise_missing_prefix_error(folder_name)
-
-    # 2. The shape of the name after the prefix
-    name = folder_name[len(LIBRARY_PREFIX):]
-    if not NAME_PATTERN.fullmatch(name):
-        raise_invalid_name_error(name)
-
-    # 3. The import name must not be a keyword
-    import_name = name.replace("-", "_")
-    if keyword.iskeyword(import_name):
-        raise_keyword_name_error(name, import_name)
-
-
-_DESIGN_NOTES = """
-# validate_library_folder_name — Which Rule the Name Broke
-
-## Purpose
-Runs only after the fast path of `derive_name_tokens` failed, so it always ends in an error. It goes through the
-rules in the order a person would fix them: the prefix, the shape, the keyword. The first failure is raised.
-"""
-
-
-# >>> src/simplibs/guide/logic/names/_validations/raise_missing_prefix_error.py
-from typing import NoReturn
-# Outers
-from ....errors import GuideError
-
-
-def raise_missing_prefix_error(
-    folder_name: str,
-) -> NoReturn:
-    """Raise the error for a folder name that does not start with `simplibs-`.
-
-    Args:
-        folder_name: The name that was given.
-
-    Raises:
-        GuideError: Always.
-    """
-
-    # 1. Raise the error with the way out
-    raise GuideError(
-        error_name="GUIDE_MISSING_PREFIX_ERROR",
-        what="The name of the library folder does not start with `simplibs-`.",
-        value=folder_name,
-        expected="`simplibs-<name>`, for example `simplibs-extractor-html`",
-        how_to_fix=(
-            "Rename the folder to `simplibs-<name>`.",
-            "Or give the name of the library to the command as an argument; it wins over the name of the folder.",
-        ),
-    )
-
-
-_DESIGN_NOTES = """
-# raise_missing_prefix_error — the Folder Is Not Named After a Library
-
-## Purpose
-Every library of the system is `simplibs-<name>`, and the generator takes the name from the folder. A folder with
-another name is most often a folder opened in the wrong place.
-"""
-
-
-# >>> src/simplibs/guide/logic/names/_validations/raise_invalid_name_error.py
-from typing import NoReturn
-# Outers
-from ....errors import GuideError
-
-
-def raise_invalid_name_error(
-    name: str,
-) -> NoReturn:
-    """Raise the error for a name that breaks the rules of the name.
-
-    Args:
-        name: The part of the name after `simplibs-`.
-
-    Raises:
-        GuideError: Always.
-    """
-
-    # 1. Raise the error with the rules
-    raise GuideError(
-        error_name="GUIDE_INVALID_NAME_ERROR",
-        what="The name of the library breaks the rules of the name.",
-        value=name,
-        expected="lowercase letters and digits, words joined by single hyphens, beginning with a letter (`extractor-html`)",
-        how_to_fix=(
-            "Write the name in lowercase and join the words with a hyphen, not with an underscore or a dot.",
-            "Begin with a letter, and do not end with a hyphen.",
-        ),
-    )
-
-
-_DESIGN_NOTES = """
-# raise_invalid_name_error — the Name Cannot Be Turned Back
-
-## Purpose
-With a hyphen as the only separator the way from `NAME` to `IMPORT` can be reversed; an underscore or a dot in the
-name would make two libraries of the same import. The rules are in the structure guide, chapter 2.
-"""
-
-
-# >>> src/simplibs/guide/logic/names/_validations/raise_keyword_name_error.py
-from typing import NoReturn
-# Outers
-from ....errors import GuideError
-
-
-def raise_keyword_name_error(
-    name: str,
-    import_name: str,
-) -> NoReturn:
-    """Raise the error for a name whose import name is a Python keyword.
-
-    Args:
-        name: The part of the name after `simplibs-`.
-        import_name: The name with hyphens turned into underscores.
-
-    Raises:
-        GuideError: Always.
-    """
-
-    # 1. Raise the error with the way out
-    raise GuideError(
-        error_name="GUIDE_KEYWORD_NAME_ERROR",
-        what=f"`simplibs.{import_name}` cannot be imported: `{import_name}` is a Python keyword.",
-        value=name,
-        expected="a name whose import name is not a Python keyword",
-        how_to_fix=(
-            "Choose another name, or make it longer (`async` becomes `async-tools`).",
-        ),
-    )
-
-
-_DESIGN_NOTES = """
-# raise_keyword_name_error — a Keyword Cannot Be a Module
-
-## Purpose
-`from simplibs import async` is a syntax error, so a library with that import name could never be used.
+- The rules of the manifest are written at the top of `MANIFEST.toml`; the templates themselves explain their tokens.
+- `package-data` in `pyproject.toml` lists `templates/**/*` and `templates/**/.*` (the second one for the files that begin with a dot).
 """

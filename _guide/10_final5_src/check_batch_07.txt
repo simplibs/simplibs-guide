@@ -1,0 +1,1034 @@
+# >>> src/simplibs/guide/logic/check/__init__.py
+from .Finding import Finding
+from .MANUAL_CHECKS import MANUAL_CHECKS
+from .check_library import check_library
+
+
+_DESIGN_NOTES = """
+# Check Sub-Package
+
+## Purpose
+Looks at the folder of a library and lists what is not ready for the upload. It only reads and reports; it never changes a file.
+
+## Internal Components Registry
+
+| Component                       | Type     | Description                                                                   |
+| :------------------------------ | :------- | :---------------------------------------------------------------------------- |
+| `Finding`                       | Type     | One problem: a stable id, the check, the path and a sentence.                 |
+| `MANUAL_CHECKS`                 | Constant | The points of the upload checklist that no tool can answer; the command prints them always. |
+| `check_library`                 | Function | Runs every check on a folder and returns the findings.                        |
+| `check_files_exist`             | Function | Every file of the skeleton is there.                                          |
+| `check_files_match_template`    | Function | The copies and the empty files are identical to their templates.              |
+| `check_no_tokens_left`          | Function | No `@@NAME@@` is left anywhere.                                               |
+| `check_no_todo_left`            | Function | No `TODO(simplibs)` is left anywhere.                                         |
+| `check_no_comments_left`        | Function | No `<!--` is left in the README or the CHANGELOG.                             |
+| `check_no_placeholders_left`    | Function | No `<PLACEHOLDER>` is left in the README or the CHANGELOG.                    |
+| `check_version_agrees`          | Function | `version` in `pyproject.toml` is the newest release of the CHANGELOG.         |
+| `check_python_agrees`           | Function | The Python versions agree in `pyproject.toml`, `tests.yml` and the README.    |
+| `check_license_year_agrees`     | Function | The year of `LICENSE` is the year of the newest release.                      |
+| `check_namespace_has_no_init`   | Function | `src/simplibs/` has no `__init__.py`.                                         |
+| `_helpers`                      | Folder   | The reading of the folder and the patterns; not exported.                     |
+| `_validations`                  | Folder   | The check of the folder and its error; not exported.                          |
+
+## Layering & Design
+- One check is one function that returns a list of findings; the id of a finding is the name of the check and the path, so the same problem has the same id in every run.
+- No exceptions to a check: what the author decides to leave is left in the list.
+"""
+
+
+# >>> src/simplibs/guide/logic/check/Finding.py
+from typing import TypedDict
+
+
+class Finding(TypedDict):
+    """One problem that a check found.
+
+    Keys:
+        id: The name of the check and the path, `missing-file:README.md`; the same problem has the same id in every run.
+        check: The name of the check, `missing-file`.
+        path: The file the problem is in, relative to the library folder, written with `/`.
+        message: One sentence that says what is wrong.
+    """
+
+    id: str
+    check: str
+    path: str
+    message: str
+
+
+_DESIGN_NOTES = """
+# Finding — a Problem with a Name That Stays
+
+## Purpose
+The id is built from the check and the path, not from a number, so a list of findings can be compared with an
+earlier one and a test can name the problem it expects.
+"""
+
+
+# >>> src/simplibs/guide/logic/check/MANUAL_CHECKS.py
+from typing import Final
+
+
+MANUAL_CHECKS: Final[tuple[str, ...]] = (
+    "The CHANGELOG section of the version has a real date and the five fixed sections.",
+    "The tests pass here with the floor met (python -m pytest --cov --cov-report=term-missing), and the CI is green in all its jobs.",
+    "dist/, build/ and *.egg-info/ were deleted before the build, and the wheel contains py.typed (python -m build, then python -m zipfile -l dist/*.whl).",
+    "The rows of the table in chapter 7 of the structure guide that no check covers agree: the dependencies, the error names, the public names, the helper READMEs, the tests badge.",
+    "The repository holds only the ten items; the working files are in __DOC__/ or under names that .gitignore leaves out.",
+    "No secret (token, recovery code, password) lies anywhere in the folder.",
+)
+"""The points of the upload checklist ("Ready for upload", chapter 8 of the structure guide) that no tool can answer. The command prints them after every check, with or without findings."""
+
+
+# >>> src/simplibs/guide/logic/check/check_library.py
+from datetime import date
+from pathlib import Path
+# Outers
+from ..manifest import load_manifest
+from ..scaffold import plan_scaffold
+# Inners
+from ._helpers import read_repository_texts
+from ._validations import validate_library_folder_exists
+from .Finding import Finding
+from .check_files_exist import check_files_exist
+from .check_files_match_template import check_files_match_template
+from .check_license_year_agrees import check_license_year_agrees
+from .check_namespace_has_no_init import check_namespace_has_no_init
+from .check_no_comments_left import check_no_comments_left
+from .check_no_placeholders_left import check_no_placeholders_left
+from .check_no_todo_left import check_no_todo_left
+from .check_no_tokens_left import check_no_tokens_left
+from .check_python_agrees import check_python_agrees
+from .check_version_agrees import check_version_agrees
+
+
+def check_library(
+    folder: Path,
+    *,
+    templates_root: Path | None = None,
+) -> list[Finding]:
+    """Run every check on the folder of a library.
+
+    Args:
+        folder: The folder of the library (`.` for the current one).
+        templates_root: The folder with `MANIFEST.toml` and the templates; `None` for those of the installed package.
+
+    Returns:
+        The findings, in the order of the checks and, inside a check, of the paths; empty when nothing is wrong.
+
+    Raises:
+        GuideError: If the folder does not exist, its name is not valid, or the templates are broken.
+    """
+
+    # 1. The folder must exist; its name gives the tokens of the templates
+    root = folder.resolve()
+    validate_library_folder_exists(root)
+
+    # 2. What the skeleton should hold: the content of every file and its kind (`plan_scaffold` and the manifest list them in the same order)
+    plan = plan_scaffold(root.name, date.today().year, templates_root)
+    kinds = dict(zip(plan["files"], (entry["kind"] for entry in load_manifest(templates_root)["templates"])))
+
+    # 3. The text files of the folder, read once for all the checks
+    texts = read_repository_texts(root)
+
+    # 4. The checks, each one function
+    return [
+        *check_files_exist(root, plan["files"]),
+        *check_files_match_template(root, plan["files"], kinds),
+        *check_namespace_has_no_init(root),
+        *check_no_tokens_left(texts),
+        *check_no_todo_left(texts),
+        *check_no_comments_left(texts),
+        *check_no_placeholders_left(texts),
+        *check_version_agrees(texts),
+        *check_python_agrees(texts),
+        *check_license_year_agrees(texts),
+    ]
+
+
+_DESIGN_NOTES = """
+# check_library — All the Checks, One Look at the Folder
+
+## Purpose
+Builds what the checks compare with (the skeleton from the templates, the texts of the folder) once, and hands it to
+the checks, so that no check reads the disk on its own.
+
+## The Skeleton of the Year
+`plan_scaffold` is given the current year; the checks use only the kinds `copy` and `empty`, which do not depend on it.
+The year in `LICENSE` is compared with the CHANGELOG by its own check.
+"""
+
+
+# >>> src/simplibs/guide/logic/check/check_files_exist.py
+from pathlib import Path
+# Inners
+from ._helpers import is_working_file, make_finding
+from .Finding import Finding
+
+
+def check_files_exist(
+    root: Path,
+    expected: dict[str, bytes],
+) -> list[Finding]:
+    """Check that every file of the skeleton exists.
+
+    Args:
+        root: The folder of the library.
+        expected: The files of the skeleton: the path and the content (only the paths are used).
+
+    Returns:
+        A finding `missing-file` for each file that is not there; the working files are not required.
+    """
+
+    # 1. The files of the repository that are not on the disk
+    return [
+        make_finding("missing-file", target, "the file of the skeleton does not exist")
+        for target in expected
+        if not is_working_file(target) and not (root / target).is_file()
+    ]
+
+
+_DESIGN_NOTES = """
+# check_files_exist — the Skeleton Is There
+
+## Purpose
+The manifest is the list of what a library has. The working files (`_create_files*`) are not part of the repository, so
+their absence is not a problem.
+"""
+
+
+# >>> src/simplibs/guide/logic/check/check_files_match_template.py
+from pathlib import Path
+# Inners
+from ._helpers import is_working_file, make_finding
+from .Finding import Finding
+
+
+def check_files_match_template(
+    root: Path,
+    expected: dict[str, bytes],
+    kinds: dict[str, str],
+) -> list[Finding]:
+    """Check that the copies and the empty files are identical to their templates.
+
+    Args:
+        root: The folder of the library.
+        expected: The path and the content of every file of the skeleton.
+        kinds: The kind of every file (`copy`, `tokens`, `fill`, `empty`).
+
+    Returns:
+        A finding `file-differs` for each file of the kind `copy` or `empty` that exists and is not identical.
+    """
+
+    # 1. Only the files the author must not change; a missing file is the business of `check_files_exist`
+    findings = []
+    for target, content in expected.items():
+        path = root / target
+        if kinds[target] in ("copy", "empty") and not is_working_file(target) and path.is_file():
+            if path.read_bytes() != content:
+                findings.append(make_finding("file-differs", target, f"the file is not identical to its template (kind `{kinds[target]}`)"))
+
+    return findings
+
+
+_DESIGN_NOTES = """
+# check_files_match_template — a Copy Stays a Copy
+
+## Purpose
+`.gitignore`, `.gitattributes`, `tests.yml` and the empty `py.typed` are the same in every library. The files that
+the author fills in (`tokens`, `fill`) are not compared: they differ on purpose.
+"""
+
+
+# >>> src/simplibs/guide/logic/check/check_namespace_has_no_init.py
+from pathlib import Path
+# Inners
+from ._helpers import make_finding
+from .Finding import Finding
+
+
+def check_namespace_has_no_init(
+    root: Path,
+) -> list[Finding]:
+    """Check that `src/simplibs/` has no `__init__.py`.
+
+    Args:
+        root: The folder of the library.
+
+    Returns:
+        A finding `namespace-init` if the file exists, otherwise nothing.
+    """
+
+    # 1. `src/simplibs/` is a namespace shared by every library of the system
+    if (root / "src" / "simplibs" / "__init__.py").exists():
+        return [make_finding("namespace-init", "src/simplibs/__init__.py", "the file must not exist: `src/simplibs/` is a namespace shared by the libraries")]
+    return []
+
+
+_DESIGN_NOTES = """
+# check_namespace_has_no_init — One File That Must Not Be There
+
+## Purpose
+With an `__init__.py` in `src/simplibs/` two libraries could not be installed side by side. The reason is in the
+structure guide, chapter 2.
+"""
+
+
+# >>> src/simplibs/guide/logic/check/check_no_tokens_left.py
+# Inners
+from ._helpers import TOKEN_LEFT_PATTERN, scan_texts
+from .Finding import Finding
+
+
+def check_no_tokens_left(
+    texts: dict[str, str],
+) -> list[Finding]:
+    """Check that no a token `@@NAME@@` is left in any text file.
+
+    Args:
+        texts: The path and the text of every text file of the folder.
+
+    Returns:
+        A finding `token-left` for each file that holds one, with the count and the first line.
+    """
+
+    # 1. The whole folder is searched, as the checklist says
+    return scan_texts(texts, TOKEN_LEFT_PATTERN, "token-left", "token(s) `@@...@@`")
+
+
+_DESIGN_NOTES = """
+# check_no_tokens_left — Nothing Unfinished
+
+## Purpose
+Searches every text file, as the checklist asks ("a search of the whole repository"). One finding per file keeps the
+list short; it says how many there are and where the first one is.
+"""
+
+
+# >>> src/simplibs/guide/logic/check/check_no_todo_left.py
+# Inners
+from ._helpers import TODO_PATTERN, scan_texts
+from .Finding import Finding
+
+
+def check_no_todo_left(
+    texts: dict[str, str],
+) -> list[Finding]:
+    """Check that no a `TODO(simplibs)` is left in any text file.
+
+    Args:
+        texts: The path and the text of every text file of the folder.
+
+    Returns:
+        A finding `todo-left` for each file that holds one, with the count and the first line.
+    """
+
+    # 1. The whole folder is searched, as the checklist says
+    return scan_texts(texts, TODO_PATTERN, "todo-left", "`TODO(simplibs)`")
+
+
+_DESIGN_NOTES = """
+# check_no_todo_left — Nothing Unfinished
+
+## Purpose
+Searches every text file, as the checklist asks ("a search of the whole repository"). One finding per file keeps the
+list short; it says how many there are and where the first one is.
+"""
+
+
+# >>> src/simplibs/guide/logic/check/check_no_comments_left.py
+# Inners
+from ._helpers import CHECKED_DOCUMENTS, COMMENT_PATTERN, scan_texts
+from .Finding import Finding
+
+
+def check_no_comments_left(
+    texts: dict[str, str],
+) -> list[Finding]:
+    """Check that no HTML comment(s) `<!--` is left in the README or the CHANGELOG.
+
+    Args:
+        texts: The path and the text of every text file of the folder.
+
+    Returns:
+        A finding `comment-left` for each of the two documents that holds one, with the count and the first line.
+    """
+
+    # 1. Only the two documents that a reader sees on the first page
+    return scan_texts(texts, COMMENT_PATTERN, "comment-left", "HTML comment(s) `<!--`", paths=CHECKED_DOCUMENTS)
+
+
+_DESIGN_NOTES = """
+# check_no_comments_left — the Guidance of the Template Is Gone
+
+## Purpose
+The templates of the README and the CHANGELOG hold guidance in comments and in `<…>` placeholders. They belong to
+the author's work, not to the released file.
+
+## What Counts as a Placeholder
+Angle brackets with a word or words inside, without a slash, an attribute or a known HTML tag (`<br>`, `<details>`, …).
+A bare `<b>` is read as the HTML tag, not as a placeholder.
+"""
+
+
+# >>> src/simplibs/guide/logic/check/check_no_placeholders_left.py
+# Inners
+from ._helpers import CHECKED_DOCUMENTS, PLACEHOLDER_PATTERN, scan_texts
+from .Finding import Finding
+
+
+def check_no_placeholders_left(
+    texts: dict[str, str],
+) -> list[Finding]:
+    """Check that no `<PLACEHOLDER>` is left in the README or the CHANGELOG.
+
+    Args:
+        texts: The path and the text of every text file of the folder.
+
+    Returns:
+        A finding `placeholder-left` for each of the two documents that holds one, with the count and the first line.
+    """
+
+    # 1. Only the two documents that a reader sees on the first page
+    return scan_texts(texts, PLACEHOLDER_PATTERN, "placeholder-left", "`<PLACEHOLDER>`", paths=CHECKED_DOCUMENTS)
+
+
+_DESIGN_NOTES = """
+# check_no_placeholders_left — the Guidance of the Template Is Gone
+
+## Purpose
+The templates of the README and the CHANGELOG hold guidance in comments and in `<…>` placeholders. They belong to
+the author's work, not to the released file.
+
+## What Counts as a Placeholder
+Angle brackets with a word or words inside, without a slash, an attribute or a known HTML tag (`<br>`, `<details>`, …).
+A bare `<b>` is read as the HTML tag, not as a placeholder.
+"""
+
+
+# >>> src/simplibs/guide/logic/check/check_version_agrees.py
+# Inners
+from ._helpers import RELEASE_HEADING_PATTERN, make_finding, read_pyproject
+from .Finding import Finding
+
+
+def check_version_agrees(
+    texts: dict[str, str],
+) -> list[Finding]:
+    """Check that `version` in `pyproject.toml` is the newest release of the CHANGELOG.
+
+    Args:
+        texts: The path and the text of every text file of the folder.
+
+    Returns:
+        A finding `version-differs` if the two differ, or if one of them cannot be read; nothing if a file is missing.
+    """
+
+    # 1. Both files are needed; a missing one is the business of `check_files_exist`
+    if "pyproject.toml" not in texts or "CHANGELOG.md" not in texts:
+        return []
+
+    # 2. The version of the package
+    data = read_pyproject(texts["pyproject.toml"])
+    if data is None:
+        return [make_finding("version-differs", "pyproject.toml", "the file cannot be read as TOML")]
+    version = data.get("project", {}).get("version")
+
+    # 3. The newest release is the first heading `## [x.y.z]`
+    heading = RELEASE_HEADING_PATTERN.search(texts["CHANGELOG.md"])
+    if heading is None:
+        return [make_finding("version-differs", "CHANGELOG.md", "there is no release heading like `## [0.1.0] - 2026-01-31`")]
+    if heading.group(1) != version:
+        return [make_finding("version-differs", "CHANGELOG.md", f"the newest release is {heading.group(1)!r}, but `version` in pyproject.toml is {version!r}")]
+
+    return []
+
+
+_DESIGN_NOTES = """
+# check_version_agrees — One Number in Two Places
+
+## Purpose
+`version` in `pyproject.toml` decides; the heading of the newest release in the CHANGELOG must say the same. The git
+tag and the GitHub Release are outside the folder, so they stay in the manual list.
+"""
+
+
+# >>> src/simplibs/guide/logic/check/check_license_year_agrees.py
+# Inners
+from ._helpers import LICENSE_YEAR_PATTERN, RELEASE_HEADING_PATTERN, make_finding
+from .Finding import Finding
+
+
+def check_license_year_agrees(
+    texts: dict[str, str],
+) -> list[Finding]:
+    """Check that the year of `LICENSE` is the year of the newest release of the CHANGELOG.
+
+    Args:
+        texts: The path and the text of every text file of the folder.
+
+    Returns:
+        A finding `license-year-differs` if the years differ or `LICENSE` has no year; nothing if a file is missing
+        or the release has no date yet (`TODO(simplibs)` is found by its own check).
+    """
+
+    # 1. Both files are needed
+    if "LICENSE" not in texts or "CHANGELOG.md" not in texts:
+        return []
+
+    # 2. The year of the release; a heading without a date has none to compare
+    heading = RELEASE_HEADING_PATTERN.search(texts["CHANGELOG.md"])
+    if heading is None or heading.group(2) is None:
+        return []
+
+    # 3. The year of the licence
+    licence = LICENSE_YEAR_PATTERN.search(texts["LICENSE"])
+    if licence is None:
+        return [make_finding("license-year-differs", "LICENSE", "there is no line `Copyright (c) <year>`")]
+    if licence.group(1) != heading.group(2):
+        return [make_finding("license-year-differs", "LICENSE", f"the year is {licence.group(1)}, but the newest release is dated {heading.group(2)}")]
+
+    return []
+
+
+_DESIGN_NOTES = """
+# check_license_year_agrees — the Year of the First Release
+
+## Purpose
+The generator writes the year it runs in. If the first release comes a year later, the author sets the year by hand
+and this check reports the difference until the two agree.
+"""
+
+
+# >>> src/simplibs/guide/logic/check/check_python_agrees.py
+# Inners
+from ._helpers import PYTHON_PATTERNS, make_finding, read_pyproject
+from .Finding import Finding
+
+
+def check_python_agrees(
+    texts: dict[str, str],
+) -> list[Finding]:
+    """Check that the Python versions agree in `pyproject.toml`, `tests.yml` and the README.
+
+    Args:
+        texts: The path and the text of every text file of the folder.
+
+    Returns:
+        A finding `python-differs` for each file that disagrees (the problems of one file are in one sentence); nothing if `pyproject.toml` is missing or unreadable.
+    """
+
+    # 1. The floor decides: `requires-python`
+    data = read_pyproject(texts["pyproject.toml"]) if "pyproject.toml" in texts else None
+    if data is None:
+        return []
+    project = data.get("project", {})
+    floor_match = PYTHON_PATTERNS["floor"].search(str(project.get("requires-python", "")))
+    if floor_match is None:
+        return [make_finding("python-differs", "pyproject.toml", "`requires-python` has no lowest version like `>=3.11`")]
+    floor = floor_match.group(1)
+
+    problems: dict[str, list[str]] = {}
+
+    # 2. The badge and the sentence in the README say the same floor
+    readme = texts.get("README.md", "")
+    for key, what in (("badge", "the Python badge"), ("requires", "the sentence `Requires Python`")):
+        for found in PYTHON_PATTERNS[key].findall(readme):
+            if found != floor:
+                problems.setdefault("README.md", []).append(f"{what} says {found}+, `requires-python` says {floor}")
+
+    # 3. The matrix of the workflow starts at the floor, and the classifiers list every version of it
+    matrix_match = PYTHON_PATTERNS["matrix"].search(texts.get(".github/workflows/tests.yml", ""))
+    if matrix_match is not None:
+        matrix = sorted(set(PYTHON_PATTERNS["version"].findall(matrix_match.group(1))), key=lambda text: tuple(map(int, text.split("."))))
+        if matrix and matrix[0] != floor:
+            problems.setdefault(".github/workflows/tests.yml", []).append(f"the lowest Python of the matrix is {matrix[0]}, `requires-python` says {floor}")
+        listed = {found for entry in project.get("classifiers", []) for found in PYTHON_PATTERNS["classifier"].findall(str(entry))}
+        for version in matrix:
+            if version not in listed:
+                problems.setdefault("pyproject.toml", []).append(f"the classifiers lack Python {version} of the matrix")
+
+    return [make_finding("python-differs", path, "; ".join(messages)) for path, messages in sorted(problems.items())]
+
+
+_DESIGN_NOTES = """
+# check_python_agrees — One Floor, Everywhere
+
+## Purpose
+Row one of the table of facts (chapter 7 of the structure guide): the lowest version is the same in
+`requires-python`, the badge and *Installation*; the classifiers list every version of the matrix.
+
+## What Is Not Compared
+A place that is absent is not a problem here (a missing README is found by `check_files_exist`). Only a place that
+says a different number is.
+"""
+
+
+# >>> src/simplibs/guide/logic/check/_helpers/__init__.py
+from .CHECKED_DOCUMENTS import CHECKED_DOCUMENTS
+from .COMMENT_PATTERN import COMMENT_PATTERN
+from .IGNORED_FOLDERS import IGNORED_FOLDERS
+from .LICENSE_YEAR_PATTERN import LICENSE_YEAR_PATTERN
+from .PLACEHOLDER_PATTERN import PLACEHOLDER_PATTERN
+from .PYTHON_PATTERNS import PYTHON_PATTERNS
+from .RELEASE_HEADING_PATTERN import RELEASE_HEADING_PATTERN
+from .TODO_PATTERN import TODO_PATTERN
+from .TOKEN_LEFT_PATTERN import TOKEN_LEFT_PATTERN
+from .is_working_file import is_working_file
+from .make_finding import make_finding
+from .read_pyproject import read_pyproject
+from .read_repository_texts import read_repository_texts
+from .scan_texts import scan_texts
+
+
+_DESIGN_NOTES = """
+# Helpers Sub-Package
+
+## Purpose
+The patterns the checks search with, and the reading of the folder. Nothing here leaves the library.
+
+## Internal Components Registry
+
+| Component                 | Type     | Description                                                              |
+| :------------------------ | :------- | :----------------------------------------------------------------------- |
+| `CHECKED_DOCUMENTS`       | Constant | The two documents searched for comments and placeholders.                |
+| `IGNORED_FOLDERS`         | Constant | The folders that are not part of the repository and are not read.        |
+| `TOKEN_LEFT_PATTERN`      | Constant | A token `@@NAME@@` that stayed in a file.                                |
+| `TODO_PATTERN`            | Constant | A `TODO(simplibs)`.                                                      |
+| `COMMENT_PATTERN`         | Constant | An HTML comment `<!--`.                                                  |
+| `PLACEHOLDER_PATTERN`     | Constant | A `<PLACEHOLDER>` that is not an HTML tag.                               |
+| `RELEASE_HEADING_PATTERN` | Constant | The heading of a release of the CHANGELOG: its version and its year.     |
+| `LICENSE_YEAR_PATTERN`    | Constant | The line `Copyright (c) <year>` of `LICENSE`.                            |
+| `PYTHON_PATTERNS`         | Constant | The places where a Python version is written, one pattern for each.      |
+| `is_working_file`         | Function | Whether a path is a working file, which is not in the repository.        |
+| `make_finding`            | Function | Builds a `Finding` with its id.                                          |
+| `read_pyproject`          | Function | Reads `pyproject.toml` as TOML, or `None` when it cannot be read.        |
+| `read_repository_texts`   | Function | The text files of the folder, without the folders that are not the repository. |
+| `scan_texts`              | Function | Searches texts for a pattern and returns one finding per file.           |
+"""
+
+
+# >>> src/simplibs/guide/logic/check/_helpers/CHECKED_DOCUMENTS.py
+from typing import Final
+
+
+CHECKED_DOCUMENTS: Final[frozenset[str]] = frozenset({"README.md", "CHANGELOG.md"})
+"""The two documents that are searched for comments and placeholders: the ones a reader meets first."""
+
+
+# >>> src/simplibs/guide/logic/check/_helpers/IGNORED_FOLDERS.py
+from typing import Final
+
+
+IGNORED_FOLDERS: Final[frozenset[str]] = frozenset({".git", ".venv", "venv", "__pycache__", "dist", "build", ".pytest_cache", ".mypy_cache", ".ruff_cache", "htmlcov", "node_modules", "__DOC__"})
+"""The folders that are not part of the repository (a folder that ends with `.egg-info` is left out too)."""
+
+
+# >>> src/simplibs/guide/logic/check/_helpers/TOKEN_LEFT_PATTERN.py
+import re
+from typing import Final
+
+
+TOKEN_LEFT_PATTERN: Final[re.Pattern[str]] = re.compile(r"@@[A-Z]+@@")
+"""A token that the generator left or the author brought back: capital letters between two `@@`."""
+
+
+# >>> src/simplibs/guide/logic/check/_helpers/TODO_PATTERN.py
+import re
+from typing import Final
+
+
+TODO_PATTERN: Final[re.Pattern[str]] = re.compile(r"TODO\(simplibs\)")
+"""A `TODO(simplibs)`: something the template left for the author."""
+
+
+# >>> src/simplibs/guide/logic/check/_helpers/COMMENT_PATTERN.py
+import re
+from typing import Final
+
+
+COMMENT_PATTERN: Final[re.Pattern[str]] = re.compile(r"<!--")
+"""The start of an HTML comment."""
+
+
+# >>> src/simplibs/guide/logic/check/_helpers/LICENSE_YEAR_PATTERN.py
+import re
+from typing import Final
+
+
+LICENSE_YEAR_PATTERN: Final[re.Pattern[str]] = re.compile(r"Copyright \(c\) (\d{4})")
+"""The line of the licence with the year; the group is the year."""
+
+
+# >>> src/simplibs/guide/logic/check/_helpers/PLACEHOLDER_PATTERN.py
+import re
+from typing import Final
+
+
+PLACEHOLDER_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"<(?!(?:br|hr|p|b|i|u|em|strong|code|pre|kbd|sub|sup|details|summary|div|span|center|img|table|tr|td|th)\b)"
+    r"[A-Za-z][A-Za-z0-9 _.\-]*>"
+)
+"""A `<PLACEHOLDER>`: a word or words in angle brackets, without a slash, an attribute or a known HTML tag. A link in angle brackets (`<https://…>`) has characters that this pattern does not allow."""
+
+
+# >>> src/simplibs/guide/logic/check/_helpers/RELEASE_HEADING_PATTERN.py
+import re
+from typing import Final
+
+
+RELEASE_HEADING_PATTERN: Final[re.Pattern[str]] = re.compile(r"^## \[([^\]]+)\] - (?:(\d{4})-\d{2}-\d{2})?", re.MULTILINE)
+"""The heading of a release, `## [0.1.0] - 2026-01-31`: the first group is the version, the second the year (`None` while the date is not written yet)."""
+
+
+# >>> src/simplibs/guide/logic/check/_helpers/PYTHON_PATTERNS.py
+import re
+from typing import Final
+
+
+PYTHON_PATTERNS: Final[dict[str, re.Pattern[str]]] = {
+    "floor": re.compile(r">=\s*(\d+\.\d+)"),
+    "badge": re.compile(r"badge/python-(\d+\.\d+)%2B"),
+    "requires": re.compile(r"Requires Python (\d+\.\d+)\+"),
+    "matrix": re.compile(r"python:\s*\[([^\]]*)\]"),
+    "version": re.compile(r"\d+\.\d+"),
+    "classifier": re.compile(r"Programming Language :: Python :: (\d+\.\d+)$"),
+}
+"""The places where a Python version is written: the lowest version of `requires-python`, the README badge, the sentence *Requires Python*, the matrix of `tests.yml`, a version inside it, and a classifier."""
+
+
+# >>> src/simplibs/guide/logic/check/_helpers/is_working_file.py
+def is_working_file(
+    target: str,
+) -> bool:
+    """Tell whether a path is a working file, which is not part of the repository.
+
+    Args:
+        target: The path relative to the library folder, written with `/`.
+
+    Returns:
+        `True` for the files `_create_files*` in the root and everything in `__DOC__/`.
+    """
+
+    # 1. The two kinds of working files that the structure guide names
+    return target.startswith("_create_files") or target.startswith("__DOC__/")
+
+
+_DESIGN_NOTES = """
+# is_working_file — Not Everything in the Folder Is the Repository
+
+## Purpose
+`.gitignore` leaves out `/_create_files*`, and `__DOC__/` lies outside the repository. The checks must neither
+require these files nor read them.
+"""
+
+
+# >>> src/simplibs/guide/logic/check/_helpers/make_finding.py
+# Outers
+from ..Finding import Finding
+
+
+def make_finding(
+    check: str,
+    path: str,
+    message: str,
+) -> Finding:
+    """Build a finding with its id.
+
+    Args:
+        check: The name of the check, such as `missing-file`.
+        path: The file the problem is in, relative to the library folder.
+        message: One sentence that says what is wrong.
+
+    Returns:
+        The finding; its id is `<check>:<path>`.
+    """
+
+    # 1. The id is the check and the path, so it is the same in every run
+    return {"id": f"{check}:{path}", "check": check, "path": path, "message": message}
+
+
+# >>> src/simplibs/guide/logic/check/_helpers/read_pyproject.py
+import tomllib
+from typing import Any
+
+
+def read_pyproject(
+    text: str,
+) -> dict[str, Any] | None:
+    """Read the text of `pyproject.toml` as TOML.
+
+    Args:
+        text: The text of the file.
+
+    Returns:
+        The content, or `None` if the text is not valid TOML.
+    """
+
+    # 1. A file that cannot be read is a finding of the check, not an error of the tool
+    try:
+        return tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        return None
+
+
+# >>> src/simplibs/guide/logic/check/_helpers/scan_texts.py
+import re
+from collections.abc import Collection
+# Outers
+from ..Finding import Finding
+# Inners
+from .make_finding import make_finding
+
+
+def scan_texts(
+    texts: dict[str, str],
+    pattern: re.Pattern[str],
+    check: str,
+    what: str,
+    *,
+    paths: Collection[str] | None = None,
+) -> list[Finding]:
+    """Search the texts for a pattern and make one finding for each file that holds it.
+
+    Args:
+        texts: The path and the text of every text file of the folder.
+        pattern: What is searched for.
+        check: The name of the check, for the id.
+        what: What the pattern finds, in words, for the message.
+        paths: Search only these files; `None` for all of them.
+
+    Returns:
+        A finding for each file that holds the pattern: how many times, and the line and text of the first one.
+    """
+
+    # 1. One finding per file keeps the list short
+    findings = []
+    for path, text in texts.items():
+        if paths is not None and path not in paths:
+            continue
+        matches = list(pattern.finditer(text))
+        if matches:
+            line = text.count("\n", 0, matches[0].start()) + 1
+            first = text.splitlines()[line - 1].strip()[:60]
+            findings.append(make_finding(check, path, f"{len(matches)} x {what}, the first on line {line}: {first!r}"))
+
+    return findings
+
+
+# >>> src/simplibs/guide/logic/check/_helpers/read_repository_texts.py
+import os
+from pathlib import Path
+# Inners
+from .IGNORED_FOLDERS import IGNORED_FOLDERS
+from .is_working_file import is_working_file
+
+
+def read_repository_texts(
+    root: Path,
+) -> dict[str, str]:
+    """Read the text files of a library folder.
+
+    Args:
+        root: The folder of the library.
+
+    Returns:
+        The path (relative, written with `/`) and the text of each file; the folders that are not the repository, the working files and the files that are not UTF-8 text are left out.
+    """
+
+    # 1. Walk the folder without the folders that are not part of the repository
+    texts: dict[str, str] = {}
+    for folder, subfolders, names in os.walk(root):
+        subfolders[:] = sorted(name for name in subfolders if name not in IGNORED_FOLDERS and not name.endswith(".egg-info"))
+        for name in sorted(names):
+            path = Path(folder) / name
+            relative = path.relative_to(root).as_posix()
+            if is_working_file(relative):
+                continue
+
+            # 2. A file that is not text (an image, a compiled file) has nothing to search
+            try:
+                texts[relative] = path.read_bytes().decode("utf-8")
+            except (UnicodeDecodeError, OSError):
+                continue
+
+    return texts
+
+
+_DESIGN_NOTES = """
+# read_repository_texts — What the Searches Look At
+
+## Purpose
+The folder is read once, in a fixed order, so the findings come in the same order in every run. The folders that
+the structure guide says are not part of the repository (`.git`, `.venv`, `dist`, …) are never entered.
+"""
+
+
+# >>> src/simplibs/guide/logic/check/_validations/__init__.py
+from .raise_check_folder_missing_error import raise_check_folder_missing_error
+from .validate_library_folder_exists import validate_library_folder_exists
+
+
+_DESIGN_NOTES = """
+# Validations Sub-Package
+
+## Purpose
+The check of the folder that is to be checked and its error. Nothing here leaves the library.
+
+## Internal Components Registry
+
+| Component                         | Type     | Description                                      |
+| :-------------------------------- | :------- | :----------------------------------------------- |
+| `validate_library_folder_exists`  | Function | The folder exists.                               |
+| `raise_check_folder_missing_error`| Function | The folder to check does not exist.              |
+"""
+
+
+# >>> src/simplibs/guide/logic/check/_validations/raise_check_folder_missing_error.py
+from pathlib import Path
+from typing import NoReturn
+# Outers
+from ....errors import GuideError
+
+
+def raise_check_folder_missing_error(
+    folder: Path,
+) -> NoReturn:
+    """Raise the error for a folder to check that does not exist.
+
+    Args:
+        folder: The folder that was given.
+
+    Raises:
+        GuideError: Always.
+    """
+
+    # 1. Raise the error with the way out
+    raise GuideError(
+        error_name="GUIDE_CHECK_FOLDER_MISSING_ERROR",
+        what="The folder to check does not exist or is not a folder.",
+        value=str(folder),
+        expected="the folder of a library, `simplibs-<n>`",
+        how_to_fix=(
+            "Give the path of the folder of the library: `simplibs-guide check <folder>`.",
+            "Or run the command inside that folder, without an argument.",
+        ),
+    )
+
+
+_DESIGN_NOTES = """
+# raise_check_folder_missing_error — a Wrong Path
+
+## Purpose
+Raised before anything is read, so the message is about the path, not about a missing file inside it.
+"""
+
+
+# >>> src/simplibs/guide/logic/check/_validations/validate_library_folder_exists.py
+from pathlib import Path
+# Inners
+from .raise_check_folder_missing_error import raise_check_folder_missing_error
+
+
+def validate_library_folder_exists(
+    folder: Path,
+) -> None:
+    """Check that the folder to check exists.
+
+    Args:
+        folder: The folder of the library.
+
+    Raises:
+        GuideError: If the path does not exist or is not a folder.
+    """
+
+    # 1. A path that is not a folder cannot be checked
+    if not folder.is_dir():
+        raise_check_folder_missing_error(folder)
+
+
+# >>> src/simplibs/guide/cli/_helpers/format_findings.py
+# Outers
+from ...logic.check import Finding
+
+
+def format_findings(
+    findings: list[Finding],
+) -> list[str]:
+    """Turn the findings of a check into lines of text.
+
+    Args:
+        findings: What the check found.
+
+    Returns:
+        One line with the count, then two lines per finding: its id and its message.
+    """
+
+    # 1. Nothing found has one short sentence
+    if not findings:
+        return ["No problems found."]
+
+    # 2. The count, then the id and the message of every finding
+    lines = [f"Found {len(findings)} problem{'s' if len(findings) != 1 else ''}:"]
+    for finding in findings:
+        lines.append(f"  {finding['id']}")
+        lines.append(f"      {finding['message']}")
+
+    return lines
+
+
+_DESIGN_NOTES = """
+# format_findings — the Words of a Check
+
+## Purpose
+The id comes first on its own line, so it can be copied into a search or a test; the sentence is under it.
+"""
+
+
+# >>> src/simplibs/guide/cli/_helpers/run_check_command.py
+import argparse
+from pathlib import Path
+# Outers
+from ...logic.check import MANUAL_CHECKS, check_library
+# Inners
+from .format_findings import format_findings
+
+
+def run_check_command(
+    arguments: argparse.Namespace,
+) -> int:
+    """Run the command `check`: check a library folder and print what is not ready, then what only a person can answer.
+
+    Args:
+        arguments: The parsed arguments: `folder`.
+
+    Returns:
+        0 when nothing was found, 1 when there are findings.
+
+    Raises:
+        GuideError: If the folder does not exist, its name is not valid, or the templates are broken.
+    """
+
+    # 1. Check the folder; nothing is changed on the disk
+    root = Path(arguments.folder).resolve()
+    print(f"Checking: {root}")
+    findings = check_library(root)
+
+    # 2. The findings, then the points that no tool can answer; they are printed even when nothing was found
+    print(*format_findings(findings), sep="\n")
+    print("\nTo check by hand:")
+    print(*(f"  [ ] {point}" for point in MANUAL_CHECKS), sep="\n")
+
+    return 1 if findings else 0
+
+
+_DESIGN_NOTES = """
+# run_check_command — Findings First, Then the Hand Work
+
+## Purpose
+Everything the user sees of `check`. The exit code follows the findings, so that a script can stop on them; the
+list to check by hand is printed every time, because a clean result of the tool is not the whole checklist.
+
+## No Logic of Its Own
+`check_library` decides what is wrong. This function only prints it.
+"""

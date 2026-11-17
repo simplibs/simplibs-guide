@@ -1,0 +1,622 @@
+# >>> src/simplibs/guide/logic/manifest/__init__.py
+from .Manifest import Manifest
+from .find_templates_root import find_templates_root
+from .load_manifest import load_manifest
+
+
+_DESIGN_NOTES = """
+# Manifest Sub-Package
+
+## Purpose
+Reads `MANIFEST.toml` from the templates that lie in the package and gives the generator its list: which template
+becomes which file, which folders to make and which tokens exist.
+
+## Internal Components Registry
+
+| Component             | Type     | Description                                                                    |
+| :-------------------- | :------- | :----------------------------------------------------------------------------- |
+| `Manifest`            | Type     | The shape of what `load_manifest` returns: the tokens, the templates, the folders. |
+| `find_templates_root` | Function | The folder `templates/` of the installed package.                              |
+| `load_manifest`       | Function | Reads and checks the manifest; the entries with `status = "pending"` are left out. |
+| `_helpers`            | Folder   | The constants of the manifest and the reading of the file; not exported.       |
+| `_validations`        | Folder   | The checks of the manifest and the errors they raise; not exported.            |
+
+## Layering & Design
+- The rules of the manifest (kinds, tokens, `status`, `[[folder]]`) are written at the top of `MANIFEST.toml` itself and in the structure guide; this folder only applies them.
+"""
+
+
+# >>> src/simplibs/guide/logic/manifest/Manifest.py
+from typing import TypedDict
+
+
+class Manifest(TypedDict):
+    """What `load_manifest` returns.
+
+    Keys:
+        tokens: The names of the tokens (`NAME`, `IMPORT`, …), in the order of the manifest.
+        templates: The active entries; each holds `target` and `kind`, and `source` unless the kind is `empty`.
+        folders: The targets of the folders the generator makes by itself.
+    """
+
+    tokens: list[str]
+    templates: list[dict[str, str]]
+    folders: list[str]
+
+
+_DESIGN_NOTES = """
+# Manifest — the Shape of the Result
+
+## Purpose
+One name for the three lists the generator and the check read, so that a key cannot be misspelled unnoticed.
+
+## Why a `TypedDict`
+The entries stay plain dictionaries, as they are in the TOML file, and the type only says which keys exist. A class
+with methods would add nothing: the manifest holds data and has no behaviour of its own.
+"""
+
+
+# >>> src/simplibs/guide/logic/manifest/find_templates_root.py
+from importlib import resources
+from pathlib import Path
+
+
+def find_templates_root() -> Path:
+    """Find the folder `templates/` of the installed package.
+
+    Returns:
+        The folder that holds `MANIFEST.toml`, `files/` and `scripts/`.
+    """
+
+    # 1. `templates` is a package, so the wheel carries it and `resources` finds it after `pip install`
+    return Path(str(resources.files("simplibs.guide.templates")))
+
+
+_DESIGN_NOTES = """
+# find_templates_root — Where the Templates Are
+
+## Purpose
+One place that knows where the templates live, so that the commands never build the path from `__file__`.
+
+## Why `resources`
+It names the place by the package, so the code does not depend on how deep it lies. The wheel of `simplibs-guide`
+is unpacked on the disk, so the result is a real folder; a package kept in a zip file would need `as_file`.
+"""
+
+
+# >>> src/simplibs/guide/logic/manifest/load_manifest.py
+from pathlib import Path
+# Inners
+from ._helpers import PENDING_STATUS, read_manifest_file
+from ._validations import validate_manifest_data
+from .Manifest import Manifest
+from .find_templates_root import find_templates_root
+
+
+def load_manifest(
+    templates_root: Path | None = None,
+) -> Manifest:
+    """Read and check `MANIFEST.toml` and return the active entries.
+
+    Args:
+        templates_root: The folder that holds `MANIFEST.toml`; `None` for the templates of the installed package.
+
+    Returns:
+        The tokens, the templates and the folders; an entry with `status = "pending"` is not among them.
+
+    Raises:
+        GuideError: If the manifest is missing, cannot be read, or an entry breaks its rules.
+    """
+
+    # 1. Where the manifest lies
+    root = templates_root if templates_root is not None else find_templates_root()
+
+    # 2. Read it and check everything before anything is used
+    data = read_manifest_file(root / "MANIFEST.toml")
+    validate_manifest_data(data, root)
+
+    # 3. Only the active entries go on
+    return {
+        "tokens": list(data["tokens"]),
+        "templates": [dict(entry) for entry in data["template"] if entry.get("status") != PENDING_STATUS],
+        "folders": [entry["target"] for entry in data.get("folder", [])],
+    }
+
+
+_DESIGN_NOTES = """
+# load_manifest — the List the Generator Works From
+
+## Purpose
+Turns the file into the three lists of `Manifest`, after every entry was checked. A broken manifest stops here, with
+a message, and not halfway through writing a library.
+
+## Pending Entries
+A tool whose template is not written yet is listed with `status = "pending"`. It is checked for its shape, but its
+source may be missing, and it does not reach the result. Removing the key turns the tool on; no code changes.
+
+## `templates_root`
+The commands call it without an argument. A test passes the folder of a small manifest of its own.
+"""
+
+
+# >>> src/simplibs/guide/logic/manifest/_helpers/__init__.py
+from .PENDING_STATUS import PENDING_STATUS
+from .TEMPLATE_KINDS import TEMPLATE_KINDS
+from .read_manifest_file import read_manifest_file
+
+
+_DESIGN_NOTES = """
+# Helpers Sub-Package
+
+## Purpose
+The constants of the manifest and the reading of its file. Nothing here leaves the library.
+
+## Internal Components Registry
+
+| Component           | Type     | Description                                                       |
+| :------------------ | :------- | :---------------------------------------------------------------- |
+| `PENDING_STATUS`    | Constant | The only value of `status`: the template is not written yet.      |
+| `TEMPLATE_KINDS`    | Constant | The kinds of an entry: `copy`, `tokens`, `fill`, `empty`.         |
+| `read_manifest_file` | Function | Reads the TOML file; a missing or unreadable file is an error.   |
+"""
+
+
+# >>> src/simplibs/guide/logic/manifest/_helpers/PENDING_STATUS.py
+from typing import Final
+
+
+PENDING_STATUS: Final[str] = "pending"
+"""The only value of the key `status`: the template is not written yet and the generator skips the entry."""
+
+
+# >>> src/simplibs/guide/logic/manifest/_helpers/TEMPLATE_KINDS.py
+from typing import Final
+
+
+TEMPLATE_KINDS: Final[frozenset[str]] = frozenset({"copy", "tokens", "fill", "empty"})
+"""The kinds of an entry: `copy` (byte for byte), `tokens` (tokens filled in), `fill` (tokens filled in, `TODO(simplibs)` left), `empty` (an empty file, no source)."""
+
+
+# >>> src/simplibs/guide/logic/manifest/_helpers/read_manifest_file.py
+import tomllib
+from pathlib import Path
+# Outers
+from .._validations import raise_manifest_missing_error, raise_manifest_unreadable_error
+
+
+def read_manifest_file(
+    manifest_path: Path,
+) -> dict[str, object]:
+    """Read the manifest file as TOML.
+
+    Args:
+        manifest_path: The path of `MANIFEST.toml`.
+
+    Returns:
+        The content of the file as it stands in the TOML, not yet checked.
+
+    Raises:
+        GuideError: If the file does not exist or cannot be read as TOML.
+    """
+
+    # 1. A missing file has its own message
+    if not manifest_path.is_file():
+        raise_manifest_missing_error(manifest_path)
+
+    # 2. Anything else that goes wrong while reading is one error with the reason
+    try:
+        with manifest_path.open("rb") as file:
+            return tomllib.load(file)
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError, OSError) as error:
+        raise_manifest_unreadable_error(manifest_path, str(error))
+
+
+_DESIGN_NOTES = """
+# read_manifest_file — Reading Only
+
+## Purpose
+Gets the content of the file and nothing more. What the content means is checked by `validate_manifest_data`.
+"""
+
+
+# >>> src/simplibs/guide/logic/manifest/_validations/__init__.py
+from .raise_manifest_entry_error import raise_manifest_entry_error
+from .raise_manifest_missing_error import raise_manifest_missing_error
+from .raise_manifest_unreadable_error import raise_manifest_unreadable_error
+from .raise_template_missing_error import raise_template_missing_error
+from .validate_manifest_data import validate_manifest_data
+
+
+_DESIGN_NOTES = """
+# Validations Sub-Package
+
+## Purpose
+The checks of the manifest and the errors they raise. Nothing here leaves the library.
+
+## Internal Components Registry
+
+| Component                       | Type     | Description                                                          |
+| :------------------------------ | :------- | :------------------------------------------------------------------- |
+| `validate_manifest_data`        | Function | Checks the whole manifest: the sections, every entry, the targets.   |
+| `validate_template_entry`       | Function | Checks one `[[template]]` entry (not exported).                      |
+| `validate_folder_entry`         | Function | Checks one `[[folder]]` entry (not exported).                        |
+| `validate_relative_path`        | Function | Checks that a `target` or a `source` is a relative path (not exported). |
+| `raise_manifest_missing_error`  | Function | The file `MANIFEST.toml` does not exist.                             |
+| `raise_manifest_unreadable_error` | Function | The file cannot be read as TOML.                                   |
+| `raise_manifest_entry_error`    | Function | A section or an entry breaks a rule of the manifest.                 |
+| `raise_template_missing_error`  | Function | The source of an active entry does not exist.                        |
+"""
+
+
+# >>> src/simplibs/guide/logic/manifest/_validations/raise_manifest_missing_error.py
+from pathlib import Path
+from typing import NoReturn
+# Outers
+from ....errors import GuideError
+
+
+def raise_manifest_missing_error(
+    manifest_path: Path,
+) -> NoReturn:
+    """Raise the error for a manifest file that does not exist.
+
+    Args:
+        manifest_path: The path where the manifest was looked for.
+
+    Raises:
+        GuideError: Always.
+    """
+
+    # 1. Raise the error with the way out
+    raise GuideError(
+        error_name="GUIDE_MANIFEST_MISSING_ERROR",
+        what="The file MANIFEST.toml of the templates does not exist.",
+        value=str(manifest_path),
+        expected="`MANIFEST.toml` in the folder `templates/` of the package `simplibs.guide`",
+        how_to_fix=(
+            "Reinstall the library: `pip install --force-reinstall simplibs-guide`.",
+            "In a clone of the repository, check that `src/simplibs/guide/templates/MANIFEST.toml` is there.",
+        ),
+    )
+
+
+_DESIGN_NOTES = """
+# raise_manifest_missing_error — the Package Lacks Its Manifest
+
+## Purpose
+Raised when the file is not where the package says. It means a damaged installation or a wrong clone, not a wrong
+command, so the steps point to the installation.
+"""
+
+
+# >>> src/simplibs/guide/logic/manifest/_validations/raise_manifest_unreadable_error.py
+from pathlib import Path
+from typing import NoReturn
+# Outers
+from ....errors import GuideError
+
+
+def raise_manifest_unreadable_error(
+    manifest_path: Path,
+    reason: str,
+) -> NoReturn:
+    """Raise the error for a manifest file that cannot be read as TOML.
+
+    Args:
+        manifest_path: The path of the manifest.
+        reason: What the reader said.
+
+    Raises:
+        GuideError: Always.
+    """
+
+    # 1. Raise the error with the reason and the way out
+    raise GuideError(
+        error_name="GUIDE_MANIFEST_UNREADABLE_ERROR",
+        what=f"The file MANIFEST.toml cannot be read: {reason}.",
+        value=str(manifest_path),
+        expected="a valid TOML file in UTF-8",
+        how_to_fix=(
+            "Open the file and fix the line that the reader names.",
+            "Reinstall the library if you did not edit the file: `pip install --force-reinstall simplibs-guide`.",
+        ),
+    )
+
+
+_DESIGN_NOTES = """
+# raise_manifest_unreadable_error — the File Is There but Broken
+
+## Purpose
+Carries the reason of the TOML reader, which already names the line, so the message does not guess.
+"""
+
+
+# >>> src/simplibs/guide/logic/manifest/_validations/raise_manifest_entry_error.py
+from typing import NoReturn
+# Outers
+from ....errors import GuideError
+
+
+def raise_manifest_entry_error(
+    entry_label: str,
+    problem: str,
+    expected: str,
+) -> NoReturn:
+    """Raise the error for a section or an entry of the manifest that breaks a rule.
+
+    Args:
+        entry_label: What failed: the `target` of the entry, or the name of the section.
+        problem: One short clause: what is wrong, for example `the kind is unknown`.
+        expected: What the rule asks for.
+
+    Raises:
+        GuideError: Always.
+    """
+
+    # 1. Raise the error with the way out
+    raise GuideError(
+        error_name="GUIDE_MANIFEST_ENTRY_ERROR",
+        what=f"MANIFEST.toml breaks a rule: {problem}.",
+        value=entry_label,
+        expected=expected,
+        how_to_fix=(
+            "The rules are written at the top of `MANIFEST.toml`; fix the entry named above.",
+            "Reinstall the library if you did not edit the file: `pip install --force-reinstall simplibs-guide`.",
+        ),
+    )
+
+
+_DESIGN_NOTES = """
+# raise_manifest_entry_error — One Error for Every Broken Rule
+
+## Purpose
+All the rules of the manifest end in one error code, because the way out is the same: read the rules at the top of
+the file and fix the named entry. The clause `problem` says which rule it was.
+"""
+
+
+# >>> src/simplibs/guide/logic/manifest/_validations/raise_template_missing_error.py
+from typing import NoReturn
+# Outers
+from ....errors import GuideError
+
+
+def raise_template_missing_error(
+    source: str,
+) -> NoReturn:
+    """Raise the error for a source of an active entry that does not exist.
+
+    Args:
+        source: The `source` of the entry, relative to the folder `templates/`.
+
+    Raises:
+        GuideError: Always.
+    """
+
+    # 1. Raise the error with the way out
+    raise GuideError(
+        error_name="GUIDE_TEMPLATE_MISSING_ERROR",
+        what="A template that MANIFEST.toml lists is not in the package.",
+        value=source,
+        expected="a file under the folder `templates/` of the package",
+        how_to_fix=(
+            "Write the template, or mark the entry with `status = \"pending\"` until it exists.",
+            "Reinstall the library if you did not edit the manifest: `pip install --force-reinstall simplibs-guide`.",
+        ),
+    )
+
+
+_DESIGN_NOTES = """
+# raise_template_missing_error — a Listed Template Is Not There
+
+## Purpose
+The manifest promises a file the package lacks. Raised before any file of a new library is written, so that a
+library is never left half made.
+"""
+
+
+# >>> src/simplibs/guide/logic/manifest/_validations/validate_relative_path.py
+from pathlib import PurePosixPath
+# Inners
+from .raise_manifest_entry_error import raise_manifest_entry_error
+
+
+def validate_relative_path(
+    entry_label: str,
+    key: str,
+    value: object,
+) -> None:
+    """Check that the `target` or the `source` of an entry is a relative path that stays inside its folder.
+
+    Args:
+        entry_label: What the error should name: the `target` of the entry.
+        key: The key that is checked: `target` or `source`.
+        value: The value of the key.
+
+    Raises:
+        GuideError: If the value is not a text, is empty, is absolute, has a backslash or leaves the folder with `..`.
+    """
+
+    # 1. A text that is not empty
+    if not isinstance(value, str) or not value:
+        raise_manifest_entry_error(entry_label, f"`{key}` is missing or is not a text", f"`{key}` is a path written with `/`")
+
+    # 2. Relative, with `/`, and inside the folder
+    path = PurePosixPath(value)
+    if path.is_absolute() or "\\" in value or ".." in path.parts:
+        raise_manifest_entry_error(entry_label, f"`{key}` is not a relative path inside its folder", f"`{key}` is a relative path written with `/`, without `..`")
+
+
+_DESIGN_NOTES = """
+# validate_relative_path — a Path That Cannot Escape
+
+## Purpose
+The targets are written into a library folder and the sources are read from the templates. A path that is absolute
+or climbs out with `..` would write or read somewhere else, so it is stopped at the manifest.
+"""
+
+
+# >>> src/simplibs/guide/logic/manifest/_validations/validate_folder_entry.py
+# Inners
+from .raise_manifest_entry_error import raise_manifest_entry_error
+from .validate_relative_path import validate_relative_path
+
+
+def validate_folder_entry(
+    entry: object,
+) -> None:
+    """Check one `[[folder]]` entry.
+
+    Args:
+        entry: The entry as it stands in the TOML.
+
+    Raises:
+        GuideError: If the entry is not a table or its `target` is not a relative path.
+    """
+
+    # 1. An entry is a table
+    if not isinstance(entry, dict):
+        raise_manifest_entry_error(repr(entry), "a `[[folder]]` entry is not a table", "a table with `target`")
+
+    # 2. Its target
+    validate_relative_path(str(entry.get("target", "?")), "target", entry.get("target"))
+
+
+_DESIGN_NOTES = """
+# validate_folder_entry — a Folder Has Only a Target
+
+## Purpose
+The entry of a folder the generator makes by itself: there is no source and no kind, only the place.
+"""
+
+
+# >>> src/simplibs/guide/logic/manifest/_validations/validate_template_entry.py
+from pathlib import Path
+# Outers
+from .._helpers import PENDING_STATUS, TEMPLATE_KINDS
+# Inners
+from .raise_manifest_entry_error import raise_manifest_entry_error
+from .raise_template_missing_error import raise_template_missing_error
+from .validate_relative_path import validate_relative_path
+
+
+def validate_template_entry(
+    entry: object,
+    templates_root: Path,
+) -> None:
+    """Check one `[[template]]` entry.
+
+    Args:
+        entry: The entry as it stands in the TOML.
+        templates_root: The folder the sources are relative to.
+
+    Raises:
+        GuideError: If the entry breaks a rule of the manifest, or its source of an active entry is missing.
+    """
+
+    # 1. An entry is a table
+    if not isinstance(entry, dict):
+        raise_manifest_entry_error(repr(entry), "a `[[template]]` entry is not a table", "a table with `target` and `kind`")
+
+    # 2. The target is a safe path
+    label = str(entry.get("target", "?"))
+    validate_relative_path(label, "target", entry.get("target"))
+
+    # 3. The status is the one known value, or there is none
+    status = entry.get("status")
+    if status is not None and status != PENDING_STATUS:
+        raise_manifest_entry_error(label, "the `status` is unknown", f"`{PENDING_STATUS}`, or no `status` key")
+
+    # 4. The kind is one of the known kinds
+    kind = entry.get("kind")
+    if not isinstance(kind, str) or kind not in TEMPLATE_KINDS:
+        raise_manifest_entry_error(label, "the `kind` is unknown", "one of " + ", ".join(f"`{name}`" for name in sorted(TEMPLATE_KINDS)))
+
+    # 5. A pending entry may lack its source; the rest of the rules do not apply to it yet
+    if status == PENDING_STATUS:
+        return
+
+    # 6. The kind `empty` has no source, every other kind has one that exists
+    if kind == "empty":
+        if "source" in entry:
+            raise_manifest_entry_error(label, "an `empty` entry has a `source`", "no `source` key for the kind `empty`")
+        return
+    validate_relative_path(label, "source", entry.get("source"))
+    if not (templates_root / entry["source"]).is_file():
+        raise_template_missing_error(entry["source"])
+
+
+_DESIGN_NOTES = """
+# validate_template_entry — the Rules of One Entry
+
+## Purpose
+The order of the steps is the order a person would fix them: the shape, the target, the status, the kind, and only
+then the source on the disk, which is the most expensive check.
+
+## Pending
+After step 4 a pending entry returns. Its target and kind must be right, so that switching it on is only removing
+the key, but its template does not have to exist yet.
+"""
+
+
+# >>> src/simplibs/guide/logic/manifest/_validations/validate_manifest_data.py
+from pathlib import Path
+# Inners
+from .raise_manifest_entry_error import raise_manifest_entry_error
+from .validate_folder_entry import validate_folder_entry
+from .validate_template_entry import validate_template_entry
+
+
+def validate_manifest_data(
+    data: dict[str, object],
+    templates_root: Path,
+) -> None:
+    """Check the whole manifest: its sections, every entry, and that no target is written twice.
+
+    Args:
+        data: The content of `MANIFEST.toml` as it stands in the TOML.
+        templates_root: The folder the sources are relative to.
+
+    Raises:
+        GuideError: If a section is missing or has the wrong shape, an entry breaks a rule, or a target repeats.
+    """
+
+    # 1. The tokens are a table of names in capitals
+    tokens = data.get("tokens")
+    if not isinstance(tokens, dict) or not tokens or not all(name.isalpha() and name.isupper() for name in tokens):
+        raise_manifest_entry_error("[tokens]", "the section `[tokens]` is missing or has a name that is not in capitals", "a table whose keys are names in capitals, such as `NAME`")
+
+    # 2. The templates are a list with something in it; the folders may be missing
+    templates = data.get("template")
+    if not isinstance(templates, list) or not templates:
+        raise_manifest_entry_error("[[template]]", "there is no `[[template]]` entry", "at least one `[[template]]` entry")
+    folders = data.get("folder", [])
+    if not isinstance(folders, list):
+        raise_manifest_entry_error("[[folder]]", "`folder` is not a list of entries", "`[[folder]]` entries")
+
+    # 3. Every entry follows its rules
+    for entry in templates:
+        validate_template_entry(entry, templates_root)
+    for entry in folders:
+        validate_folder_entry(entry)
+
+    # 4. No target is written twice (the pending ones count: they will be active one day)
+    seen: set[str] = set()
+    for entry in [*templates, *folders]:
+        target = entry["target"]
+        if target in seen:
+            raise_manifest_entry_error(target, "the `target` is listed twice", "every target once")
+        seen.add(target)
+
+
+_DESIGN_NOTES = """
+# validate_manifest_data — the Whole File at Once
+
+## Purpose
+Checks everything before the generator writes the first file. A failure in the middle of writing would leave half a
+library on the disk, so the manifest has to be proven good first.
+
+## Duplicate Targets
+Two entries with one target would make the second silently skip or overwrite the first. The pending entries are
+counted too, so that switching one on cannot create a clash that was not there before.
+"""
