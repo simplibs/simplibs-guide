@@ -43,6 +43,7 @@ def isolated_registries():
     """Give every test the registries as they were at import, and put them back afterwards.
 
     The registries are module-level dictionaries, so whatever one test registers would otherwise stay visible to every later test.
+    Snapshot only what the library itself changes: its own registries and those of another library it registers into (such as the languages of the extractor), no more.
     """
     from simplibs.NAME.registry._helpers import REGISTRY_A, REGISTRY_B  # TODO(simplibs): replace NAME and the registries with the library's own
 

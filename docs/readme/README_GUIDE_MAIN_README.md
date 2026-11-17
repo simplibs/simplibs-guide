@@ -44,6 +44,9 @@ never a model.
 
 Every rule below has a reason. When a case is not covered, decide by the reason, not by the nearest example.
 
+**Write the main README last**, after the helper READMEs ([the order of writing](README_GUIDE_HELPER_READMES.md#order-of-writing-and-the-checks)):
+its tables, counts and links come from what already exists.
+
 ---
 
 ## What the main README is for
@@ -168,7 +171,8 @@ features:** a list says what exists, the paragraph says why it is one library.
 ### 5. The opening snippet
 
 Three to six lines that show the library at its best, with a comment on the interesting lines. The
-results are written as `# -> value`. It should run as it stands.
+results are written as `# -> value` ([the conventions](README_GUIDE_HELPER_READMES.md#example-conventions)). It should run as it stands.
+A library with a command line may open with a `bash` block followed by a `python` block; each runs as it stands.
 
 *Why:* a reader who reads nothing else should still see the library do something. The snippet is not
 a tutorial (that is the Quick Start); it is the shop window.
@@ -251,7 +255,7 @@ visible on the import line. The reader must know this before the first import.
 
 ### 13. The central class section
 
-`` ## 🧩 The `StyleDefiner` Class ``. For a library that hangs on one class: a stub of the class
+`` ## 🏛️ The `StyleDefiner` Class ``. For a library that hangs on one class: a stub of the class
 (signature and the properties, with a comment on each), a table of "what the constructor accepts" or
 "what calling does", and a link to the helper README. Used by `style`, `rules`, `actions`, `regex`, `markdown`.
 
@@ -276,6 +280,13 @@ exception tree and have no names of their own, as in `simplibs-path`):
 | Exception | Raised when |
 |-----------|-------------|
 | `NotFoundError` | A required path does not exist |
+
+**Shape C — the library has no exceptions of its own** (it passes on what the libraries below it raise, as `simplibs-extractor-css` does).
+The paragraph says so in one sentence, and the table is the second one, `Situation | How it is reported`: a refused parameter → the
+card of the library below, a file that cannot be processed → a warning (`UserWarning`) and the text unchanged, and so on.
+**A warning is not an exception**: it belongs in this table and not in a list of errors. A library with a single card of its own
+(`ParamError` in `simplibs-extractor-html`) uses Shape A with one row and the second table beside it; Shape A may carry a column
+`Raised by` when the reader must know which function raises.
 
 Optional, after the table: *what is an exception and what is not* (a second table `Situation | How it is
 reported`), when the library has outcomes that look like errors but are reported another way.
@@ -322,6 +333,9 @@ a library uses **one** of them throughout. The default is the first.
 * A description is one sentence with a full stop; the parameters follow in parentheses, required ones
   first, defaults written as `flags=0`, keyword-only ones introduced by `keyword-only:`.
 * The link appears **once**, below the table.
+* A **large family** (about fifteen names or more: thirty constants, thirteen profiles) is shown as its **groups with their counts**
+  (*thirty constants in six groups*) and the complete table stays in the helper README. The main README is a map; it is not
+  made longer by a list that the helper README already has in full.
 
 *Why:* the main README stays a map — every name is findable, nothing is explained twice. The explanation
 is in the helper README, one click away.
@@ -347,10 +361,25 @@ Where a library is layered as most of them are, the folders keep these names and
 | `presets/` | `` ## 🧩 `presets/` — Ready-made chains `` |
 | `annotations/` | `` ## 🏷️ `annotations/` — Types for your signatures `` |
 | `testing/` | `` ## 🧪 `testing/` — Test your own … `` |
+| `logic/` | `` ## 🔧 `logic/` — <What the steps do> `` |
+| `logic/templates/` | `` ## 🧾 `logic/templates/` — <What the templates do> `` |
+| `profiles/` | `` ## 📋 `profiles/` — The <n> profiles `` |
+| `file_rules/` | `` ## 📐 `file_rules/` — Which files are worth <doing what> `` |
+| `constants/` | `` ## 🔖 `constants/` — <What the constants are> `` |
+| `plugin/` | `` ## 🔌 `plugin/` — The meeting point with <the parent library> `` |
 
-*Why:* a reader who knows one simplibs library finds the same four words in the next one. The
+*Why:* a reader who knows one simplibs library finds the same headings in the next one. The
 `actions/` section states that actions are a separate domain, imported through their own folder, and
 that predicates have no action (a `Rule` is already a valid step).
+
+*One emoji, one meaning:* inside one README every emoji of a `##` heading is used once, and the emoji of the standard
+domains above are reserved for them (🔌 belongs to `plugin/`, 🧩 to `presets/`). A small `annotations/` and a small
+`constants/` may share one heading, `` ## 🔖 `annotations/` and `constants/` ``. `file_rules/` shares 📐 with `rules/`
+because the two do not occur in one library; where they would, `file_rules/` takes 📏.
+
+**A sub-folder of a domain** (`logic/templates/`) gets a section of its own after the section of its parent, with the heading
+`` ## 🧾 `logic/templates/` — … ``; its helper README stands in the folder of the parent
+([where things live](README_GUIDE_HELPER_READMES.md#the-mirror-principle)).
 
 ---
 
@@ -362,10 +391,10 @@ the author's note goes right before `🔗 Related libraries`.
 | Section | Use when | Seen in |
 |---------|----------|---------|
 | `## 🪟 Platform Notes` / `Terminal Notes` | the library behaves differently across systems or terminals, and the reader must know where | path, file, style |
-| `## 🔌 <Operational notes>` (`Pipes, CI and Ctrl+C`, `Streams, Colors and Files`) | the library meets the outside world: pipes, signals, files, the environment | cli, logger |
+| `## 🌍 <Operational notes>` (`Pipes, CI and Ctrl+C`, `Streams, Colors and Files`) | the library meets the outside world: pipes, signals, files, the environment | cli, logger |
 | `## 📚 Documentation` | the main README cannot link every helper README from a domain section (the domains are explained by phases or ideas, and helpers are many) | extractor and its add-ons |
-| `## 🧭 Design Status` | part of the design is deliberately unfinished and the reader should know it | patterns |
-| `## 🧩 A Note on Scope` | the reader will look for what the library does **not** do | randomize |
+| `## 🚧 Design Status` | part of the design is deliberately unfinished and the reader should know it | patterns |
+| `## 🎯 A Note on Scope` | the reader will look for what the library does **not** do | randomize |
 | `## 🔭 About the library, from the author's point of view` | the history or the intent explains the shape of the library | sentinels, validate, object |
 
 *Why `📚 Documentation` is not "whenever there are many helpers":* `simplibs-text` has ten helper READMEs,
@@ -384,6 +413,13 @@ The skeleton is the same; what differs is what stands in the middle.
 | **Domains** (most libraries) | domain sections in the shape of [Shape 1](#shape-1--one-layer-the-default) | text, path, file, serialize |
 | **One class** | the central class section, then a `📖 Quick Reference` | style, rules, actions, regex, markdown |
 | **An add-on** to another library | the relation note says whose add-on it is and how it is found; a `🔌 plugin/` section; `📚 Documentation` | extractor-python, extractor-javascript |
+
+**An add-on built on other add-ons** (`simplibs-extractor-html` stands on the JavaScript and the CSS add-on): *Installation* lists them,
+*Related libraries* says what each does here, and the section of the presets has a short note *A note on the other add-ons*.
+
+**An add-on with profiles** ends the section of its profiles with *A profile of your own*: the few lines of `register_all` and of the
+entry point, and two links — [`README_EXTRACTOR_PLUGINS`](https://github.com/simplibs/simplibs-extractor/blob/main/docs/README_EXTRACTOR_PLUGINS.md) (how an add-on is found and how profiles are named) and
+[`README_EXTRACTOR_TESTING`](https://github.com/simplibs/simplibs-extractor/blob/main/docs/README_EXTRACTOR_TESTING.md) (`assert_profile`, which tests a profile in one call). Every profile of the add-on is tested with it.
 
 ---
 
@@ -444,8 +480,9 @@ lists what each of them lacks.
 
 Things seen but **not decided**:
 
-* **The length.** The newest READMEs are 20–27 KB, the extractor 38 KB. Whether a main README over a
-  limit must move material into the helpers is not decided.
+* **The length.** The newest READMEs are 20–27 KB, the extractor 38 KB. There is no hard limit; the soft rule is the one under
+  Shape 1 (a large family is shown as groups with counts, the full table is in the helper README). Whether a fixed limit is needed
+  is not decided.
 * **Line endings** are LF for the whole repository, which `.gitattributes` enforces
   ([README_GUIDE_STRUCTURE](../structure/README_GUIDE_STRUCTURE.md#42-gitattributes)); the rule above assumes LF.
 * **`[▲ Back to Top]` at the end.** The older READMEs have it, the newer do not; this guide follows the newer.

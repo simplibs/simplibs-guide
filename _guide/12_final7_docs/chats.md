@@ -232,23 +232,80 @@ s tím že kdyby jsi ode mě pro to potřeboval ještě nějaké kody tak napiš
 
 # Claude:
 
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
+Nejdřív se podívám na formát vaší dávky (`create_files`) a dočtu zbytek exception kódu, který jsem zatím jen prolétl. Audit musí být opravdu úplný.
 
 # Dotaz:
 
+SUper a díky moc :-)
 
+a tedy povedlo se nám vyčeprat free kredit - který už je tedy zase obnovený - a tak jen poprosím aby jsi navázal tam kde jsi skončil a pokračoval dál :-)
 
 # Claude:
 
+Navazuju: zbývá dočíst `bulk_test` a `FuncCase`, ověřit podezřelá místa v sandboxu a pak napsat dávku. Teď dočítám zbytek kódu.
 
+Mám přečtené všechno, co jde auditovat (exception, actions, validate, extractor). Teď připravím opravy skriptem, aby nedošlo k chybám při přepisu, a ověřím je na maketách pytestu.
+
+# Dotaz:
+
+Super a díky moc .-)
+
+A tedy opět se nám vyčerpal a obnovil kredit - takže jen poprosím aby jsi navázal a pokračoval dál :-)
+
+# Claude:
+
+Skript spadl na jednom patchi (docstring `compare_values` vypadá trochu jinak, než jsem čekal). Podívám se na přesný text a opravím to.
+
+Soubory se vygenerovaly a překládají se. Teď je ověřím na maketách pytestu a knihoven, aby nešlo jen o syntaxi.
+
+Všechno prošlo. Sestavím dávku (soubory + tabulka změn jako `CHANGES.md` uvnitř) a ověřím ji vaším vlastním `create_files` skriptem (`plan()` i zpětné rozbalení a porovnání).
+
+Dávka `new_asserts_batch.txt` je hotová. Má 18 souborů: 17 přepsaných `.py` a `new_asserts/CHANGES.md` s celou tabulkou změn. Rozbalil jsem ji vaším `create_files.py` (dry-run i ostrý běh) a výsledek je shodný s mými soubory.
+
+Každý přepsaný soubor jsem spustil proti maketě pytestu a knihoven, ne proti skutečným knihovnám. Před distribucí proto pusťte testy každé knihovny, hlavně kvůli změnám označeným ⚠ níže.
+
+## Co jsem opravil
+
+| Knihovna | Soubor | Co |
+|---|---|---|
+| exception | `assert_function_raises` | Když funkce nic nevyhodila a `verbose=True`, test spadl nesrozumitelnou chybou. Teď dostanete jasnou zprávu. |
+| exception | `exceptions_bulk_test` | Položka `(ExcClass, func)` bez parametrů nemohla nikdy projít, přitom je to ukázka přímo v design notes. |
+| actions | `assert_action_construction` | `None` v seznamu typů výjimek (znamená „přeskoč“) končilo `TypeError`. |
+| actions | `assert_action_alias` | Spadl na aliasu bez `__name__` a smoke test se tiše přeskočil, když chyběl jeden z páru parametrů. Přepsáno. |
+
+Tyto tři chyby jsem nejdřív reprodukoval na původních souborech. Nesrozumitelná chyba z `assert_function_raises` se týká chování pytestu, které jsem ověřil jen na maketě podle dokumentace. Skutečný pytest bych rád viděl na jednom běhu u vás.
+
+K tomu drobnosti: zastiňovaný parametr `expected` v `assert_exception_fields`, nepoužitý import, odkaz na neexistující `generate_bulk_tests`, český slovo „serializátor“ v design notes a rozbité kapitálky v textech.
+
+## Co mění chování
+
+- ⚠ **Holé `assert` bez zprávy** (exception: 6 souborů). Pytest v nainstalovaném balíčku asserty nepřepisuje, takže selhávaly s prázdnou hláškou. Teď nesou název pole, očekávanou a skutečnou hodnotu.
+- ⚠ **`assert_action` vyhazuje `ValueError`** u chyb testu, které se dosud tiše přeskakovaly: `invalid_init_params` bez `action_class`, typy nebo `invalid_init_params` s `deep_check=False`, `expected_outputs` bez `valid_values`. Může odhalit testy, které byly zelené z nesprávného důvodu.
+- ⚠ **`assert_validate_wrapper`** má nový podtest `signature_no_extra_params`, protože README slibovalo drift „i opačně“, ale kód kontroloval jen jednu stranu. Neplatná hodnota teď musí vyhodit `ValidationError` (přepsatelné parametrem `expected_exception_type`). Přidal jsem i chybějící `_DESIGN_NOTES`.
+- **`assert_type_contract`** má nový volitelný `expected_description`, který se předá do `assert_rule_contract`.
+- **`assert_action_alias`** má jinak pojmenované podtesty (`{intro}[alias] test_alias_is_canonical`) a umí async `sample_action`.
+
+## Beze změny a co nechávám na vás
+
+Beze změny prošly `assert_exception_class`, `assert_exception_function`, `Kwargs`, `maybe_subtest`, `assert_action_io_types`, `assert_type_validate_call_integration` a všechny čtyři `assert_profile*`.
+
+V `CHANGES.md` je sekce D se šesti věcmi, které jsem nechal být a které chtějí vaše rozhodnutí. Nejdůležitější dvě:
+- U `assert_class_defaults` je výchozí `exact_match=True`, ale orchestrátor ho volá s `False`.
+- Chyba testu je `ValueError` u actions, ale `AssertionError` u profilů.
+
+Je tam i návrh pro `assert_type_validate_call_integration`: guide tvrdí „passes untouched“, ale návratová hodnota se neporovnává.
+
+## Co ještě potřebuju
+
+Tyto čtyři oblasti jsem nemohl auditovat, protože k nim nemám kód:
+1. `simplibs-rules`: `assert_rule_contract` a 6 čepelí (v zipu jsou jen README a testy nástrojů).
+2. `simplibs-object`: celý `testing/` (jen README a testy nástrojů).
+3. `simplibs-regex`: `assert_pattern`.
+4. `simplibs-serialize`: `assert_round_trip`.
+
+Cesty v dávce u actions a validate vycházejí z importů v kódu (`testing/` a `testing/asserts/`), u exception přesně ze zipu. Prosím ověřte je při kopírování.
+
+Pošli kód k těm čtyřem oblastem a doplním druhou dávku stejným postupem. Případně rovnou odpověz na D1 a D2, ať je zapíšu do dávky.
 
 # Dotaz:
 

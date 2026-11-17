@@ -12,7 +12,7 @@ only what must change**. This guide describes both, the order of a build, and wh
 
 * [Why this way](#why-this-way)
 * [The batch: many files in one text](#the-batch-many-files-in-one-text)
-* [The change: a patch script](#the-change-a-patch-script)
+* [The change: an apply script](#the-change-an-apply-script)
 * [The order of a build](#the-order-of-a-build)
 * [What a reply contains](#what-a-reply-contains)
 * [The loop with a run on the author's machine](#the-loop-with-a-run-on-the-authors-machine)
@@ -60,9 +60,9 @@ The names of batches and scripts are agreed in [the agreement](README_GUIDE_COLL
 
 ---
 
-## The change: a patch script
+## The change: an apply script
 
-When a file must change, the reply is **an apply script** (also called a patch script), not a new file. Template: [`patch.py.tmpl`](../structure/templates/scripts/patch.py.tmpl).
+When a file must change, the reply is **an apply script**, not a new file. Template: [`apply.py.tmpl`](../structure/templates/scripts/apply.py.tmpl).
 It is named `apply_<topic>_<N>.py`.
 
 ```python
@@ -90,16 +90,16 @@ EDITS = {
 
 ## The order of a build
 
-A library's tests are written from the inside out, so that each batch only uses what an earlier batch already tested:
+A library's tests are written from the inside out, **in the order of its layers** (`LAYERS` in `test_architecture.py`), so that each batch only uses what an earlier batch already tested:
 
 | Batch | Contents | Why here |
 |---|---|---|
-| 1 | `conftest.py` (the blocks the library needs), constants, annotations, patterns | nothing depends on anything else |
-| 2 | **raisers** (`_validations/`) | every later test that checks a refusal refers to a pinned card |
-| 3 | helpers (`_helpers/`) | the small pieces the logic is made of |
-| 4 | the logic, class by class, function by function; rules and actions with their tools | the library's behavior |
-| 5 | definition folders and their summary tests | they combine the pieces |
-| 6 | `test_public_api.py`, `test_architecture.py` | they check the whole, so they come last |
+| 1 | `conftest.py` (the blocks the library needs), then the layers that depend on nothing: constants, annotations, patterns | nothing depends on anything else |
+| 2… | **one layer after another, in the order of `LAYERS`**; inside a layer the raisers first (in `_validations/` or wherever the raiser is kept), then the helpers, then the logic, class by class, function by function; rules and actions with their tools | a layer uses only layers that are already tested, and every test that checks a refusal refers to a pinned card |
+| next | the optional summary tests of the definition folders, in `tests/integration/` | they combine the pieces |
+| last | `test_public_api.py`, `test_architecture.py` | they check the whole, so they come last |
+
+A library whose folders are not layers is written in this order: constants, raisers, helpers, the logic, the definition folders, the two last tests.
 
 A small library is one batch, a large one is several; **the order inside a batch follows the table**. Where code and tests are written together, the code batch of a layer comes first.
 
@@ -109,9 +109,9 @@ A small library is one batch, a large one is several; **the order inside a batch
 
 ## What a reply contains
 
-1. **The batch** (and patch scripts, if any) as files.
+1. **The batch** (and apply scripts, if any) as files.
 2. **A list of what it creates**: the count of files and of tests, grouped by folder.
-3. **Observations**: behavior the code has that is surprising or undocumented, and that a test now pins down. These are the most valuable part of a reply; the author decides for each whether
+3. **Observations**: behavior the code has that is surprising or undocumented, and that a test now pins down — each marked **pinned** (a test fixes it) or **not pinned** (only noted). These are the most valuable part of a reply; the author decides for each whether
    the code or the test is wrong.
 4. **Deviations from the guide**, each with its reason (a kind of code the guide has no recipe for, a tool not used because it does not fit).
 5. **What was not verified** and why ([below](#what-can-and-cannot-be-verified-in-the-sandbox)).
@@ -127,12 +127,14 @@ A small library is one batch, a large one is several; **the order inside a batch
 the AI writes a batch ──► the author creates the files and runs the tests
         ▲                                   │
         │                                   ▼
-a patch script with the fixes  ◄── summary line + coverage table + failures
+an apply script with the fixes  ◄── summary line + coverage table + failures
 ```
 
 * The run on the author's machine is the **verification**; a reply is never "done" before it.
 * **What the author sends back:** the summary line, the coverage table (the `Missing` column), and the **full text** of every failure.
-* **The answer is a patch**, not a rewritten batch. Coverage gaps get new tests in a new batch; failures get fixes in a patch.
+* **The answer is an apply script**, not a rewritten batch. Coverage gaps get new tests in a new batch; failures get fixes in an apply script.
+* **A gap is first asked: is the branch reachable?** A branch that no input can reach is dead code — removed from the code, or marked with its reason
+  ([C7](../tests/README_GUIDE_TESTS.md#the-conventions)) — and not a missing test.
 
 [▲ Back to top](#-table-of-contents)
 
@@ -162,10 +164,17 @@ The AI's workspace usually has no network, no `pytest` and none of the `simplibs
 |---|---|
 | every `.py` file compiles (`python -m py_compile`) | that the tests pass |
 | the batch's markers, paths and duplicates | the coverage |
-| patch scripts apply to the texts they target (a dry run) | behavior on the three systems |
+| apply scripts match the texts they target (a dry run) | behavior on the three systems |
 | links and anchors in the guide's Markdown | any test that imports the library |
 
 **A partial check is still possible** when the code under test is pure logic: the dependencies can be replaced by small shims and `pytest` by a stub, and the line coverage of that run can be measured with the standard library `trace`. It is a rehearsal, not a proof: the reply says what was measured (for example "line coverage of `logic/`, with shims") and that branch coverage, the real tools and the real libraries were not.
+
+A rehearsal finds the mistakes of the **test** before the author's run: a wrong expected value, a typo, an import that does not exist.
+
+* **A mutation, in the same place.** Break a copy of the code in two or three places (a constant, a branch, the order of two arguments) and run again; a rehearsal in which nothing fails proves nothing.
+* **`python -B`**, or `__pycache__` deleted, after every edit of the code in the sandbox: a bytecode file written in the same second can hide the change.
+* **The shims are written from the READMEs**, so a failure may be the shim's and not the library's; the reply says which.
+* **What it never shows:** the real tools, the real messages, branch coverage, the other systems. It is never reported as "the tests pass".
 
 The reply says plainly which of these were done. **The author's run is what proves the tests.**
 

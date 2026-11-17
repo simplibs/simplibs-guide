@@ -52,11 +52,11 @@ Fill in what you know; leave the rest empty and the AI will derive it from the c
 
 The AI returns, in this order:
 
-1. the batch (and patch scripts) as files,
+1. the batch (and apply scripts) as files,
 2. the files that were created or changed, per folder, with the CHANGELOG entry,
-3. the result of the check of all the files (links and anchors, the same fact in several places, leftovers such as `TODO(simplibs)`),
+3. the result of the check of all the files (links and anchors, the same fact in several places, the counts against the code, the examples run, the *Under the hood* blocks found in the sources, leftovers such as `TODO(simplibs)`),
 4. the itinerary of the release with the commands, in the order of the release guide,
-5. what could not be verified in the sandbox (the upload happens on the author's machine),
+5. what could not be verified in the sandbox (the upload happens on the author's machine; so are the examples that need libraries not installed here — they are run there, with the real libraries, before the upload),
 6. the command to run, and what to send back.
 
 ## 7. Before you send it

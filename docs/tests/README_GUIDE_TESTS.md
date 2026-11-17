@@ -1,6 +1,6 @@
 # 🧪 Guide: Tests
 
-Status: ✅ **complete**. The pilot on `simplibs-extractor-css` is done (66 files from this guide, a brief and the code; 763 tests passed on the first run, coverage 99.86 %, the one missing branch closed by one more test); what it showed is added here. A second pilot, from the guide alone, is next.
+Status: ✅ **complete**. The pilot on `simplibs-extractor-css` is done (66 files from this guide, a brief and the code; 763 tests passed on the first run, coverage 99.86 %, the one missing branch closed by one more test); what it showed is added here. A second pilot, on `simplibs-extractor-html`, was written from the guide alone (1242 tests passed, coverage 100 % after one patch).
 
 How the tests of a simplibs library are laid out, which tool tests which kind of code, what a test file
 must contain, and when the tests are done. The guide describes the **ideal way for a new library and for
@@ -48,11 +48,11 @@ A suite written from this guide is delivered as marker batches and verified on t
 | **README_GUIDE_TESTS.md** (this file) | purpose, layout, principles, conventions, tool choice, coverage, checklist | ✅ |
 | [README_GUIDE_TESTS_EXCEPTION_FUNCTION](README_GUIDE_TESTS_EXCEPTION_FUNCTION.md) | `assert_exception_function`, the most used tool: raisers and every function that refuses, several and keyword arguments | ✅ |
 | [section_testing_tools](sections/section_testing_tools.md) | the catalog of the other testing tools: when to reach for each, one example, a link to the library's README | ✅ |
-| [section_testing_recipes](sections/section_testing_recipes.md) | what to cover per kind of code, environment and global state, threads and async, definition folders, summary tests, the public API test, the architecture test | ✅ |
+| [section_testing_recipes](sections/section_testing_recipes.md) | what to cover per kind of code, environment and global state, threads and async, definition folders and their summary checks, the public API test, the architecture test | ✅ |
 | [section_testing_setup](sections/section_testing_setup.md) | `pyproject.toml` (pytest, coverage, `py.typed`), `conftest.py`, `tests.yml`, badges | ✅ |
-| [README_GUIDE_WORKFLOW](../collaboration/README_GUIDE_WORKFLOW.md) | how tests and code are handed over and changed: marker batches, `create_files`, patch scripts | ✅ |
+| [README_GUIDE_WORKFLOW](../collaboration/README_GUIDE_WORKFLOW.md) | how tests and code are handed over and changed: marker batches, `create_files`, apply scripts | ✅ |
 | [TESTS_BRIEF.md.tmpl](templates/TESTS_BRIEF.md.tmpl) | what the author hands over for a new library, and what comes back | ✅ |
-| [templates/](templates/) | `conftest` (a menu of blocks) and the brief; `test_public_api`, `test_architecture`, `tests.yml` and the `pyproject` test block are among the templates of the skeleton in [src/simplibs/guide/templates/files/](../../src/simplibs/guide/templates/files/), `create_files` in its [scripts/](../../src/simplibs/guide/templates/scripts/) and `patch` in [structure/templates/scripts/](../structure/templates/scripts/) | ✅ |
+| [templates/](templates/) | `conftest` (a menu of blocks) and the brief; `test_public_api`, `test_architecture`, `tests.yml` and the `pyproject` test block are among the templates of the skeleton in [src/simplibs/guide/templates/files/](../../src/simplibs/guide/templates/files/), `create_files` in its [scripts/](../../src/simplibs/guide/templates/scripts/) and `apply` in [structure/templates/scripts/](../structure/templates/scripts/) | ✅ |
 
 ---
 
@@ -87,6 +87,8 @@ Rules:
 * **No `__init__.py` in `tests/`.** It works because every test file is named after a code file, so the
   names are unique. If a collision ever appears, add `--import-mode=importlib` to `addopts` rather than
   adding `__init__.py` files.
+* **`tests/integration/` is the one folder the mirror does not check** (`UNMIRRORED_FOLDERS` in `test_architecture.py`). It holds what belongs to no
+  single file: the summary checks of a definition folder, the argument sweep, a run through several layers.
 * **`conftest.py` lives in the root of `tests/`.** Template: [`templates/conftest.py.tmpl`](templates/conftest.py.tmpl), a **menu of blocks**: copy only the blocks the library needs.
   A library whose tests need nothing shared has no `conftest.py`; do not create an empty one.
 * **`test_public_api.py` and `test_architecture.py` are in every library.** The architecture test's general part (names, design notes, the mirror) is always on; its layer check only where the folders are layers. Templates: [`test_public_api.py.tmpl`](../../src/simplibs/guide/templates/files/test_public_api.py.tmpl), [`test_architecture.py.tmpl`](../../src/simplibs/guide/templates/files/test_architecture.py.tmpl); the rest of the setup is in [section_testing_setup](sections/section_testing_setup.md).
@@ -101,12 +103,13 @@ Rules:
   actions, rules.
 * **Every validation raiser** (`raise_*_error.py`) gets **its own test file**, written with
   [`assert_exception_function`](README_GUIDE_TESTS_EXCEPTION_FUNCTION.md). Four libraries (`text`, `path`, `file`, `extractor`)
-  already do it this way, one file per raiser in the mirrored `_validations/` folder.
+  already do it this way, one file per raiser in the mirrored folder of the raiser (`_validations/`, or `_helpers/` where the raiser is kept there).
   *Why:* the mirror rule stays without exceptions, and a missing raiser test is visible in the tree.
 * **Code that calls a raiser** does not repeat the raiser's checks; it asserts only that the right error
   comes out ([Conventions](#the-conventions), C4).
-* **Definition-only folders** (a folder of one-line presets) get one summary test per folder, not one file per
-  definition (see [section_testing_recipes](sections/section_testing_recipes.md)).
+* **Definition-only folders** (a folder of one-line presets) get a test file per definition like every other folder: the mirror has no
+  exceptions. The checks that only a whole folder can make are one optional summary test in `tests/integration/`
+  (see [section_testing_recipes](sections/section_testing_recipes.md#definition-folders-summary-tests)).
 * **`__init__.py` files** are not tested one by one; what they export is covered by the public API test.
 
 [▲ Back to top](#-table-of-contents)
@@ -150,7 +153,7 @@ The places where the suites written so far differ, **decided once**. Every libra
 | C2 | Annotations | Test functions carry `-> None` and typed parameters (`subtests` is annotated `Any`, never `pytest.Item`; other fixtures such as `tmp_path` may stay untyped). | Four of five suites already do; one style across the system. |
 | C3 | Tool calls | Every call of a testing tool passes **`verbose=False`**. When a contract fails and you need all failures at once, switch it to `True` for a moment and back. | A suite has a thousand tests; one line per test keeps `-v` readable and the first failure is enough to act on. |
 | C4 | Asserting errors | The **raiser's own test** asserts the whole card once (`assert_exception_function`). **Code that calls a raiser** asserts `ParamError` (or the documented class) and **`error_name`**; the wrapped built-in and the label only where they carry information. Never the message text. A refusal produced by `@validate_call` or `@validate_dataclass` is asserted by **class only** (`ValidationError`): its card belongs to the validate library and is pinned there. | `error_name` is the only thing that proves *which* raiser fired; the card itself is already pinned in the raiser's test. |
-| C5 | Raisers | One test file per raiser, in the mirrored `_validations/` folder. | Keeps the mirror rule without exceptions. |
+| C5 | Raisers | One test file per raiser, in the mirrored folder of the raiser (`_validations/`, or `_helpers/` where the raiser is kept there). | Keeps the mirror rule without exceptions. |
 | C6 | Coverage | 100 % of lines **and** branches, enforced (`fail_under = 100`, [Coverage](#coverage)). | A missing line is either a missing test or dead code; the build decides it. |
 | C7 | `# pragma: no cover` | **Forbidden by default.** Allowed only for code that cannot run on that CI system (a Windows-only or POSIX-only branch) or an unreachable defensive line, always with the reason on the same line. | Without a reason a pragma hides a missing test; with 3 systems in CI a platform branch is otherwise a permanent gap. |
 | C8 | Threads and waits | Every wait has a timeout and is released in `finally`. | A failing test must fail, not hang the run. |
@@ -216,7 +219,7 @@ fail_under = 100
 
 ## Checklist before the tests are done
 
-- [ ] The test tree mirrors the code tree; every code file has its test file or is covered by a summary test.
+- [ ] The test tree mirrors the code tree; every code file has its test file (the mirror has no exceptions).
 - [ ] Every raiser has its own test file written with `assert_exception_function`.
 - [ ] Where a testing tool exists for the kind of code, it is used ([the table](#what-is-under-test-what-tests-it)).
 - [ ] Every expected value is a hand-written literal.
@@ -245,6 +248,6 @@ Seen, **not yet decided**:
 * **Mutation testing as a tool** (today by hand) and **a shared test-support module** for fakes that repeat in
   several files (`FakeStream`) are open.
 * **Tests of the `tools` kind** (functions and decorators outside a class) are not covered yet.
-* **The registry fixture reaches into a private module of another library** (`simplibs.extractor.registry._helpers`); that library should be asked for a public test helper.
+* **The registry fixture reaches into a private module of another library** (`simplibs.extractor.registry._helpers`); the add-ons repeat the same lines, so it is time to ask that library for a public test helper.
 
 [▲ Back to top](#-table-of-contents)

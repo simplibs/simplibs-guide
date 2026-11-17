@@ -1,6 +1,6 @@
 # 🧪 Recipes: what to cover, per kind of code
 
-Status: 🟡 **in use**. Written from the suites of `text`, `path`, `file`, `extractor`, `regex`, `types`, `validate` and `logger`, and from the pilot on `extractor-css`.
+Status: 🟡 **in use**. Written from the suites of `text`, `path`, `file`, `extractor`, `regex`, `types`, `validate` and `logger`, and from the pilots on `extractor-css` and `extractor-html`.
 
 The plain-`pytest` half of the guide: how a table is written, how a refusal is asserted, what belongs in the test of each
 **kind of code**, and the tests that stand **beside** a testing-tool call. When a kind has a tool, the tool comes first
@@ -79,6 +79,10 @@ assert isinstance(caught.value, TypeError)                  # the built-in it al
 * **One representative case with the happy path** goes through `assert_exception_function` with `valid_params`
   ([Functions that refuse](../README_GUIDE_TESTS_EXCEPTION_FUNCTION.md#functions-that-refuse)).
 * **When two arguments are wrong, say which is reported first only if the code documents it.** Otherwise a test freezes an implementation detail.
+* **A raiser that has no `error_name`** is a gap in the code, not in the test: say so in the observations, and until it is fixed pin the class and the `label`.
+* **Do not guess the error of another library.** The class and the `error_name` of a dependency's refusal are taken from its code or its README. Where
+  they disagree (the docstring of `register_all` named `StateError`, the README and the run `AlreadyExistsError`), assert what the run shows and say so in the
+  observations; where neither names it, assert the general class only.
 
 [▲ Back to top](#-table-of-contents)
 
@@ -105,6 +109,11 @@ When a new code file arrives, find its kind and start from that list. The tool, 
 | **Registry** (register / get / list) | plain | Register, get, list in the documented order, a duplicate, an unknown key (its card lists what is registered); every test starts from a registry it set up ([Environment](#environment-and-global-state)). |
 | **Rule instance built from rule classes and operators** | plain | A behavior table (value, expected result) instead of a contract tool, and a differential test that the instance agrees with the union of its parts over a seeded sample set. |
 | **Function that warns on damaged input** | plain | The warning for damaged input, no warning for clean input, and the result that still comes back ([Warnings](#warnings)). |
+| **Scanner that must not fail** | plain | Hostile and damaged inputs (empty, an unclosed block, only a delimiter) never raise and still give a usable result; a seeded set of samples (block F of the `conftest`) compared with a second way of doing the same. |
+| **Step `str → str`** (a text cleaner) | plain; the contract tool of its profile or chain | **Idempotence** where the step is documented so (the result of the step is not changed by a second pass); damaged input returns the original text and one warning; the text between the removed parts is kept byte for byte, line endings included. |
+| **Preset builder** (a function that builds a preset from a parameter) | plain | The result equals the preset written by hand for each value of the parameter; an unknown value is refused with its card. |
+| **Chain with `>>`** | plain | The chain gives what the steps give one after another in the same order; the order matters, so one case changes when two steps are swapped. |
+| **Regex constants** (plain `re` patterns, not terms) | plain | A table of texts the pattern must find and texts it must not, per constant, with the groups that come out; full matching, as for a term. |
 | **Add-on registration** (`register_all`) | plain | It returns the registered keys, registers them, is idempotent and replaces by default; a conflict raises the error with the right `error_name`; the entry-point test skips with a reason when the package is not installed; the registry fixture isolates every test ([Environment](#environment-and-global-state)). |
 | **Global switch / settings** | plain | The priority matrix, one case per combination; reading the environment again on every call; the scoped override wins over the global value but does not move it. |
 | **Context manager that is also a decorator** | plain | The state inside the block and after it; after an exception; the exception is not swallowed; nesting; one instance reused in a row and inside itself; a decorated function calling itself; the `as` target; a misuse guard such as `__bool__` raising `ParamError`. |
@@ -336,17 +345,19 @@ def test_an_override_in_one_thread_is_invisible_to_the_others() -> None:
 
 ## Definition folders: summary tests
 
-A folder in which every file is one line (`RED = StyleDefiner(ANSI.FG_RED)`) would give dozens of files with one or two `assert`s each.
-A **summary test per folder** is better: one hand-written table of the folder, and it can check what a test of a single file cannot.
+A folder in which every file is one line (`RED = StyleDefiner(ANSI.FG_RED)`) gets **a test file per definition, like every other folder**: the mirror has no
+exceptions, and `test_architecture.py` checks it. The test of one definition is short: the value, and what it produces. A pilot with thirty constants and
+thirteen profiles went through this way to 100 %.
 
-**Use a summary test when** every file is a plain definition with no branches and no more than two behaviors. **Keep one test per file**
-when a file has logic.
+What a test of one file cannot see is the folder as a whole. Those checks are **one optional summary test** per folder; reach for it when the folder
+holds more than a handful of definitions.
 
-The file is `tests/<package>/test_<folder>.py` (for example `tests/presets/test_standard_colors.py`); no empty sub-folders are kept for it.
+The file is `tests/integration/test_<folder>.py` (for example `tests/integration/test_standard_colors.py`). The folder `integration/` is outside the mirror,
+so the architecture test does not ask for a source file behind it.
 
 | Check | Why a per-file test cannot do it |
 |---|---|
-| **The folder holds exactly the expected files**, and **exports exactly the expected names** | A preset added without a table row, or forgotten in `__init__.py`, fails at once. This replaces the comfort of "every file has its test file". |
+| **The folder holds exactly the expected files**, and **exports exactly the expected names** | A preset added without a table row, or forgotten in `__init__.py`, fails at once. |
 | **Every file defines the object the folder exports** | A copy-paste slip in one file is found. |
 | **Every name is the same object in the package and in the root** | The re-export chain is intact. |
 | **No two definitions write the same value** | A duplicated code is found. |
@@ -441,7 +452,7 @@ the two lists (`text`: thirty functions, thirty actions, each exported under its
 
 ### The argument sweep
 
-A library with many public functions that take the same first argument has **one table of all of them** and one parametrized test.
+A library with many public functions that take the same first argument has **one table of all of them** and one parametrized test, in `tests/integration/`, because it belongs to no single file.
 From `simplibs-text`:
 
 ```python
@@ -527,11 +538,12 @@ Coverage and its floor are in [README_GUIDE_TESTS](../README_GUIDE_TESTS.md#cove
 1. **Can they fail?** *(mutation check by hand; not automated yet)* Copy the library, break it in a few places and confirm that tests fail.
    Typical mutations: change a constant, drop a branch, swap the order of two arguments, delete a restore, drop an `isinstance(…, bool)` guard.
    It is cheap and should be repeated for every new file group; coverage cannot tell you this.
-2. **Do they run everywhere?** The CI matrix of three systems and three Python versions ([section_testing_setup](section_testing_setup.md)).
+2. **Do they run everywhere?** The CI matrix of three systems and four Python versions ([section_testing_setup](section_testing_setup.md)).
 
 **When an AI writes the tests**, it can run them only with what its sandbox has. It may have no network, no `pytest` and no `simplibs-*` packages;
 it then reads the code and the tools' READMEs, says what it could not run, and the author's run on the real machine is the verification: the
-summary line and the coverage table are reported back.
+summary line and the coverage table are reported back. What a rehearsal in the sandbox may and may not prove is in
+[the workflow](../../collaboration/README_GUIDE_WORKFLOW.md#what-can-and-cannot-be-verified-in-the-sandbox).
 
 [▲ Back to top](#-table-of-contents)
 

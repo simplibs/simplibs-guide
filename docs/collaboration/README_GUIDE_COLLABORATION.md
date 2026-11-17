@@ -23,6 +23,7 @@ This guide is about the agreement around them.
 * [The end of a thread: the hand-over](#the-end-of-a-thread-the-hand-over)
 * [Threads of a new library](#threads-of-a-new-library)
 * [Where the guide leaves freedom](#where-the-guide-leaves-freedom)
+* [Long work and breaks](#long-work-and-breaks)
 * [Checklist](#checklist)
 * [Open questions](#open-questions)
 
@@ -165,6 +166,17 @@ Where an *Open question* applies, or the project has its own exception classes, 
 
 ---
 
+## Long work and breaks
+
+* **Before a long reading, one sentence says what is being read and why.** A reader who hears nothing for a while cannot tell work from a stall.
+* **A batch is finished in whole before the reply stops.** Half a batch is two things to keep track of; when the budget of the thread ends first,
+  the reply says exactly which part is done.
+* **After a break (a renewed budget) the work goes on from the last agreed step**, without reading again what is already known, and the first line says where.
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
 ## Checklist
 
 * [ ] The first message says the purpose, the language, the tone, how to ask, and what is attached.
@@ -173,6 +185,7 @@ Where an *Open question* applies, or the project has its own exception classes, 
 * [ ] A reply holds only the changed files and a full list of changes.
 * [ ] Batches and apply scripts are numbered, and a number is not used twice.
 * [ ] The report says what was seen and what was verified.
+* [ ] Before a long reading one sentence says what is read; a batch is finished in whole, or the reply says which part is done.
 * [ ] A piece of work ends with a hand-over, not with a transcript.
 
 [▲ Back to top](#-table-of-contents)

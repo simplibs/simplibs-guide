@@ -99,7 +99,7 @@ Each area keeps the same three kinds of folder: `sections/` (parts of a long gui
 
 ## Open questions
 
-* **The tools** (`check_docs.py` for the links and anchors, a generator of a new library from `MANIFEST.toml`) are planned in `src/simplibs/guide/`; none exists yet. The templates of the skeleton and `MANIFEST.toml`, which the generator reads, already live in `src/simplibs/guide/templates/`.
+* **The tools** (`check_docs.py` for the links and anchors, a generator of a new library from `MANIFEST.toml`) are planned in `src/simplibs/guide/`; none exists yet. The checks of the READMEs that go beyond the links (counts, examples, the *Under the hood* blocks) are described in [the helper guide](readme/README_GUIDE_HELPER_READMES.md#order-of-writing-and-the-checks) and are planned as checks of `simplibs-guide`. The templates of the skeleton and `MANIFEST.toml`, which the generator reads, already live in `src/simplibs/guide/templates/`.
 * **The numbers** that some guides still quote (how many libraries, how many files) are a snapshot of the libraries at one moment, not a rule.
 
 [▲ Back to top](#-table-of-contents)

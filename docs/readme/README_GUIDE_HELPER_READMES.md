@@ -19,6 +19,8 @@ README has [its own guide](README_GUIDE_MAIN_README.md); this one covers everyth
 * [The README of a single element](#the-readme-of-a-single-element)
 * [The overview README](#the-overview-readme)
 * [Pieces every helper README shares](#pieces-every-helper-readme-shares)
+* [Example conventions](#example-conventions)
+* [Order of writing and the checks](#order-of-writing-and-the-checks)
 * [How the text is written](#how-the-text-is-written)
 * [Checklist](#checklist)
 * [The examples](#the-examples)
@@ -87,6 +89,10 @@ src/simplibs/path/                       docs/
 *Where things live:* the domains tied closely to the earlier libraries (`actions/`, `annotations/`, `rules/`, `presets/`) are in the
 root of `docs/`; the library's **own** logic is in `docs/logic/`, as it is in the code. A library with no second level
 (`logger`: `handlers/`, `levels/`, `formatting/` …) keeps every README in the root of `docs/`.
+
+*A sub-folder of a domain* (`logic/templates/` beside the other folders of `logic/`) is the first situation of the table below: it has
+its own README, `README_<LIB>_TEMPLATES.md`, and the README stands in the folder of its parent (`docs/logic/`), not in a folder of its
+own. The main README gives the sub-folder a section of its own, `` ## 🧾 `logic/templates/` — … ``, after the section of its parent.
 
 ### Four situations
 
@@ -186,6 +192,7 @@ to the function is the quickest answer — and a good visual anchor:
 **The notes.** Each `## A note on …` is one decision or behaviour that a reader would otherwise wonder about, with its reason,
 in three to six lines: why it is immutable, why a strict type, what "empty" means, how lines are split. They stand **before** the table of contents,
 so that they are read first. Add one only when there is a real reason; five notes of one sentence each are fine, a note that repeats the card is not.
+A folder with a scanner or a parser may carry one note **Known limits**: what the scanner does not handle, in a few lines.
 
 **The table of contents.** One line per card, plus `Errors of this package`; with a *Back to main README* link directly under it:
 
@@ -222,7 +229,7 @@ In this order — skip the parts that have nothing to say:
 2. **One sentence**: what it does and when to reach for it.
 3. **Parameters** · 4. **Returns** · 5. **Raises**
 6. **Example usage** — `# -> result`, and a refused call as `# -> raises: why`.
-7. **Explanation** (optional) — paragraphs that start with a **bold lead**: **Why a strict `bool`.** …
+7. **Explanation** (optional) — paragraphs that start with a **bold lead**: **Why a strict `bool`.** … A step that gives the same text when it is applied twice may say **Idempotent.** — only where that is true.
 8. **Under the hood** — the real code.
 9. **💡 note** (optional, one or two per card) — the thing that is easy to get wrong.
 10. `[▲ Back to top](#-table-of-contents)`
@@ -256,7 +263,8 @@ items are attributes, a table is clearer** — a table is also the easier shape 
 
 **Under the hood.** The real code, simplified only by removing noise — **not pseudocode**. The reader who opens the card to learn how a thing is done finds
 the answer in the code, and a loose sketch makes them doubt it. Numbered comments (`# 1.`, `# 2.1`) are welcome and match the style of the source.
-*Visible by default.* For a card that is a one-liner and repeated many times (thirty actions, a list of presets) a collapsed form is lighter:
+*Visible by default.* For a card that is a one-liner and repeated many times (thirty actions, a list of presets), and for a block longer than
+about fifteen lines, a collapsed form is lighter:
 
 ````markdown
 <details>
@@ -282,12 +290,20 @@ The element decides the shape. The variants in use, with a snippet of each in [`
 | **Simplified** | a callable that takes no parameters (a preset, a ready-made chain, an alias) | description, `Main input` / `Returns`, an example; no Parameters |
 | **Constant** | a value that is not called (a constant, a code, a prefix) | `**Type:**` instead of Parameters; the value; where it is used. An object that is both called and carries attributes may show both lines |
 | **Annotation** | a type for signatures | `Definition`, `Accepts`, `Rejects`, an example, **Why …** |
-| **Rule** | a thin class over a function (a *Rule*) | Parameters, the `describe()` text, the example, a note; no *Returns* |
+| **Rule** | a thin class over a function (a *Rule*) | Parameters, the example, a note; no *Returns*. The `describe()` text is there when the rule has one; a rule built from other rules has a line `Built from:` instead |
 | **Action** | a function wrapped as a pipeline step | `` Wraps `function` ``, *Constructor options*, *Main input* → *Returns*, an example |
-| **Table** | a family of fixed definitions (presets, codes, a registry of classes) | no cards: a table per group and a short example; the table *is* the page |
+| **Profile** | a ready-made profile of an add-on (a key, what it takes, what its steps do) | a table *at a glance* of all the profiles at the top of the page; for each profile a card in the shape of a *Constant* with a command-line example; profiles that differ in one thing share a table per family; the page ends with *A profile of your own* |
+| **Table** | a family of fixed definitions (presets, codes, constants, a registry of classes) | no cards: a table per group and a short example; the table *is* the page; at the end a *Quick reference — all N* with the count of each group |
 
 *Why so many:* a card that demands a Parameters list from a constant, or an example from an alias, invents filler. Better to let each element
 have the card that fits it, and keep the **order** the same: description, then what goes in and out, then an example, then the code.
+
+Three cases that the table does not name:
+
+* **A preset that is a function.** A preset with a parameter (`html_clean_steps(engine)`) is not an object built once, so the *Simplified* card
+  does not fit: it gets the *Full* card and a note **Why a function and not a constant.**
+* **A page of one annotation** (`TemplateEngine`) is the *Annotation* card with a table of its values, and nothing more.
+* **Many constants** (thirty codes in six groups) use the *Table* variant, not thirty cards.
 
 ---
 
@@ -367,13 +383,71 @@ with its list and links.
 
 ---
 
+## Example conventions
+
+The examples of a README are read by a person and can be run by a check, so they are written in one way:
+
+| Case | Written as |
+|---|---|
+| A result | `# -> value` at the end of the line |
+| A refused call | `# -> raises: <why, in a few words>` |
+| A step that warns and returns the text as it got it | `# -> 'text'   unchanged, with a UserWarning` |
+| A note for the human beside a value | at least **three spaces** after the value, so the check knows where the value ends |
+| A long call | the call on as many lines as it needs, the value on the line **below** it: `# -> value` |
+| An example that needs another library | the card says which; the import is in the snippet |
+
+```python
+remove_blank_lines("a\n\n\nb")                   # -> 'a\nb'
+remove_spans("abc", [(2, 1)])                    # -> raises: start is greater than end
+step("<broken")                                  # -> '<broken'   unchanged, with a UserWarning
+```
+
+*Why:* an example that shows its result in one fixed form can be compared with what the code really returns, and a README that says
+something else than the code is found at once. The check runs every example **as written**, so an example must run as it stands.
+A `# -> raises:` line only requires that the call raises; the text after it is for the reader. The *Under the hood* blocks are not run;
+they are compared with the source instead ([below](#order-of-writing-and-the-checks)).
+
+---
+
+## Order of writing and the checks
+
+**The order.** A README written from the top down has counts and anchors that must be corrected twice; one written from the bottom up
+is right the first time, because each page is written once, from what already exists.
+
+| Step | What is done |
+|---|---|
+| 1 | Read this guide and the templates, then the whole code, with the design notes (`_DESIGN_NOTES`). |
+| 2 | Make the map of the documents: one README for each place where [the mirror](#the-mirror-principle) says so. |
+| 3 | Write the helper READMEs **from the lowest layer up** — constants, rules, logic, actions, presets, profiles, plugin — because a higher layer links to and counts what lies below it. |
+| 4 | Leave the links to other READMEs as placeholders (`@@A:logic@@`) until every README exists, then fill them in with a script. |
+| 5 | Write the **main README last**: its tables, counts and links come from what exists. |
+| 6 | Run the checks. |
+
+**The checks** — what is compared with what:
+
+| What | Against what |
+|---|---|
+| Links and anchors, the link back to the main README, *Back to top* | the files and the headings. An anchor is made without the variation selector of an emoji (`⚙️ actions` → `#-actions--pipeline-steps`) |
+| The table of contents | the cards of the page |
+| Every count and every name in the text (*thirty constants*, *eight actions*) | the code |
+| The examples | their result: each is run as written and every `# -> value` is compared |
+| The *Under the hood* blocks | the sources: every line has to be found there, once the spaces are normalized |
+| The About block of the main README | the template |
+
+An example that uses a library which is not installed where the README is written is run **later, with the real library, before
+the upload** — a stand-in only proves that the example is written consistently. `check_docs.py` covers the links; the other
+checks are planned as checks of `simplibs-guide`. Until they exist, the author of the README does them with a script of their own and
+lists the result ([the brief](templates/DOCS_BRIEF.md.tmpl), *What comes back*).
+
+---
+
 ## How the text is written
 
 * **The reason comes with the rule.** "Immutable, because a default shared by every call could be changed by accident." A clause is enough.
 * **Anchors for the eye:** a bold lead for every principle, a table where there is a comparison, a short paragraph where there is an idea.
   A wall of text is the one thing to avoid; the reader should see the shape of the page before reading it.
 * **Present tense, active voice, short sentences.** Plain words; no adjectives that cannot be tested (*robust*, *elegant*, *blazing*).
-* **Examples show results**: `# -> value`, and a refused call `# -> raises: <why in a few words>`.
+* **Examples show results**: `# -> value`, and a refused call `# -> raises: <why in a few words>` ([the conventions](#example-conventions)).
 * **Code in the card is the real code.** Simplified only by removing noise.
 * **Say what is *not* done** when a reader would look for it ("Nothing is created", "not a reservation").
 
@@ -389,8 +463,8 @@ with its list and links.
 - [ ] The table of contents lists every card; the link back is under it **and** at the end.
 - [ ] Each card has what it needs and no filler; the order is the same everywhere.
 - [ ] Parameters are bullets (or a table when many); every error is named with its exact condition.
-- [ ] Under the hood is real code; collapsed only for repeated one-liners.
-- [ ] The examples show results and one refused call.
+- [ ] Under the hood is real code; collapsed only for repeated one-liners and for blocks over about fifteen lines.
+- [ ] The examples show results and one refused call, written as in [Example conventions](#example-conventions), and they were run.
 - [ ] Errors of this package: a table, or one sentence.
 - [ ] Every count and every name equals the code; the links resolve.
 

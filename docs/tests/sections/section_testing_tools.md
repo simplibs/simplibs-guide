@@ -303,7 +303,7 @@ def test_conversion_error_basic_contract(subtests) -> None:
 
 * **Tests:** a `Profile` of `simplibs-extractor` from data: its key, output name and description, which files it takes and which it refuses, and what its steps do to a text for each suffix.
 * **Use when:** every profile. The contract call is **one function `test_<profile>_contract`**, with plain tests beside it for what the data cannot say ([below](#assert_profile)).
-  Confirmed by the pilot: three profiles of `simplibs-extractor-css`, all passed. The tool has no README of its own yet; the call below is the confirmed shape.
+  Confirmed by the pilot: three profiles of `simplibs-extractor-css`, all passed. Its parameters and the subtests it opens are in [`README_EXTRACTOR_TESTING`](https://github.com/simplibs/simplibs-extractor/blob/main/docs/README_EXTRACTOR_TESTING.md); the call below is the confirmed shape.
 
 ```python
 def test_css_code_clean_contract(subtests) -> None:
@@ -396,7 +396,6 @@ Watch for:
   [Where the tools differ](#where-the-tools-differ) is the map.
 * **Constructor guard defaults differ** (`ParamError` for rules, `ValidationError` for actions). Either may be right; it is a trap, not a rule.
 * **`assert_validate_wrapper`** has the oldest shape: no `intro`, no `deep_check`, and it accepts any exception type when checking the failure.
-* **`assert_profile`** has no README.
-* **A guide for building a new testing tool** (the shared contract above is its beginning) is still missing.
+* **A guide for building a new testing tool** (the shared contract above is its beginning) is still missing; every tool of this catalog has a README of its own.
 
 [▲ Back to top](#-table-of-contents)

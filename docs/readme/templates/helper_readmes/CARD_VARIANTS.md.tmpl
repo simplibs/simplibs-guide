@@ -16,6 +16,7 @@
 | 8 | [Rule](#8-rule) | a thin class over a function |
 | 9 | [Action](#9-action) | a function wrapped as a pipeline step |
 | 10 | [Table](#10-table) | a family of fixed definitions |
+| 11 | [Profile](#11-profile) | a ready-made profile of an add-on |
 
 ---
 
@@ -130,6 +131,7 @@ def _emit(self, <args>):
 ## 5. Simplified
 
 For a callable that takes no parameters (a preset, a chain, an alias): no *Parameters*. A value that is not called is variant 6.
+A preset that **is a function** with a parameter (`html_clean_steps(engine)`) takes the Full card instead, with a note **Why a function and not a constant.**
 
 ````markdown
 ### `<NAME>`
@@ -195,6 +197,8 @@ f"{<A>}91{<B>}"                          # -> <what it builds>
 
 ## 7. Annotation
 
+A page of **one** annotation is this card and nothing more; when the type has two or more values, add a table of them.
+
 ````markdown
 ### `<TypeName>`
 
@@ -227,7 +231,8 @@ f"{<A>}91{<B>}"                          # -> <what it builds>
 
 ## 8. Rule
 
-A lighter card for a family of thin classes. No *Returns*; the failure text is the `describe()`.
+A lighter card for a family of thin classes. No *Returns*. The failure text is the `describe()` when the rule has one; a rule built from
+other rules has a line `Built from:` instead.
 
 ````markdown
 ### `<RuleName>`
@@ -239,6 +244,7 @@ A lighter card for a family of thin classes. No *Returns*; the failure text is t
 * `<option>` (*<type>*, keyword-only, default `<value>`): <what it does>.
 
 **`describe()`:** `"<the description>"` · `"<the description with an option>"`.
+<!-- a rule built from other rules has no text of its own:  **Built from:** `<RuleA>` and `<RuleB>`. -->
 
 **Example usage:**
 ```python
@@ -291,7 +297,7 @@ pipeline = <ActionName>() >> <NextAction>()      # as a step of a pipeline
 
 ## 10. Table
 
-The table is the page: one per group, with a short example. For presets, codes, or a registry of classes.
+The table is the page: one per group, with a short example. For presets, codes, **constants** (thirty of them, in groups), or a registry of classes.
 
 ````markdown
 ### <Group name>
@@ -319,3 +325,51 @@ print(<NAME_A>("<text>"))
 ````
 
 *At the end of a page of tables, a "Quick reference — all <N>" table (group, count, members) gives the whole at a glance.*
+
+---
+
+## 11. Profile
+
+For the profiles of an add-on (`python/code-clean`). The page opens with the table of all of them; each profile then has a card in the shape of
+the *Constant* (variant 6) with a command-line example. Profiles that differ in one thing (the same output for several engines) share **one table
+per family** instead of a card each. The page ends with *A profile of your own*.
+
+````markdown
+### The profiles at a glance
+
+| Key                | Output           | Takes (`include`) | Leaves out (`exclude`) | Steps                          |
+|--------------------|------------------|-------------------|------------------------|--------------------------------|
+| `<system>/<name>`  | `<output_name>`  | <rule>            | <rule>                 | <what is done, per suffix>     |
+
+### `<system>/<name>`
+
+<What the profile gathers, in one sentence, and when to choose it.>
+
+**Type:**
+* `Profile`: key `<system>/<name>`, output `<output_name>`
+
+**Example usage:**
+```bash
+simplibs-extractor <system> <name> <source>      # -> <source>/<output_name>
+```
+```python
+extract(source="<source>", profile="<system>/<name>")
+```
+
+> 💡 <The one fact that is easy to get wrong about the profile.>
+
+[▲ Back to top](#-table-of-contents)
+
+### A profile of your own
+
+<Two sentences: a profile is one `register_profile(...)` call in `register_all`, registered with `replace_existing=True`.>
+
+```python
+<the few lines of register_all>
+```
+
+<Two sentences: the entry point in `pyproject.toml`, and that every profile is tested with `assert_profile`;
+links to the plugins README and to the testing README of the parent library.>
+
+[▲ Back to top](#-table-of-contents)
+````

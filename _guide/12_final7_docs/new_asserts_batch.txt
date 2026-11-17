@@ -1,0 +1,2134 @@
+# >>> new_asserts/CHANGES.md
+# new_asserts: audit assert funkcí (zpráva o změnách)
+
+Cesty v dávce: `new_asserts/<knihovna>/testing/...`. Cesta za `testing/` odpovídá složce `testing/` v balíčku knihovny
+(u `simplibs-exception` přesně podle zipu, u actions a validate podle importů v kódu, ověřte prosím při kopírování).
+Soubory jsou celé a nahrazují původní. README u nich nejsou součástí dávky.
+
+Ověření: každý přepsaný soubor jsem spustil proti maketě pytestu a knihoven (ne proti skutečným knihovnám). Tři hlavní chyby
+jsem nejdřív reprodukoval na původních souborech (viz sekce A). Před distribucí spusťte testy každé knihovny, hlavně kvůli
+změnám označeným ⚠ (nové kontroly, které mohou odhalit dosud skryté chyby v testech).
+
+## A. Skutečné chyby (opraveno)
+
+| # | Knihovna | Soubor | Chyba a oprava | README |
+|---|---|---|---|---|
+| A1 | exception | `asserts/functions/assert_function_raises.py` | Když funkce nevyhodila nic a `verbose=True`, subtest selhání spolkl a další řádek `exc_info.value` spadl nesrozumitelným `AssertionError`. Teď `pytest.fail` s jasnou zprávou a zavolanými argumenty. Opraven i rozbitý text v design notes a nadbytečné re-anotace parametru. | ano, krátce (nový Framework Guard) |
+| A2 | exception | `bulk_test/exceptions_bulk_test.py` | Položka `(ExcClass, func)` bez parametrů předávala `invalid_params=UNSET`, což `process_params` vždy odmítl. Ukázka v design notes (bod 2) tak nikdy nemohla projít. Teď se předá prázdná n-tice. V ukázce byl `{"strict": True}` (dict je pozičně), opraveno na `Kwargs(strict=True)`. Název funkce se čte přes `getattr` (partial, instance). Dopsáno, že n-ticová položka běží vždy s `deep_check=False`. | ano |
+| A3 | actions | `asserts/assert_action_construction.py` | Docstring slibuje `None` = „přeskoč tento index“, ale `None` šlo do `isinstance` (`TypeError`). Teď se mapuje na `UNSET` jako u `assert_action_raises`. | ne |
+| A4 | actions | `assert_action_alias.py` | `alias.__name__` shodilo alias bez `__name__` (instance, partial); kontroly obešly `maybe_subtest` (jiné chování při `verbose=False`); smoke test s jen jedním z páru `sample_action`/`expected_output` se tiše přeskočil; async `sample_action` neuměl. Přepsáno, viz B. | ano |
+| A5 | exception | `asserts/fields/assert_exception_fields.py` | Lokální proměnná `expected` v bloku `skip_locations` zastiňovala parametr `expected` (křehké, dnes bez dopadu). Přejmenováno na `expected_prefix`. Docstring měl odsazení o úroveň navíc. | ne |
+| A6 | exception | `asserts/classes/assert_class_inheritance.py` | Při předání instance místo třídy vyhodilo `issubclass` `TypeError`. Teď selže kontrola se zprávou. | ne |
+| A7 | exception | `asserts/classes/assert_class_constructor.py` | Nepoužitý `import pytest`; docstring mluvil o „supplied constructor arguments“, ale hodnoty si funkce volí sama. | ne |
+| A8 | exception | `asserts/classes/assert_class_interface.py` | V design notes česky `serializátor`. | ne |
+| A9 | exception | `bulk_test/FuncCase.py` | Design notes odkazují na neexistující `generate_bulk_tests` (má být `exceptions_bulk_test`). | ne |
+
+## B. Zpřísnění a sjednocení (chování se mění)
+
+| # | Knihovna | Soubor | Změna | README |
+|---|---|---|---|---|
+| B1 ⚠ | exception | `compare_strings.py`, `compare_values.py`, `assert_exception_fields.py`, `assert_function_callable.py`, `assert_class_inheritance.py`, `assert_class_interface.py` | Holé `assert` v balíčku pytest nepřepisuje (přepisuje jen testy a conftesty), takže selhaly s prázdnou zprávou. Všechny mají zprávu s názvem pole, očekávanou a skutečnou hodnotou. Do privátních `compare_strings` a `compare_values` přibyl volitelný `field=` (zpětně kompatibilní). | volitelně (formát hlášek) |
+| B2 ⚠ | actions | `assert_action.py` | Nový `ValueError` při chybě testu, která se dosud tiše přeskakovala: `invalid_init_params` bez `action_class`; `expected_input_type`, `expected_output_type` nebo `invalid_init_params` spolu s `deep_check=False`; `expected_outputs` bez `valid_values`. Může odhalit testy, které byly zelené z nesprávného důvodu. | ano |
+| B3 ⚠ | actions | `assert_action_alias.py` | Pojmenování subtestů: `{intro}[alias] test_alias_is_canonical` a `... test_smoke_run` (dřív `Identity Check: ...`). Prefix jako u `assert_action`. `ValueError`, pokud je zadán jen jeden z páru `sample_action`/`expected_output`. Async `sample_action` se spustí přes `acall`. | ano |
+| B4 | actions | `asserts/assert_action_output.py`, `asserts/assert_action_raises.py` | Jen design notes: async běží přes `asyncio.run`, nejde z testu, který už běží v event loopu. | ano, jedna věta |
+| B5 ⚠ | validate | `assert_validate_wrapper.py` | Přepsáno. Nový `intro`; nový subtest `signature_no_extra_params` (README slibovalo drift „i opačně“, kód kontroloval jen jednu stranu; hodnota a řídicí parametry se nepočítají); neplatná hodnota musí vyhodit `expected_exception_type` (výchozí `ValidationError`) místo libovolné výjimky. Starší názvy subtestů zachovány. Přibyly `_DESIGN_NOTES`, které soubor neměl. | ano |
+| B6 | validate | `assert_type_contract.py` | Nový volitelný `expected_description`, který se předá do `assert_rule_contract` (popis typu šel dřív jen zkontrolovat, ne přibít). | ano |
+
+## C. Zkontrolováno bez změny
+
+- exception: `assert_exception_class.py`, `assert_exception_function.py`, `asserts/classes/assert_class_defaults.py`, `asserts/functions/assert_function_valid_input.py`, `asserts/functions/_utils/process_params.py`, `tools/Kwargs.py`, `tools/maybe_subtest.py`, `tools/_validations/*`, `bulk_test/_utils/*`, všechny `__init__.py`
+- actions: `asserts/assert_action_io_types.py`
+- validate: `assert_type_validate_call_integration.py`
+- extractor: `assert_profile.py`, `assert_profile_identity.py`, `assert_profile_selection.py`, `assert_profile_steps.py`
+
+## D. Zjištěno, nezměněno (čeká na vaše rozhodnutí)
+
+| # | Co | Možnosti |
+|---|---|---|
+| D1 | `assert_class_defaults` má `exact_match=True`, orchestrátor `assert_exception_class` ho volá s `False`. Přímé volání čepele je přísnější než průchod orchestrátorem. | sjednotit na `False` (změní chování přímých volání), nebo nechat a popsat v README |
+| D2 | Chyba samotného testu je `ValueError` u actions, `AssertionError` u profilů (README to tak deklaruje). U rules, objektů, regexu a serialize nevím. | zvolit jedno pravidlo pro celý ekosystém (doporučuji `ValueError`, protože `AssertionError` znamená „testovaná věc selhala“) |
+| D3 | Prefix subtestů: exception používá `intro` doslova; actions `{intro}[Name] `; profily `[key] ` nebo `{intro} `; validate `{intro}[name] `. | sjednotit na `{intro}[Name] ` při příští větší revizi |
+| D4 | `assert_type_validate_call_integration` kontroluje jen to, že platná hodnota nevyhodí; guide tvrdí „passes untouched“. Návratová hodnota se neporovnává. | změnit text guidu, nebo přidat kontrolu `result == value` s přepínačem pro typy, které hodnotu transformují |
+| D5 | Komentáře „Fail-Fast gate“ u `assert_exception_class` a `assert_class_inheritance` platí jen pro `verbose=False`; v `verbose=True` pokračují další kroky i po selhání. | upravit komentáře při dalším doteku |
+| D6 | `assert_class_defaults` čte `exc_class.__dict__`, tedy jen pole deklarovaná přímo v těle třídy; zděděné výchozí hodnoty se neporovnávají (záměr, ale README by to mělo říct). | doplnit větu do README |
+
+## E. Co jsem nemohl auditovat (chybí kód)
+
+- `simplibs-rules`: `assert_rule_contract` a 6 čepelí (jsou jen README a testy nástrojů)
+- `simplibs-object`: celý `testing/` (jsou jen README a testy nástrojů)
+- `simplibs-regex`: `assert_pattern`
+- `simplibs-serialize`: `assert_round_trip`
+
+# >>> new_asserts/simplibs-actions/testing/assert_action.py
+from typing import Any, Sequence
+from simplibs.sentinels import UNSET, UnsetType
+from simplibs.exception import ParamError, ValidationError
+# Outers
+from ..base_class import Action
+# Inners
+from .asserts.assert_action_output import assert_action_output
+from .asserts.assert_action_raises import assert_action_raises
+from .asserts.assert_action_io_types import assert_action_io_types
+from .asserts.assert_action_construction import assert_action_construction
+
+
+def assert_action(
+    subtests: Any,
+    action: Action,
+    *,
+    valid_values: list[Any] | None = None,
+    expected_outputs: list[Any] | None = None,
+    invalid_values: list[Any] | None = None,
+    expected_exception_type: type[Exception] | Sequence[type[Exception] | None] | None = None,
+    expected_input_type: Any | UnsetType = UNSET,
+    expected_output_type: Any | UnsetType = UNSET,
+    action_class: type[Action] | None = None,
+    invalid_init_params: list[tuple[tuple[Any, ...], dict[str, Any]]] | None = None,
+    construction_exception_type: type[Exception] | Sequence[type[Exception] | None] = ValidationError,
+    is_async: bool | None = None,
+    verbose: bool = True,
+    intro: str = "",
+    deep_check: bool = True,
+) -> None:
+    """Master orchestrator for testing an Action's deterministic execution contract.
+
+    Runs the battery of checks any Action instance should satisfy — whether one of this
+    library's own containers (guard, sequence, parallel, fallback, retry, tap, ...) or one
+    built by a downstream user via @to_action/create_action in their own code. Supports
+    both sync and native async def actions.
+
+    Args:
+        subtests: The native pytest subtests fixture manager instance.
+        action: The Action instance under test.
+        valid_values: Inputs expected to be accepted by the action.
+        expected_outputs: Outputs expected for each entry in valid_values, index-matched
+            (required whenever valid_values is given).
+        invalid_values: Inputs expected to raise when passed to the action.
+        expected_exception_type: If provided, asserted against each exception raised for
+            invalid_values. Can be a single exception class or a Sequence matching
+            invalid_values index-by-index (use None to skip specific indices).
+        expected_input_type: If provided (not UNSET), asserted against the action class's
+            declared _input_type. Only checked when deep_check is True.
+        expected_output_type: If provided (not UNSET), asserted against the action class's
+            declared _output_type. Only checked when deep_check is True.
+        action_class: Optional — the Action subclass itself (as opposed to `action`, an
+            instance of it). Only needed together with invalid_init_params.
+        invalid_init_params: Optional list of (args, kwargs) pairs, each expected to raise
+            on construction via action_class(*args, **kwargs). Requires action_class, and
+            is only run when deep_check is True.
+        construction_exception_type: Asserted against each exception raised on
+            construction. Defaults to ValidationError. Only used when action_class +
+            invalid_init_params are given.
+        is_async: Explicit flag specifying whether the action is async. If None, auto-detected.
+        verbose: If True, registers individual checks as isolated pytest subtests.
+        intro: Optional prefix string added to the generated subtest identity name.
+        deep_check: If True, additionally verifies _input_type/_output_type declaration
+            and constructor parameter validation.
+
+    Raises:
+        ValueError: A mistake of the test itself, raised before any check runs:
+            valid_values without expected_outputs (or the reverse); invalid_init_params
+            without action_class; expected_input_type, expected_output_type or
+            invalid_init_params together with deep_check=False (they would never run).
+    """
+    assert isinstance(action, Action), (
+        f"assert_action expects an Action instance, got {type(action).__name__}."
+    )
+
+    # Guards against checks that would silently never run
+    if expected_outputs and not valid_values:
+        raise ValueError("expected_outputs was given without valid_values.")
+    if invalid_init_params and action_class is None:
+        raise ValueError("invalid_init_params requires action_class (the class that is constructed).")
+    if not deep_check:
+        never_run = [
+            name
+            for name, given in (
+                ("expected_input_type", expected_input_type is not UNSET),
+                ("expected_output_type", expected_output_type is not UNSET),
+                ("invalid_init_params", bool(invalid_init_params)),
+            )
+            if given
+        ]
+        if never_run:
+            raise ValueError(
+                f"{', '.join(never_run)} would never be checked with deep_check=False; "
+                f"pass deep_check=True or remove them."
+            )
+
+    action_name = type(action).__name__
+    prefix = f"{intro}[{action_name}] "
+
+    if is_async is None:
+        is_async = getattr(action, "is_async", False)
+
+    # 1. Valid inputs -> expected outputs
+    if valid_values:
+        if expected_outputs is None:
+            raise ValueError("expected_outputs is required whenever valid_values is given.")
+
+        assert_action_output(
+            subtests,
+            action,
+            valid_values,
+            expected_outputs,
+            is_async=is_async,
+            verbose=verbose,
+            intro=prefix,
+        )
+
+    # 2. Invalid inputs -> expected exceptions
+    if invalid_values:
+        assert_action_raises(
+            subtests,
+            action,
+            invalid_values,
+            expected_exception_type=expected_exception_type,
+            is_async=is_async,
+            verbose=verbose,
+            intro=prefix,
+        )
+
+    # 3. Optional deep structural checks
+    if deep_check:
+        assert_action_io_types(
+            subtests,
+            action,
+            expected_input_type=expected_input_type,
+            expected_output_type=expected_output_type,
+            verbose=verbose,
+            intro=prefix,
+        )
+
+        # Sync-misuse guard check for async actions
+        if is_async and valid_values:
+            assert_action_raises(
+                subtests,
+                action,
+                [valid_values[0]],
+                expected_exception_type=ParamError,
+                is_async=False,
+                verbose=verbose,
+                intro=f"{prefix}[sync_misuse_guard] ",
+            )
+
+        if action_class is not None and invalid_init_params:
+            assert_action_construction(
+                subtests,
+                action_class,
+                invalid_init_params,
+                expected_exception_type=construction_exception_type,
+                verbose=verbose,
+                intro=prefix,
+            )
+
+
+_DESIGN_NOTES = """
+# assert_action (Master Action Contract Orchestrator)
+
+## Purpose
+The single entry point for testing any Action instance — this library's own containers
+(guard, sequence, parallel, fallback, retry, tap, ...) and, equally, any action a
+downstream user builds via @to_action/create_action in their own code. Mirrors the
+Facade pattern already established by assert_rule_contract (simplibs-rules) and
+assert_exception_function (simplibs-exception): one call, fed with data, exercises
+every deterministic corner of the contract. Fully supports both synchronous actions
+and native async def actions.
+
+---
+
+## 1. What Is (and Isn't) Deterministic Here
+
+Unlike a Rule, whose is_valid()/validate()/build_exception() triad is entirely mechanical
+given valid/invalid values, an Action wraps arbitrary business logic — there is no generic
+way to know what output a given input SHOULD produce. So this tool splits cleanly:
+
+* **Fully generic / mechanical** (checked automatically): the object really is an Action;
+  invalid inputs actually raise; _input_type/_output_type are declared when the caller
+  expects them to be; a misconfigured constructor raises ValidationError/ParamError.
+* **Business-logic-specific** (must be supplied by the caller): what each valid input
+  should produce (`expected_outputs`), and which invalid input should trigger which
+  exception (`expected_exception_type`).
+
+This saves the boilerplate around calling, raising, subtesting, and async event-loop
+orchestration, while leaving the actual "is this the right answer" truth table
+inherently to the caller to provide.
+
+## 2. Sync & Native Async Dual Support
+
+With native async support (`acall`), `assert_action` auto-detects whether the target
+action is async (or respects the explicit `is_async` override). Both positive-path outputs
+(`assert_action_output`) and negative-path exceptions (`assert_action_raises`) transparently
+execute through the async channel (`acall`) when testing an async action, isolating
+event-loop execution cleanly via `asyncio.run`.
+
+## 3. Sync-Misuse Guard Verification for Async Actions
+
+Calling an async action directly via standard synchronous `__call__` (`action(data)`) is a
+contract violation that must raise `ParamError` (via `raise_async_action_requires_acall_error`).
+When `deep_check` is enabled and `valid_values` are provided for an async action, `assert_action`
+automatically verifies this misuse guard against a sample input (`is_async=False`), ensuring
+the Action enforces its async boundary strictly.
+
+## 4. Toolkit Reuse Over Reimplementation
+
+Because negative execution paths are wrapped inside zero-arg callable closures, the
+negative-path check (`assert_action_raises`) relies directly on `simplibs-exception`'s own
+`assert_function_raises` primitive — no raise/type-check logic is duplicated here.
+
+## 5. deep_check Scope
+
+Consistent with assert_rule_contract and assert_exception_function's own deep_check split:
+the basic execution contract (valid inputs succeed with the right output, invalid inputs
+raise) always runs. deep_check additionally gates:
+  - _input_type/_output_type declaration checks (meaningless for actions built with
+    use_validations=False, so this is opt-in rather than assumed).
+  - the optional constructor parameter sweep (opt-in via action_class +
+    invalid_init_params, mirroring assert_rule_param_error's own opt-in design for
+    exactly the same reason: not every action has constructor parameters worth
+    misuse-testing).
+
+## 6. Fail-Fast Type Guard
+
+Asserts isinstance(action, Action) immediately, before any check runs — same rationale as
+assert_rule_contract and assert_rule_is_valid: a misuse of this helper itself should
+produce one clear error, not a cascade of confusing subtest failures deep inside a loop.
+
+## 7. Guards Against Silent Skips
+Options that are only used in some situations used to be dropped without a word: `invalid_init_params`
+without `action_class`, or the type and constructor options with `deep_check=False`. A test that asks
+for a check that cannot run is a mistake of the test, so the call raises `ValueError` at once instead
+of being green for the wrong reason.
+## 8. Scope Boundary — What Comes Next, Deliberately Not Here
+
+The pipeline-level type-compatibility linter (inspect_pipeline, assert_pipeline_compatible)
+is a different tool solving a different problem — checking that a whole composed
+pipeline's steps fit together, not that one action's own contract holds. It stays a
+separate, later addition; assert_action only ever looks at one action at a time.
+"""
+
+# >>> new_asserts/simplibs-actions/testing/assert_action_alias.py
+import asyncio
+from typing import Any
+from simplibs.sentinels import UNSET
+from simplibs.exception.testing import maybe_subtest
+# Outers
+from ..base_class import Action
+
+
+def assert_action_alias(
+    subtests: Any,
+    alias: Any,
+    canonical: Any,
+    *,
+    sample_action: Action | None = None,
+    sample_input: Any = None,
+    expected_output: Any = UNSET,
+    verbose: bool = True,
+    intro: str = "",
+) -> None:
+    """Asserts that an alias is a true identity alias of a canonical container/action.
+
+    Verifies the two load-bearing properties of any alias in this library:
+    1. Identity: The alias is literally the exact same object in memory (`alias is canonical`).
+    2. End-to-end execution: When called with sample arguments, the alias executes correctly
+       and produces the exact same result as the canonical version.
+
+    Args:
+        subtests: The native pytest subtests fixture manager instance.
+        alias: The alias object under test (e.g., `run_in_sequence`).
+        canonical: The canonical implementation object (e.g., `sequence`).
+        sample_action: An optional Action constructed using `alias` to run a smoke test.
+        sample_input: Data input passed to `sample_action` during the smoke test.
+        expected_output: The expected output from running `sample_action(sample_input)`.
+        verbose: If True, registers individual checks as isolated pytest subtests.
+        intro: Optional prefix string added to the generated subtest identity names.
+
+    Raises:
+        ValueError: Only one of `sample_action` and `expected_output` is given (the smoke test
+            needs both, and would silently not run).
+        AssertionError: If `alias` is not identical to `canonical`, or if the smoke test
+            output does not match `expected_output`.
+    """
+    if (sample_action is None) != (expected_output is UNSET):
+        raise ValueError("sample_action and expected_output must be given together (the smoke test needs both).")
+
+    alias_name = getattr(alias, "__name__", type(alias).__name__)
+    canonical_name = getattr(canonical, "__name__", type(canonical).__name__)
+    prefix = f"{intro}[{alias_name}] "
+
+    # 1. Structural Identity Check (alias is canonical)
+    with maybe_subtest(
+        subtests,
+        name=f"{prefix}test_alias_is_canonical",
+        verbose=verbose,
+    ):
+        assert alias is canonical, (
+            f"Alias '{alias_name}' is not the exact same object as '{canonical_name}'."
+        )
+
+    # 2. End-to-End Behavioral Smoke Test (only when sample_action and expected_output are given)
+    if sample_action is not None:
+        with maybe_subtest(
+            subtests,
+            name=f"{prefix}test_smoke_run",
+            verbose=verbose,
+        ):
+            if getattr(sample_action, "is_async", False):
+                result = asyncio.run(sample_action.acall(sample_input))
+            else:
+                result = sample_action(sample_input)
+            assert result == expected_output, (
+                f"Alias action result {result!r} did not match expected output {expected_output!r}."
+            )
+
+
+_DESIGN_NOTES = """
+# assert_action_alias (Alias Identity & Contract Verification)
+
+## Purpose
+The canonical helper for verifying aliases within the `simplibs-actions` library (such as
+`run_in_sequence`, `run_in_parallel`, `try_or_fallback`). It eliminates duplicate test
+batteries by focusing strictly on alias invariants rather than re-testing underlying logic.
+
+---
+
+## 1. The Two Invariants of an Alias
+An alias in this architecture is NOT a wrapper, decorator, or proxy function — it is a
+direct reference assignment (`run_in_sequence = sequence`). Therefore, testing an alias
+requires verifying only two specific facts:
+1. **Memory Identity (`alias is canonical`)**: Proves zero overhead, zero wrapping, and 100%
+   behavioral identity. If this assertion passes, any test covering `canonical` transitively
+   covers `alias`.
+2. **End-to-End Smoke Test**: A single execution path to ensure the alias module is cleanly
+   importable, correctly exposed, and callable in a real curried pipeline context. An async
+   `sample_action` is run through `acall`.
+
+## 2. Same Reporting as the Other Tools
+Every check runs through `maybe_subtest` and carries the prefix `{intro}[alias_name] `, like
+`assert_action` and the profile tools, so `verbose=False` is a plain block and the report names
+the alias. The names are read with `getattr(..., "__name__", ...)`, so an alias that is not a
+function (an instance, a `partial`) is reported by its type instead of crashing.
+
+## 3. A Smoke Test Is All or Nothing
+`sample_action` and `expected_output` belong together. With only one of them the smoke test would
+not run and the test would be green for the wrong reason, so the call raises `ValueError`.
+
+## 4. Atomic Design
+This assertion function is intentionally lightweight. It does not attempt to test edge cases,
+invalid inputs, or pipeline combinations — those belong exclusively to the test suite of
+the canonical implementation.
+"""
+
+# >>> new_asserts/simplibs-actions/testing/asserts/assert_action_construction.py
+from typing import Any, Callable, Sequence
+from simplibs.sentinels import UNSET
+from simplibs.exception import ValidationError
+from simplibs.exception.testing import assert_function_raises
+# Outers
+from ...base_class import Action
+
+
+def assert_action_construction(
+    subtests: Any,
+    action_class: type[Action],
+    invalid_init_params: list[tuple[tuple[Any, ...], dict[str, Any]]],
+    *,
+    expected_exception_type: type[Exception] | Sequence[type[Exception] | None] = ValidationError,
+    verbose: bool = True,
+    intro: str = "",
+) -> None:
+    """Verify that the action class constructor rejects bad configuration with an exception.
+
+    Mirrors simplibs-rules' assert_rule_param_error: sweeps a list of deliberately bad
+    (args, kwargs) construction attempts and confirms each one raises the expected exception.
+
+    Args:
+        subtests: The native pytest subtests fixture manager instance.
+        action_class: The Action subclass under test — called as
+            `action_class(*args, **kwargs)` for each entry in invalid_init_params.
+        invalid_init_params: A list of (args, kwargs) pairs, each expected to raise on
+            construction.
+        expected_exception_type: Asserted against each exception raised on construction.
+            Defaults to ValidationError, since a wrong-typed constructor kwarg is rejected
+            by the synthesized __init__'s own validate_call wrapping (when
+            use_validations=True) — not by a hand-written ParamError guard. Can be a
+            single exception class (applied to every entry) or a Sequence matching
+            invalid_init_params index-by-index (use None to skip specific indices).
+        verbose: Enables isolated pytest subtest tracking for each checked call.
+        intro: Optional prefix string added to generated subtest identity names.
+
+    Raises:
+        ValueError: If a Sequence expected_exception_type doesn't match invalid_init_params
+            in length.
+    """
+    is_sequence = (
+        isinstance(expected_exception_type, Sequence)
+        and not isinstance(expected_exception_type, type)
+    )
+
+    if is_sequence and len(expected_exception_type) != len(invalid_init_params):
+        raise ValueError(
+            "expected_exception_type sequence must have the same length as invalid_init_params."
+        )
+
+    def make_invalid_call(
+        call_args: tuple[Any, ...],
+        call_kwargs: dict[str, Any],
+    ) -> Callable[[], None]:
+        def _call() -> None:
+            action_class(*call_args, **call_kwargs)
+        return _call
+
+    for index, (args, kwargs) in enumerate(invalid_init_params):
+        current_type = expected_exception_type[index] if is_sequence else expected_exception_type
+
+        assert_function_raises(
+            subtests,
+            make_invalid_call(args, kwargs),
+            invalid_params=(),
+            exception_type=current_type if current_type is not None else UNSET,
+            verbose=verbose,
+            intro=f"{intro}test_action_construction_#index_{index}_",
+        )
+
+
+_DESIGN_NOTES = """
+# assert_action_construction (Constructor Guard Contract Blade)
+
+## Purpose
+Verifies that an action class's synthesized __init__ rejects invalid configuration
+arguments — the Action-level counterpart to simplibs-rules' assert_rule_param_error,
+reusing the exact same closure-binding technique and the same underlying
+assert_function_raises primitive.
+
+## Why ValidationError, Not ParamError, Is the Default
+An earlier revision hardcoded exception_type=ParamError here, copying
+assert_rule_param_error's assumption verbatim. That assumption doesn't transfer: a Rule
+constructor validates its OWN configuration by hand and raises ParamError for that. An
+Action's synthesized __init__, when use_validations=True, is wrapped in @validate_call
+exactly like every other generated method — a wrong-typed kwarg is caught by that
+wrapping and raises ValidationError, the same way a wrong-typed call argument does.
+ParamError is reserved for create_action's own dedicated misuse guards (e.g. passing an
+already-instantiated Action into create_action), not for per-parameter type checking on
+a normally-constructed instance. expected_exception_type is still overridable for the
+rare action whose __init__ does its own hand-written validation instead.
+
+## Why This Is Opt-In (action_class + invalid_init_params), Not Always Run
+Not every action has constructor parameters worth misuse-testing — plenty of
+containers (identity, tap wrapping a no-arg action, ...) take no configuration
+parameters at all, so there is nothing to sweep. Mirroring assert_rule_contract's
+own opt-in design for exactly the same reason (see assert_rule_param_error's
+_DESIGN_NOTES), this blade only runs from assert_action when the caller explicitly
+supplies both action_class and a non-empty invalid_init_params list.
+
+## Class, Not Instance
+Unlike every other assert_action_* blade, this one operates on the action CLASS
+rather than an already-constructed instance — construction is exactly the thing
+under test here, so there is nothing to call it on beforehand.
+"""
+
+# >>> new_asserts/simplibs-actions/testing/asserts/assert_action_output.py
+import asyncio
+from typing import Any
+from simplibs.exception.testing import maybe_subtest
+# Outers
+from ...base_class import Action
+
+
+def assert_action_output(
+    subtests: Any,
+    action: Action,
+    valid_values: list[Any],
+    expected_outputs: list[Any],
+    *,
+    is_async: bool | None = None,
+    verbose: bool = True,
+    intro: str = "",
+) -> None:
+    """Verify that calling the action on each valid value produces the matching expected output.
+
+    Supports both sync (`action(value)`) and async (`await action.acall(value)`) actions.
+
+    Args:
+        subtests: The native pytest subtests fixture manager instance.
+        action: The Action instance under test.
+        valid_values: Inputs expected to be accepted by the action.
+        expected_outputs: Outputs expected for each corresponding entry in valid_values
+            (must be the same length).
+        is_async: Explicit flag specifying whether the action is async. If None, it is
+            read from `action.is_async`.
+        verbose: Enables isolated pytest subtest tracking for each checked value.
+        intro: Optional prefix string added to generated subtest identity names.
+
+    Raises:
+        ValueError: If valid_values and expected_outputs differ in length.
+    """
+    if len(valid_values) != len(expected_outputs):
+        raise ValueError(
+            "valid_values and expected_outputs must have the same length "
+            f"(got {len(valid_values)} and {len(expected_outputs)})."
+        )
+
+    # Read the flag every Action carries. `Action.acall` is always `async def` (even for a
+    # sync action), so inspect.iscoroutinefunction(action.acall) would be True for every action.
+    if is_async is None:
+        is_async = getattr(action, "is_async", False)
+
+    for index, (value, expected) in enumerate(zip(valid_values, expected_outputs)):
+        with maybe_subtest(
+            subtests,
+            name=f"{intro}test_output_#index_{index}",
+            verbose=verbose,
+        ):
+            if is_async:
+                result = asyncio.run(action.acall(value))
+            else:
+                result = action(value)
+
+            assert result == expected, (
+                f"Expected action({value!r}) to return {expected!r}, got {result!r}."
+            )
+
+
+_DESIGN_NOTES = """
+# assert_action_output (Execution Output Contract Blade)
+
+## Purpose
+Verifies the one thing generic tooling cannot infer on its own: that a specific action,
+given a specific input, produces the specific business-logic output the caller expects.
+Supports both synchronous (`action(value)`) and asynchronous (`await action.acall(value)`)
+actions.
+
+## Design Choices
+* **Dual Sync/Async Execution Support:** Reads `is_async` from the action (or accepts an
+  explicit override). Not detected from `acall`: the base `Action.acall` is always `async def`,
+  so that check would be True for every action, sync ones included. Async execution is driven seamlessly via `asyncio.run(action.acall(value))`.
+* **Index-Paired Lists, Not (input, output) Tuples:** Matches the calling convention of
+  `assert_rule_contract`'s `valid_values`/`invalid_values` (parallel lists) rather than
+  introducing a new tuple-pair shape.
+* **Fail-Fast Length Guard:** A length mismatch between `valid_values` and `expected_outputs`
+  is almost always a copy-paste mistake in the test itself — raising early avoids a confusing
+  off-by-one `IndexError` mid-sweep.
+## Limits
+Async actions run through `asyncio.run(action.acall(value))`, which cannot start inside an already
+running event loop. Call this from an ordinary (sync) test function.
+"""
+
+# >>> new_asserts/simplibs-actions/testing/asserts/assert_action_raises.py
+import asyncio
+from typing import Any, Callable, Sequence
+from simplibs.sentinels import UNSET
+from simplibs.exception.testing import assert_function_raises
+# Outers
+from ...base_class import Action
+
+
+def assert_action_raises(
+    subtests: Any,
+    action: Action,
+    invalid_values: list[Any],
+    *,
+    expected_exception_type: type[Exception] | Sequence[type[Exception] | None] | None = None,
+    is_async: bool | None = None,
+    verbose: bool = True,
+    intro: str = "",
+) -> None:
+    """Verify that calling the action on each invalid value raises the expected exception.
+
+    Supports both sync (`action(value)`) and async (`await action.acall(value)`) execution.
+
+    Args:
+        subtests: The native pytest subtests fixture manager instance.
+        action: The Action instance under test.
+        invalid_values: Inputs expected to raise when passed to the action.
+        expected_exception_type: If provided, asserted against each raised exception.
+            Can be a single exception class (applied to every value) or a Sequence
+            matching invalid_values index-by-index (use None to skip specific indices,
+            i.e. accept any exception for that index).
+        is_async: Explicit flag specifying whether the action is async. If None, it is
+            read from `action.is_async`.
+        verbose: Enables isolated pytest subtest tracking for each checked value.
+        intro: Optional prefix string added to generated subtest identity names.
+
+    Raises:
+        ValueError: If a Sequence expected_exception_type doesn't match invalid_values in length.
+    """
+    is_sequence = (
+        isinstance(expected_exception_type, Sequence)
+        and not isinstance(expected_exception_type, type)
+    )
+
+    if is_sequence and len(expected_exception_type) != len(invalid_values):
+        raise ValueError(
+            "expected_exception_type sequence must have the same length as invalid_values."
+        )
+
+    # Read the flag every Action carries. `Action.acall` is always `async def` (even for a
+    # sync action), so inspect.iscoroutinefunction(action.acall) would be True for every action.
+    if is_async is None:
+        is_async = getattr(action, "is_async", False)
+
+    def make_execution_call(val: Any) -> Callable[[], Any]:
+        if is_async:
+            return lambda: asyncio.run(action.acall(val))
+        return lambda: action(val)
+
+    for index, value in enumerate(invalid_values):
+        current_type = expected_exception_type[index] if is_sequence else expected_exception_type
+
+        assert_function_raises(
+            subtests,
+            make_execution_call(value),
+            invalid_params=(),
+            exception_type=current_type if current_type is not None else UNSET,
+            verbose=verbose,
+            intro=f"{intro}test_action_raises_#index_{index}_",
+        )
+
+
+_DESIGN_NOTES = """
+# assert_action_raises (Execution Negative-Path Contract Blade)
+
+## Purpose
+Verifies that an action correctly rejects invalid input by raising — the negative-path
+counterpart to assert_action_output. Wraps execution in a zero-arg closure to support
+both sync (`action(value)`) and async (`asyncio.run(action.acall(value))`) channels.
+Also serves as the underlying driver for testing the synchronous misuse guard (`ParamError`)
+on async actions.
+
+## Design Choices
+* **Closure Execution Wrapper:** By wrapping the sync or async call inside `make_execution_call`,
+  `assert_function_raises` receives a standard callable regardless of whether the action's
+  underlying execution path is sync or async.
+* **Scalar vs. Sequence expected_exception_type:** Same flexible shape as
+  `assert_rule_build_exception`'s expected_error_name/expected_exception_type — a single
+  class applies uniformly, a Sequence lets each invalid_values entry assert a different
+  exception type.
+* **Async Detection Reads `is_async`:** Not `inspect.iscoroutinefunction(action.acall)` — the base
+  `Action.acall` is always `async def`, so that check would be True for every action and a sync
+  action would be tested through the thread bridge instead of its real `__call__`.
+## Limits
+Async actions run through `asyncio.run(action.acall(value))`, which cannot start inside an already
+running event loop. Call this from an ordinary (sync) test function.
+"""
+
+# >>> new_asserts/simplibs-exception/testing/asserts/classes/assert_class_constructor.py
+from typing import Any
+# Outers
+from ...tools import maybe_subtest
+from ..fields import assert_exception_fields
+
+
+def assert_class_constructor(
+    subtests: Any,
+    exc_class: type[Any],
+    *,
+    verbose: bool = True,
+    intro: str = "",
+) -> Any:
+    """Assert that an exception constructor accepts and stores all supported fields.
+
+    Instantiates the exception class with one reference value for every supported
+    constructor argument and verifies that each of them has been correctly propagated
+    to the resulting exception instance. It also performs a basic string representation smoke check.
+
+    Args:
+        subtests: The native pytest subtests fixture manager instance.
+        exc_class: Exception class to instantiate.
+        verbose: Enables pytest subtests.
+        intro: Optional prefix added to generated subtest names.
+
+    Returns:
+        The instantiated and validated dummy exception object.
+    """
+    subintro = "test_class_constructor::"
+
+    # Single Source of Truth: Define reference parameter matrix
+    _message = "<message>"
+    _value = "<value>"
+    _label = "<label>"
+    _expected = "<expected>"
+    _problem = "<problem>"
+    _context = "<context>"
+    _how_to_fix = "<how_to_fix>"
+    _error_name = "<ERROR_NAME>"
+    _exception = ValueError("test exception")
+    _get_location = False
+    _skip_locations = ("<skip_locations>",)
+    _oneline = True
+
+    # Pass the matrix directly into the class constructor gate (create a dummy test stub)
+    dummy_exc = exc_class(
+        message=_message,
+        value=_value,
+        label=_label,
+        expected=_expected,
+        problem=_problem,
+        context=_context,
+        how_to_fix=_how_to_fix,
+        error_name=_error_name,
+        exception=_exception,
+        get_location=_get_location,
+        skip_locations=_skip_locations,
+        oneline=_oneline,
+    )
+
+    # 1. Validate that the instance layout perfectly mirrors the original reference data
+    assert_exception_fields(
+        subtests,
+        dummy_exc,
+        message=_message,
+        value=_value,
+        label=_label,
+        expected=_expected,
+        problem=_problem,
+        context=_context,
+        how_to_fix=_how_to_fix,
+        error_name=_error_name,
+        exception=_exception,
+        get_location=_get_location,
+        skip_locations=_skip_locations,
+        oneline=_oneline,
+        exact_match=True,
+        verbose=verbose,
+        intro=intro + subintro,
+    )
+
+    # 2. String Smoke Check: Verify core diagnostic identities leak into str() representation.
+    # We use resilient substring checks ('in') to avoid breaking when layout presentation or styles change.
+    exc_str = str(dummy_exc)
+
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}test_str_contains_error_name",
+        verbose=verbose,
+    ):
+        assert _error_name in exc_str, (
+            f"Constructor failed to propagate error_name into str().\n"
+            f"Expected substring: {_error_name!r}\n"
+            f"Actual string output: {exc_str!r}"
+        )
+
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}test_str_contains_message",
+        verbose=verbose,
+    ):
+        assert _message in exc_str, (
+            f"Constructor failed to propagate message into str().\n"
+            f"Expected substring: {_message!r}\n"
+            f"Actual string output: {exc_str!r}"
+        )
+
+    return dummy_exc
+
+
+_DESIGN_NOTES = """
+# assert_class_constructor (Constructor Propagation & String Smoke Audit)
+
+## Purpose
+Validates the state initialization boundaries of custom exception classes. It explicitly ensures that 
+the exception's `__init__` constructor layer correctly intercepts, maps, and binds the entire 
+framework-supported telemetry dataset to the active instance layout.
+
+## Single Source of Truth Pattern
+To guarantee complete diagnostic safety and eliminate duplicate literal typing, this engine 
+implements a rigid internal variable matrix (prefixed with underscores, e.g., `_message`). 
+This matrix is mapped symmetrically across the inbound factory gate and the downstream evaluation gate.
+
+## Balanced String Evaluation (Smoke Testing vs. Layout Isolation)
+A string representation audit (`str(dummy_exc)`) is executed to ensure that core identities 
+are successfully exposed to the end-user. 
+To prevent tight coupling with the elastic layout rendering engine (which dynamically reshapes 
+output based on active presentation modes, tabs, or colors), the evaluation strictly utilizes 
+fuzzy substring checking (`in` operator) confined exclusively to `error_name` and `message`. 
+Exhaustive structural formatting tests are deliberately decoupled and isolated inside core framework layout suites.
+"""
+
+# >>> new_asserts/simplibs-exception/testing/asserts/classes/assert_class_inheritance.py
+from typing import Any
+
+from simplibs.sentinels import UNSET, UnsetType
+# Outers
+from ....core.SimpleExceptionData import SimpleExceptionData
+from ...tools import maybe_subtest
+
+
+def assert_class_inheritance(
+    subtests: Any,
+    exc_class: type[Any],
+    *,
+    expected_parents: type[Any] | tuple[type[Any], ...] | UnsetType = UNSET,
+    verbose: bool = True,
+    intro: str = "",
+) -> type[Any]:
+    """Assert that an exception class satisfies the required inheritance contract.
+
+    Verifies that the supplied class derives from both ``BaseException`` and
+    ``SimpleExceptionData``, alongside optional custom polymorphic family blueprints.
+
+    Args:
+        subtests: The native pytest subtests fixture manager instance.
+        exc_class: Exception class to validate.
+        expected_parents: An optional class type or a tuple of class types that the target
+            exc_class must natively inherit from to satisfy custom polymorphic boundaries.
+        verbose: Enables pytest subtests.
+        intro: Optional prefix added to generated subtest names.
+
+    Returns:
+        The validated exception class.
+    """
+
+    subintro = "test_class_inheritance::"
+
+    # 1. Verify that the target is a valid Python exception type
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}test_base_exception_inheritance",
+        verbose=verbose,
+    ):
+        assert isinstance(exc_class, type) and issubclass(exc_class, BaseException), (
+            f"Expected an exception class derived from BaseException, got {exc_class!r}."
+        )
+
+    # 2. Verify that the target incorporates the core framework data layout layer
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}test_simple_exception_data_inheritance",
+        verbose=verbose,
+    ):
+        assert isinstance(exc_class, type) and issubclass(exc_class, SimpleExceptionData), (
+            f"Expected {getattr(exc_class, '__name__', exc_class)!r} to derive from SimpleExceptionData."
+        )
+
+    # 3. Verify customized polymorphic architectural constraints if provided
+    if expected_parents is not UNSET:
+        with maybe_subtest(
+            subtests,
+            name=f"{intro}{subintro}test_custom_polymorphic_parents",
+            verbose=verbose,
+        ):
+            # noinspection PyTypeChecker
+            assert isinstance(exc_class, type) and issubclass(exc_class, expected_parents), (
+                f"Expected {getattr(exc_class, '__name__', exc_class)!r} to derive from {expected_parents!r}."
+            )
+
+    return exc_class
+
+
+_DESIGN_NOTES = """
+# assert_class_inheritance (Structural Hierarchy Gate)
+
+## Purpose
+Enforces the mandatory architectural multi-inheritance matrix required by custom framework errors. 
+It ensures that compliance checks fail early (Fail-Fast) if a developer declares a custom exception 
+but forgets to bind it to the necessary base building blocks.
+
+## Verification Matrix
+1. **`BaseException` Alignment:** Guarantees the class is natively recognized by Python's runtime 
+   interpreter as an escapable error blueprint that can be triggered via `raise`.
+2. **`SimpleExceptionData` Alignment:** Guarantees that the target implements the comprehensive framework 
+   telemetry state manager, metadata trackers, and properties formatting machinery.
+3. **`expected_parents` Compliance (Dynamic Pass):** Evaluates specialized custom polymorphism constraints. 
+   By providing a class or tuple of classes, developers can verify that deep architectural error branches 
+   (e.g., `SimpleExceptionSettingsError`) remain safely matchable by their abstract parent groups 
+   (e.g., `SimpleExceptionInternalError`).
+
+## Pipeline Lifecycle Role
+This routine serves as the entry-level sentinel within the composite `assert_exception_class` loop. 
+By verifying the underlying type contract upfront, it guarantees that downstream layout inspections 
+(which rely on introspection and reflection fields) can execute without throwing unpredictable, 
+low-level attribute crashes.
+"""
+
+# >>> new_asserts/simplibs-exception/testing/asserts/classes/assert_class_interface.py
+from typing import Any
+# Outers
+from ...tools import maybe_subtest
+
+
+def assert_class_interface(
+    subtests: Any,
+    exc_class: type[Any],
+    *,
+    verbose: bool = True,
+    intro: str = "",
+) -> Any:
+    """Assert that an exception class exposes the expected public interface.
+
+    Instantiates the exception class and verifies the availability and basic
+    functionality of the standard public API.
+
+    Args:
+        subtests: The native pytest subtests fixture manager instance.
+        exc_class: Exception class to validate.
+        verbose: Enables pytest subtests.
+        intro: Optional prefix added to generated subtest names.
+
+    Returns:
+        The instantiated exception object.
+    """
+    subintro = "test_class_interface::"
+
+    # Instantiate via raw parameterless initialization to test interface defaults
+    exc = exc_class()
+
+    # 1. Verify standard string representation
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}test_str",
+        verbose=verbose,
+    ):
+        assert isinstance(str(exc), str), f"str() of {exc_class.__name__} did not return a str."
+
+    # 2. Verify developer-focused string representation
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}test_repr",
+        verbose=verbose,
+    ):
+        assert isinstance(repr(exc), str), f"repr() of {exc_class.__name__} did not return a str."
+
+    # 3. Verify core telemetry dictionary export
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}test_to_dict",
+        verbose=verbose,
+    ):
+        assert isinstance(exc.to_dict(), dict), f"to_dict() of {exc_class.__name__} did not return a dict."
+
+    # 4. Verify enriched debug dictionary export
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}test_to_debug_dict",
+        verbose=verbose,
+    ):
+        assert isinstance(exc.to_debug_dict(), dict), (
+            f"to_debug_dict() of {exc_class.__name__} did not return a dict."
+        )
+
+    # 5. Verify string-serialized JSON export payload
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}test_to_json",
+        verbose=verbose,
+    ):
+        assert isinstance(exc.to_json(), str), f"to_json() of {exc_class.__name__} did not return a str."
+
+    return exc
+
+
+_DESIGN_NOTES = """
+# assert_class_interface (Public API Interface Check)
+
+## Purpose
+Acts as the contract enforcement gate for the exception's public-facing interface. It ensures that any 
+custom exception class correctly implements, preserves, and executes the entire suite of required 
+dunder formatting types and serializer data-export channels.
+
+## Operational Verification Matrix
+The suite validates that the runtime execution outputs adhere strictly to the expected type specifications:
+- **`str(exc)` & `repr(exc)`:** Must yield valid string primitives, guaranteeing seamless integration 
+  with terminal loggers, print routines, and trace representation engines.
+- **`to_dict()`:** Must yield a standard dictionary containing the baseline telemetry properties.
+- **`to_debug_dict()`:** Must yield an extended telemetry dictionary containing frame stack parameters 
+  and deeper metadata tracking variables.
+- **`to_json()`:** Must return a valid serialized string block ready for across-the-wire JSON transmissions 
+  or automated file storage dumps.
+
+## Pipeline Integration Value
+This routine focuses purely on **type compliance** rather than deep message content auditing. By separating 
+the superficial API contract validation from granular attribute string checks, it allows the master 
+orchestrators to pinpoint architectural method omission errors instantly before downstream content logic 
+scans are executed.
+"""
+
+# >>> new_asserts/simplibs-exception/testing/asserts/fields/_utils/compare_strings.py
+from typing import Any
+# Inners
+from ._normalize_value import _normalize_value
+
+
+def compare_strings(
+    test_value: Any,
+    exc_value: Any,
+    *,
+    exact_match: bool = False,
+    startswith: bool = False,
+    field: str = "value",
+) -> None:
+    """Compare evaluation string metrics against target exception outputs.
+
+    Provides multi-mode textual verification supporting absolute equality passes
+    or dynamic substring inclusion lookups across normalized sequence structures.
+
+    Args:
+        test_value: The expected value or criteria to verify.
+        exc_value: The actual value retrieved from the exception object.
+        exact_match: If True, triggers strict equality evaluation.
+        startswith: If True, validates the prefix of the exception readout.
+        field: Name of the compared field, used only in the failure message.
+
+    Raises:
+        AssertionError: If the comparison criteria are not met.
+    """
+
+    # Normalize inputs via the dedicated flattening utility
+    normalized_test = _normalize_value(test_value)
+    normalized_exc = _normalize_value(exc_value)
+
+    # 1. Absolute Equality Mode (Highest Priority)
+    if exact_match:
+        assert normalized_test == normalized_exc, (
+            f"Expected {field} to equal {normalized_test!r}, got {normalized_exc!r}."
+        )
+        return
+
+    # 2. Prefix Mode (Secondary Priority)
+    if startswith:
+        assert normalized_exc.startswith(normalized_test), (
+            f"Expected {field} to start with {normalized_test!r}, got {normalized_exc!r}."
+        )
+        return
+
+    # 3. Fuzzy Substring Mode (Default)
+    assert normalized_test in normalized_exc, (
+        f"Expected {field} to contain {normalized_test!r}, got {normalized_exc!r}."
+    )
+
+
+_DESIGN_NOTES = """
+# compare_strings (Textual Inspector Helper)
+
+## Purpose
+An internal assertion engine specialized in verifying string and string-sequence attributes 
+(such as error messages, problems, context arrays, or hints). It bridges the gap between 
+strict literal data auditing and flexible, non-brittle diagnostics tracking.
+
+## Operational Modalities (Evaluation Hierarchy)
+
+### 1. Absolute Equality Mode (`exact_match=True`)
+Triggers a direct equality verification gate (`test_value == exc_value`). 
+Critical for high-precision properties like `error_name`, custom metadata tokens, 
+or strict validation flags where mutation is unacceptable.
+
+### 2. Prefix Validation Mode (`startswith=True`)
+Validates that the target exception output begins with the expected test criteria.
+Ideal for verifying dynamic messages where the specific error header is known, 
+but the trailing diagnostics (e.g., stack traces or runtime metadata) may vary.
+
+### 3. Fuzzy Substring Mode (`default`)
+Optimized for testing dynamic outputs like long formatted messages or generated advice. 
+The evaluation passes if the expected string criteria is contained anywhere within 
+the target exception readout (`test_value in exc_value`).
+
+## Architectural Integration
+This engine utilizes `_normalize_value` as a data-sanitization layer, ensuring that 
+all comparisons are performed against flattened, deterministic string buffers. This 
+abstraction allows the engine to remain agnostic to the underlying input types 
+(tuples, None, Unset tokens) while maintaining high-speed execution profiles.
+## Failure Messages
+Plain `assert` statements in an installed package are not rewritten by pytest, so a bare `assert`
+would fail with an empty message. Every mode therefore carries its own message with the field name
+(`field`), the expected text and the actual text.
+"""
+
+# >>> new_asserts/simplibs-exception/testing/asserts/fields/_utils/compare_values.py
+import math
+from typing import Any
+
+
+def compare_values(
+    test_value: Any,
+    exc_value: Any,
+    *,
+    field: str = "value",
+) -> None:
+    """Compare target exception value attributes with IEEE 754 NaN safety.
+
+    Provides strict equality assertions between expected test parameters and
+    retrieved exception attributes, handling edge cases where standard Python
+    equality breaks (specifically float NaN comparisons where float('nan') != float('nan')).
+
+    Args:
+        test_value: The expected value or payload to verify.
+        exc_value: The actual value retrieved from the exception instance.
+        field: Name of the compared field, used only in the failure message.
+
+    Raises:
+        AssertionError: If test_value does not equal exc_value and they are not both NaN.
+    """
+    # 1. IEEE 754 NaN Safety Gate: Ensure float('nan') == float('nan') evaluates as valid
+    if (
+        isinstance(test_value, float)
+        and isinstance(exc_value, float)
+        and math.isnan(test_value)
+        and math.isnan(exc_value)
+    ):
+        return
+
+    # 2. Standard Value Equality Evaluation
+    assert test_value == exc_value, (
+        f"Expected {field} to equal {test_value!r}, got {exc_value!r}."
+    )
+
+
+_DESIGN_NOTES = """
+# compare_values (Value Inspector Helper)
+
+## Purpose
+An internal assertion engine specialized in verifying generic data values and payloads 
+captured within exception telemetry (such as `exc.value`). It provides exact equality 
+verification while resolving edge-case failures inherent to Python's handling of special numeric types.
+
+## The IEEE 754 NaN Neutralization Strategy
+In standard Python and IEEE 754 specs, `float("nan") == float("nan")` evaluates strictly to `False`. 
+When testing valid/invalid contract boundary batteries with NaN values, standard `assert test_value == exc_value` 
+fails even when the exception correctly captured the exact input object.
+
+This engine introduces an explicit type and state check (`isinstance` + `math.isnan`). If both sides 
+are confirmed NaN floats, the comparison passes safely before reaching the standard equality gate.
+
+## Operational Scope
+Unlike `compare_strings`, this engine does not perform normalization, substring matching, or prefix 
+evaluations. It enforces exact identity/equality semantics across standard data types (ints, floats, 
+objects, collections, custom types) with NaN immunity.
+"""
+
+# >>> new_asserts/simplibs-exception/testing/asserts/fields/assert_exception_fields.py
+from typing import Any
+from simplibs.sentinels import UNSET, UnsetType
+# Outers
+from ...tools import maybe_subtest
+# Inners
+from ._utils import compare_strings, compare_values
+
+
+def assert_exception_fields(
+    subtests: Any,
+    exc: Any,
+    *,
+    error_name: str | UnsetType = UNSET,
+    label: str | None | UnsetType = UNSET,
+    message: str | None | UnsetType = UNSET,
+    expected: str | None | UnsetType = UNSET,
+    value: Any = UNSET,
+    problem: str | tuple[str, ...] | None | UnsetType = UNSET,
+    context: str | tuple[str, ...] | None | UnsetType = UNSET,
+    how_to_fix: str | tuple[str, ...] | None | UnsetType = UNSET,
+    exception: Exception | type[Exception] | None | UnsetType = UNSET,
+    get_location: bool | int | UnsetType = UNSET,
+    skip_locations: tuple[str, ...] | UnsetType = UNSET,
+    oneline: bool | UnsetType = UNSET,
+    # Comparison control
+    exact_match: bool = False,
+    startswith: bool = False,
+    verbose: bool = True,
+    intro: str = "",
+) -> Any:
+    """Assert that an exception instance contains the expected field values.
+
+    Compares selected exception attributes against the expected values provided
+    to this function. Only parameters that are not UNSET are validated.
+
+    Args:
+        subtests: The native pytest subtests fixture manager instance.
+        exc: The exception instance to validate.
+        error_name: Expected value of ``exc.error_name``.
+        label: Expected value of ``exc.label``.
+        message: Expected value of ``exc.message``.
+        expected: Expected value of ``exc.expected``.
+        value: Expected value of ``exc.value``.
+        problem: Expected value of ``exc.problem``.
+        context: Expected value of ``exc.context``.
+        how_to_fix: Expected value of ``exc.how_to_fix``.
+        exception: Expected value of ``exc.exception``.
+        get_location: Expected value of ``exc.get_location``.
+        skip_locations: Expected value of ``exc.skip_locations``.
+        oneline: Expected value of ``exc.oneline``.
+        exact_match: If True, performs strict equality comparison.
+        startswith: If True, validates that the actual value starts with the expected value.
+        verbose: Enables pytest subtests for individual field checks.
+        intro: Optional prefix for generated subtest names.
+
+    Returns:
+        The validated exception instance.
+    """
+
+    if error_name is not UNSET:
+        with maybe_subtest(subtests, name=f"{intro}test_error_name", verbose=verbose):
+            compare_strings(error_name, exc.error_name, exact_match=exact_match, startswith=startswith, field="error_name")
+
+    if label is not UNSET:
+        with maybe_subtest(subtests, name=f"{intro}test_label", verbose=verbose):
+            compare_strings(label, exc.label, exact_match=exact_match, startswith=startswith, field="label")
+
+    if message is not UNSET:
+        with maybe_subtest(subtests, name=f"{intro}test_message", verbose=verbose):
+            compare_strings(message, exc.message, exact_match=exact_match, startswith=startswith, field="message")
+
+    if expected is not UNSET:
+        with maybe_subtest(subtests, name=f"{intro}test_expected", verbose=verbose):
+            compare_strings(expected, exc.expected, exact_match=exact_match, startswith=startswith, field="expected")
+
+    if value is not UNSET:
+        with maybe_subtest(subtests, name=f"{intro}test_value", verbose=verbose):
+            compare_values(value, exc.value, field="value")
+
+    if problem is not UNSET:
+        with maybe_subtest(subtests, name=f"{intro}test_problem", verbose=verbose):
+            compare_strings(problem, exc.problem, exact_match=exact_match, startswith=startswith, field="problem")
+
+    if context is not UNSET:
+        with maybe_subtest(subtests, name=f"{intro}test_context", verbose=verbose):
+            compare_strings(context, exc.context, exact_match=exact_match, startswith=startswith, field="context")
+
+    if how_to_fix is not UNSET:
+        with maybe_subtest(subtests, name=f"{intro}test_how_to_fix", verbose=verbose):
+            compare_strings(how_to_fix, exc.how_to_fix, exact_match=exact_match, startswith=startswith, field="how_to_fix")
+
+    if exception is not UNSET:
+        with maybe_subtest(subtests, name=f"{intro}test_exception", verbose=verbose):
+            assert exception == exc.exception, (
+                f"Expected exception to equal {exception!r}, got {exc.exception!r}."
+            )
+
+    if get_location is not UNSET:
+        with maybe_subtest(subtests, name=f"{intro}test_get_location", verbose=verbose):
+            assert get_location == exc.get_location, (
+                f"Expected get_location to equal {get_location!r}, got {exc.get_location!r}."
+            )
+
+    if skip_locations is not UNSET:
+        with maybe_subtest(subtests, name=f"{intro}test_skip_locations", verbose=verbose):
+            actual = exc.skip_locations
+            expected_prefix = skip_locations if isinstance(skip_locations, tuple) else (skip_locations,)
+            assert tuple(actual[:len(expected_prefix)]) == expected_prefix, (
+                f"Expected skip_locations to start with {expected_prefix!r}, got {tuple(actual)!r}."
+            )
+
+    if oneline is not UNSET:
+        with maybe_subtest(subtests, name=f"{intro}test_oneline", verbose=verbose):
+            assert oneline == exc.oneline, f"Expected oneline to equal {oneline!r}, got {exc.oneline!r}."
+
+    return exc
+
+
+_DESIGN_NOTES = """
+# assert_exception_fields (Granular Telemetry Assertion Blade)
+
+## Purpose
+Acts as the dedicated, single-responsibility telemetry validator for instantiated exception instances. 
+The flat execution structure ensures immediate visual parity across all property checks, 
+facilitating rapid diagnostic auditing.
+
+## Operational Modalities
+1. **Direct Standalone Verification:** Invoked by end-users auditing properties on an already caught exception instance.
+2. **Class Facade Assembly:** Leveraged by `assert_exception_class` engines to verify default metadata properties populated during initialization.
+3. **Functional Facade Assembly:** Leveraged by `assert_exception_function` chains to deep-check operational parameters on errors raised dynamically.
+
+## Comparison Hierarchy
+The engine routes string-based attributes through a multi-modal comparator supporting:
+- **Exact Match:** Strict equality verification.
+- **Starts With:** Prefix-based validation (ideal for dynamic backtraces).
+- **Substring Inclusion:** Default fuzzy-match logic.
+
+## Sentinel Protection Design
+Defaults to `UNSET` to allow selective validation. This explicitly distinguishes between 
+skipping an evaluation (`UNSET`) and asserting an explicit empty state (`None`/`""`).
+
+## Composite Field Handling: `skip_locations`
+The `skip_locations` attribute is a *composite, constructor-processed field*.  
+During initialization, the framework expands the user‑declared value by merging:
+
+1. the class-level declaration (`skip_locations` or `_skip_locations`),
+2. the global user blacklist (`SimpleExceptionSettings.LOCATION_BLACKLIST`),
+3. the system-protected frames (`SimpleExceptionSettings._SYSTEM_BLACKLIST`).
+
+Because the final runtime value is always a **superset** of the class-level declaration, 
+strict equality cannot be used for validation.
+
+Instead, the validator (the local name of the expected prefix is `expected_prefix`, so it never
+shadows the `expected` parameter):
+
+- normalizes the expected value into a tuple (to avoid string‑splitting into characters),
+- and asserts that the declared values form a **prefix** of the fully processed sequence.
+
+This guarantees semantic correctness of constructor propagation while remaining independent 
+of global/system blacklist contents.
+
+"""
+
+# >>> new_asserts/simplibs-exception/testing/asserts/functions/assert_function_callable.py
+from typing import Any, Callable
+# Outers
+from ...tools import maybe_subtest
+
+
+def assert_function_callable(
+    subtests: Any,
+    func: Callable[..., Any],
+    *,
+    verbose: bool = True,
+    intro: str = "",
+) -> Callable[..., Any]:
+    """Assert that the target verification object is natively callable.
+
+    Validates that the supplied routing target can be invoked as a standard function
+    boundary before any parametric execution routines are executed.
+
+    Args:
+        subtests: The native pytest subtests fixture manager instance.
+        func: The target logic block or validation function under test.
+        verbose: Enables isolated pytest subtest key routing.
+        intro: Optional prefix string added to the generated subtest identity name.
+
+    Returns:
+        The verified callable object instance.
+    """
+
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}test_callable",
+        verbose=verbose,
+    ):
+        assert callable(func), (
+            f"Expected a callable, got {type(func).__name__}: {func!r}."
+        )
+
+    return func
+
+
+_DESIGN_NOTES = """
+# assert_function_callable (Operational Interface Gate)
+
+## Purpose
+Acts as the immediate runtime validation gate for function-driven test pipelines. It ensures that 
+any target passed into the testing macros matches Python's execution requirements before internal 
+parameter normalizers and invocation engines attempt execution.
+
+## Pipeline Lifecycle Role
+This routine serves as a Fail-Fast sentinel within composite runners such as `assert_exception_function`. 
+By throwing a strict assertion error early if a non-callable object (e.g., an accidental raw string, 
+integer, or incorrectly typed configuration token) is provided, it prevents unhandled internal 
+`TypeError: '...' object is not callable` crashes, ensuring diagnostic reports remain clear and precise.
+"""
+
+# >>> new_asserts/simplibs-exception/testing/asserts/functions/assert_function_raises.py
+"""
+Assertion utility for validating negative functional execution boundaries.
+"""
+from typing import Any, Callable
+import pytest
+from simplibs.sentinels import UNSET, UnsetType
+
+# Outers
+from ...tools import maybe_subtest, Kwargs
+# Inners
+from ._utils import process_params
+
+
+def assert_function_raises(
+    subtests: Any,
+    func: Callable[..., Any],
+    *,
+    invalid_params: tuple[Any, ...] | Kwargs,
+    exception_type: (
+        type[BaseException]
+        | tuple[type[BaseException], ...]
+        | UnsetType
+    ) = UNSET,
+    verbose: bool = True,
+    intro: str = "",
+) -> BaseException:
+    """Assert that a function raises an exception when invoked with invalid parameters.
+
+    Normalizes the invalid parameter block, invokes the target callable, and verifies
+    that an exception is triggered. Optionally validates the exact type of the raised
+    exception against an expected type or tuple of types.
+
+    Args:
+        subtests: The native pytest subtests fixture manager instance.
+        func: The target function or callable under test.
+        invalid_params: The explicit parameter payload (tuple or Kwargs) designed
+            to trigger an execution failure.
+        exception_type: Expected exception class or a tuple of valid exception classes.
+            If UNSET, any exception deriving from BaseException satisfies the check.
+        verbose: Enables isolated pytest subtest logging layout tracking.
+        intro: Optional prefix string added to the generated subtest identity name.
+
+    Returns:
+        The caught exception instance for downstream field inspection.
+    """
+    # Extract standard execution components (*args, **kwargs) from the input wrapper
+    args, kwargs = process_params(invalid_params)
+
+    # 1. Verify that the function boundary execution successfully forces an exception drop
+    caught: BaseException | None = None
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}test_raises_exception",
+        verbose=verbose,
+    ):
+        with pytest.raises(BaseException) as exc_info:
+            func(*args, **kwargs)
+        caught = exc_info.value
+
+    # Framework Guard: in verbose mode a failed subtest does not stop the test, but without an
+    # exception there is nothing to inspect or to return. Stop here with a clear message
+    # instead of a confusing error from `exc_info.value` on an empty context.
+    if caught is None:
+        pytest.fail(
+            f"\n[Framework Guard] Target function did not raise any exception!\n"
+            f"Called with args={args!r}, kwargs={kwargs!r}.\n\n"
+            f"💡 Tip: If the call was meant to fail, check that the invalid payload really is invalid "
+            f"and that it is wrapped as invalid_params=(value,) or a Kwargs instance."
+        )
+    exc = caught
+
+    # 2. Verify that the triggered exception matches the specific expected type mapping
+    if exception_type is not UNSET:
+        # Framework Guard: If the raised error type is fundamentally unexpected (e.g., a native TypeError
+        # caused by bad signature mapping), we must issue a hard-fail immediately. Continuing into
+        # downstream telemetry checks would trigger misleading AttributeError chains on the native error object.
+        if not isinstance(exc, exception_type):
+            expected_names = (
+                exception_type.__name__
+                if isinstance(exception_type, type)
+                else ", ".join(t.__name__ for t in exception_type)
+            )
+            pytest.fail(
+                f"\n[Framework Guard] Target function raised an unexpected exception type!\n"
+                f"Expected: {expected_names}\n"
+                f"Actual:   {type(exc).__name__} ({exc})\n\n"
+                f"💡 Tip: If you received an unexpected TypeError or failure, verify your signatures. "
+                f"Remember that all operational payloads must be strictly wrapped inside a tuple: "
+                f"invalid_params=(value,) or Kwargs instance."
+            )
+
+        # Re-verify within the subtest context for standard report logging
+        with maybe_subtest(
+            subtests,
+            name=f"{intro}test_exception_type",
+            verbose=verbose,
+        ):
+            assert isinstance(exc, exception_type), (
+                f"Expected an exception of type {exception_type!r}, got {type(exc).__name__}."
+            )
+
+    return exc
+
+
+_DESIGN_NOTES = """
+# assert_function_raises (Negative Boundary Assertion Blade)
+
+## Purpose
+An automated validation utility for negative functional constraints. It wraps parameter normalization, 
+guaranteed exception interception, and strict type verification into a clean, reusable interface.
+
+## Execution Sequencing & Exception Capture
+1. **Parameter Unpacking Layer:** Leverages `process_params` to seamlessly transform explicit argument 
+   tuples or standalone `Kwargs` configurations into strict runtime `*args` and `**kwargs`.
+2. **Interception Guard (`pytest.raises`):** Forces the core execution block inside a master 
+   Python `BaseException` net. Because this guard is nested directly inside the bi-modal 
+   `maybe_subtest` engine, it handles failure state analysis consistently across both verbose and fast-pass CI lanes.
+3. **Framework Guard & Type Blueprint Matching:** Extracts the underlying instance (`exc_info.value`)
+   and performs a pre-flight lineage validation. If the caught error diverges from `exception_type`,
+   the engine aborts execution using `pytest.fail`. This hard stop prevents cascading, unreadable
+   `AttributeError` exceptions from running inside subsequent field-telemetry blocks when a function
+   unexpectedly throws a standard runtime error (e.g., a native `TypeError` due to a parameter mismatch).
+4. **No Exception At All:** In verbose mode a failed subtest does not stop the test, so the missing
+   exception is caught explicitly (`caught is None`) and reported by `pytest.fail` with the called
+   arguments, instead of failing later on an empty `pytest.raises` context.
+## Downstream Fluid Interface Design
+By returning the raw caught `BaseException` instance, this function acts as an ideal conduit for 
+fluid assertions. The output can be piped directly into telemetry inspection blades (such as `assert_exception_fields`), 
+enabling developers to validate deep error messages, codes, or dynamic hints raised from deep within the functional context.
+"""
+
+# >>> new_asserts/simplibs-exception/testing/bulk_test/FuncCase.py
+"""
+Declarative container representing an isolated functional test case scenario.
+"""
+from dataclasses import dataclass
+from typing import Any, Callable
+from simplibs.sentinels import UNSET, UnsetType
+
+# Outers
+from ..assert_exception_function import assert_exception_function
+from ..tools import Kwargs
+
+
+@dataclass(slots=True, kw_only=True)
+class FuncCase:
+    """A declarative, reusable container representing an isolated functional test scenario.
+
+    Captures and stores the entire static expectation blueprint required to validate
+    an exception-producing function boundary. It intentionally decouples runtime execution
+    settings to allow scenarios to be dynamically orchestrated by matrix runners.
+
+    Attributes:
+        func: The target callable validation or logic function under test.
+        valid_params: An optional explicit parameter payload (tuple or Kwargs) expected to pass.
+        invalid_params: The explicit parameter payload (tuple or Kwargs) expected to trigger the exception.
+        exception_type: The expected exception class type blueprint.
+        error_name: Expected internal system error identity code.
+        label: Expected human-readable categorization title.
+        message: Expected dynamic text body or terminal explanation block.
+        expected: Expected value or state description criteria.
+        value: Expected raw problematic value or object state.
+        problem: Expected breakdown sequence or root cause description.
+        context: Expected technical parameters or surrounding metrics.
+        how_to_fix: Expected structured actionable recommendations.
+        exception: Expected raw intercept nested exception instance.
+        get_location: Expected active relative stack scanning frame trace.
+        skip_locations: Expected global or contextual exclusion string path filter.
+        oneline: Expected strict structural flag enforcing flat single-line message.
+    """
+
+    func: Callable[..., Any]
+    exception_type: type[BaseException]
+
+    invalid_params: tuple[Any, ...] | Kwargs
+    valid_params: tuple[Any, ...] | Kwargs | UnsetType = UNSET
+
+    error_name: str | UnsetType = UNSET
+    label: str | None | UnsetType = UNSET
+    message: str | None | UnsetType = UNSET
+    expected: str | None | UnsetType = UNSET
+    value: Any = UNSET
+    problem: str | tuple[str, ...] | None | UnsetType = UNSET
+    context: str | tuple[str, ...] | None | UnsetType = UNSET
+    how_to_fix: str | tuple[str, ...] | None | UnsetType = UNSET
+    exception: Exception | type[Exception] | None | UnsetType = UNSET
+    get_location: bool | int | UnsetType = UNSET
+    skip_locations: tuple[str, ...] | UnsetType = UNSET
+    oneline: bool | UnsetType = UNSET
+
+    def run_test(
+        self,
+        subtests: Any,
+        *,
+        exact_match: bool = False,
+        startswith: bool = False,
+        verbose: bool = True,
+        intro: str = "",
+        deep_check: bool = True,
+    ) -> BaseException:
+        """Execute this test scenario directly against the underlying functional intercept engine.
+
+        Proxies stored attributes down to `assert_exception_function`. Default comparison
+        mode is fuzzy substring inclusion.
+
+        Args:
+            subtests: The native pytest subtests fixture manager instance.
+            exact_match: If True, enforces strict exact equality.
+            startswith: If True, validates that the actual value starts with the expected value.
+            verbose: If True, registers individual telemetry property checks as subtests.
+            intro: Custom namespace prefix string attached to subtest names.
+            deep_check: Flags whether the targeted evaluations apply rigorous compliance maps.
+
+        Returns:
+            The caught, instantiated live exception object.
+        """
+        return assert_exception_function(
+            subtests,
+            self.func,
+            valid_params=self.valid_params,
+            invalid_params=self.invalid_params,
+            exception_type=self.exception_type,
+            error_name=self.error_name,
+            label=self.label,
+            message=self.message,
+            expected=self.expected,
+            value=self.value,
+            problem=self.problem,
+            context=self.context,
+            how_to_fix=self.how_to_fix,
+            exception=self.exception,
+            get_location=self.get_location,
+            skip_locations=self.skip_locations,
+            oneline=self.oneline,
+            exact_match=exact_match,
+            startswith=startswith,
+            verbose=verbose,
+            intro=intro,
+            deep_check=deep_check,
+        )
+
+
+_DESIGN_NOTES = """
+# FuncCase (Declarative Functional Test Scenario Blueprint)
+
+## Architectural Purpose
+`FuncCase` acts as a specialized data schema wrapper for functional boundary testing, 
+pairing an anonymous executable routine (`func`) with a comprehensive block of concrete 
+diagnostic expectations.
+
+## Comparison Modalities (Opt-in Architecture)
+The test engine defaults to substring inclusion (`in` operator), providing the most resilient 
+audit for dynamic error messages. Stricter validation modes require explicit opt-in:
+- **`exact_match=True`**: Full string equality.
+- **`startswith=True`**: Prefix validation.
+
+## Tactical Domain Selection
+- **Exception Classes:** Do **not** use `FuncCase`. 
+- **Functions & Logic Gates:** Natively wrapped via `FuncCase` whenever deep telemetry 
+  property validation is required.
+
+## Matrix Orchestration Compatibility
+`FuncCase` serves as a premium object format within `exceptions_bulk_test`. This allows 
+developers to construct visual and readable test batteries where structural class audits 
+and intricate multi-point logic verifications sit side-by-side inside a single master 
+collection layout.
+"""
+
+# >>> new_asserts/simplibs-exception/testing/bulk_test/exceptions_bulk_test.py
+from typing import Any
+# Outers
+from ..assert_exception_class import assert_exception_class
+from ..assert_exception_function import assert_exception_function
+from ..tools import maybe_subtest
+# Inners
+from .FuncCase import FuncCase
+from ._utils import is_exception_class, is_exception_function
+
+
+def _name_of(target: Any) -> str:
+    """Readable name of a function or any other callable (a partial or an instance has no `__name__`)."""
+    return getattr(target, "__name__", type(target).__name__)
+
+
+def exceptions_bulk_test(
+    subtests: Any,
+    items: list[Any],
+    *,
+    exact_match: bool = False,
+    startswith: bool = False,
+    verbose: bool = True,
+    deep_check: bool = False,
+) -> None:
+    """Execute automated multi-format bulk verification pipelines across exceptions and routines.
+
+    Iterates through a collection of declaration targets, dynamically routing each item
+    based on its signature footprint into concrete runtime execution boundaries or deep
+    architectural compliance audits.
+
+    Args:
+        subtests: The native pytest subtests fixture manager instance.
+        items: A heterogeneous collection of validation targets.
+        exact_match: If True, enforces strict exact string equality.
+        startswith: If True, validates that the actual value starts with the expected value.
+        verbose: If True, executes each tracked item within an isolated subtest execution context.
+        deep_check: If True, routes discovered raw exception classes through full
+            compliance, constructor propagation, and serialization audits.
+
+    Raises:
+        AssertionError: If an item fails to match any supported format signatures.
+    """
+
+    for item in items:
+
+        # 1. Process explicit composite testing contexts encapsulated as FuncCase objects
+        if isinstance(item, FuncCase):
+            intro = f"test_{_name_of(item.func)}::"
+
+            item.run_test(
+                subtests,
+                exact_match=exact_match,
+                startswith=startswith,
+                verbose=verbose,
+                intro=intro,
+                deep_check=deep_check,
+            )
+
+        # 2. Process raw naked exception classes (Structural blueprint audits)
+        elif is_exception_class(item):
+            exc_class = item
+            intro = f"test_{exc_class.__name__}::"
+
+            assert_exception_class(
+                subtests,
+                exc_class,
+                exact_match=exact_match,
+                startswith=startswith,
+                verbose=verbose,
+                intro=intro,
+                deep_check=deep_check,
+            )
+
+        # 3. Process raw parametric inline sequences wrapped in basic tuples
+        elif is_exception_function(item):
+            exc_class = item[0]
+            func = item[1]
+            raw_params = item[2:]  # an empty tuple when the function is called without arguments
+            intro = f"test_{_name_of(func)}::"
+
+            assert_exception_function(
+                subtests,
+                func,
+                invalid_params=raw_params,
+                exception_type=exc_class,
+                exact_match=exact_match,
+                startswith=startswith,
+                verbose=verbose,
+                intro=intro,
+                deep_check=False,
+            )
+
+        # 4. Fallback gate throwing strict alerts on invalid format tokens
+        else:
+            with maybe_subtest(subtests, name="unknown_item", verbose=verbose):
+                raise AssertionError(f"Unsupported item signature footprint: {item!r}")
+
+
+_DESIGN_NOTES = """
+# exceptions_bulk_test (Public Testing Automation Matrix Orchestrator)
+
+## Purpose
+The primary orchestration suite designed to minimize testing code duplication. It behaves 
+as an automated macro pipeline that accepts a high-level matrix profile of exception blueprints 
+and validation hooks, standardizing error interception and compliance reporting.
+
+## Comparison Modalities (Opt-in Architecture)
+The engine defaults to substring inclusion (`in` operator) for maximum resilience against 
+minor diagnostic text changes. Explicit modes can be enabled:
+- **`exact_match=True`**: Enforces strict full-string equality.
+- **`startswith=True`**: Validates based on prefix matching.
+
+## Operational Modalities
+1. **Shallow Mode (`deep_check=False`):** Optimized for fast CI passes. Checks functional intercept 
+   states and standard zero-argument instantiation passes on naked classes.
+2. **Deep Compliance Mode (`deep_check=True`):** Acts as an architectural gatekeeper. Discovered 
+   exception classes are subjected to inheritance, constructor, and serialization audits.
+
+## What a Tuple Item Does
+`(exception_class, function, *params)` goes to `assert_exception_function` with `invalid_params=params`,
+so a tuple without params calls the function with no arguments, and a trailing `Kwargs` is expanded
+into keyword arguments (a plain `dict` is a positional value). A tuple item always runs with
+`deep_check=False`; `deep_check` of the bulk test applies to naked exception classes and to `FuncCase`.
+## Practical Usage Matrix Example
+
+```python
+def test_complete_settings_subsystem_matrix(subtests):
+    # A single test case evaluating an entire architecture seamlessly
+    exceptions_bulk_test(
+        subtests,
+        items=[
+            # 1. Shallow audit of a standalone exception class
+            SimpleExceptionSettingsError,
+
+            # 2. Functional invocation pass with zero parameters
+            (SimpleExceptionSettingsError, trigger_global_settings_reset),
+
+            # 3. Positional parametric validation check
+            (SimpleExceptionSettingsError, validate_dynamic_cls_cache, "invalid_cache_key"),
+
+            # 4. Complex named keyword argument unpacking pass
+            (SimpleExceptionSettingsError, validate_message_mode, 999, Kwargs(strict=True))
+        ],
+        verbose=True,
+        deep_check=True
+    )
+
+```
+
+"""
+
+# >>> new_asserts/simplibs-validate/testing/assert_type_contract.py
+from collections.abc import Sequence
+from typing import Any
+from simplibs.rules import build_typing_rule
+from simplibs.rules.testing import assert_rule_contract
+# Inners
+from .assert_type_validate_call_integration import (
+    assert_type_validate_call_integration,
+)
+
+
+def assert_type_contract(
+    subtests: Any,
+    type_: Any,
+    valid_values: list[Any],
+    invalid_values: list[Any],
+    *,
+    expected_error_name: str | Sequence[str | None] | None = None,
+    expected_exception_type: type[Exception] | Sequence[type[Exception] | None] | None = None,
+    expected_description: str | None = None,
+    sample_label: str = "target_var",
+    sample_context: str = "test_execution_context",
+    check_value: bool = True,
+    check_validate_call: bool = True,
+    verbose: bool = True,
+    intro: str = "",
+    deep_check: bool = True,
+) -> None:
+    """Master orchestrator for testing a validated_type()-built type against the
+    same contract every Rule must satisfy, plus its actual wiring into @validate_call.
+
+    Decomposes `type_` (an Annotated[type_, *rules] construct, whether built by
+    validated_type() or by hand) into the Rule tree it represents, and delegates the
+    entire deterministic battery — is_valid()/__call__, the validate() mode matrix,
+    and build_exception()'s diagnostic card contract — straight to simplibs-rules'
+    own assert_rule_contract. On top of that, it optionally verifies the type
+    actually works when used as a real function annotation under @validate_call,
+    which is the one thing rule-level contract testing alone cannot catch: a type
+    whose decomposed Rule is perfectly correct in isolation can still be wired
+    incorrectly into the annotation-driven call path.
+
+    Args:
+        subtests: The native pytest subtests fixture manager instance.
+        type_: The validated type under test — an Annotated[type_, *rules] construct.
+        valid_values: Values that must satisfy the type.
+        invalid_values: Values that must fail the type and produce a diagnostic
+            exception.
+        expected_error_name: If provided, asserted against raised exceptions. Can be
+            a single string (checked for all invalid values) or a Sequence matching
+            invalid_values index-by-index (use None to skip specific indices).
+        expected_exception_type: If provided, asserted against raised exceptions'
+            wrapped exception types. Can be a single exception class or a Sequence
+            matching invalid_values index-by-index (use None to skip specific indices).
+        expected_description: If provided, the description of the decomposed rule
+            (`rule.describe()`) must equal this text exactly.
+        sample_label: The value_name used when probing build_exception().
+        sample_context: The context used when probing build_exception().
+        check_value: If True, asserts that exc.value strictly matches the raw
+            invalid value. Set to False for types whose rules transform values
+            before failure.
+        check_validate_call: If True, additionally builds a throwaway function
+            annotated with `type_`, decorates it with @validate_call, and verifies
+            every valid value is accepted and every invalid value raises
+            ValidationError through that real call path — not just through the
+            decomposed Rule directly. Delegated to
+            assert_type_validate_call_integration.
+        verbose: If True, registers individual checks as isolated pytest subtests.
+        intro: Optional prefix string added to the generated subtest identity name.
+        deep_check: If True, triggers exhaustive diagnostic field inspection in the
+            build_exception check.
+    """
+    # 1. Decompose the Annotated construct into the Rule tree it represents,
+    #    then reuse simplibs-rules' own contract battery wholesale — this function
+    #    adds nothing new at the Rule level, only at the annotation-wiring level below.
+    rule = build_typing_rule(type_)
+
+    assert_rule_contract(
+        subtests,
+        rule,
+        valid_values,
+        invalid_values,
+        expected_error_name=expected_error_name,
+        expected_exception_type=expected_exception_type,
+        expected_description=expected_description,
+        sample_label=sample_label,
+        sample_context=sample_context,
+        check_value=check_value,
+        verbose=verbose,
+        intro=intro,
+        deep_check=deep_check,
+    )
+
+    # 2. Optional: verify the type actually works wired into @validate_call —
+    #    the one integration path decomposition testing alone can't exercise.
+    if check_validate_call:
+        assert_type_validate_call_integration(
+            subtests,
+            type_,
+            valid_values,
+            invalid_values,
+            verbose=verbose,
+            intro=intro,
+        )
+
+
+_DESIGN_NOTES = """
+# assert_type_contract (Validated-Type Contract Orchestrator)
+
+## Purpose
+The single entry point for testing any type alias constructed with
+`validated_type()` (or used within preset libraries like `simplibs-types`).
+Deliberately thin: it decomposes the Annotated construct into a Rule via
+`build_typing_rule` and hands the entire deterministic battery straight to
+`simplibs-rules`' own `assert_rule_contract` — nothing about
+is_valid/validate/build_exception is reimplemented here. The one thing this
+adds is delegating to a second blade, `assert_type_validate_call_integration`,
+which exercises the type through a real `@validate_call`-decorated function.
+
+---
+
+## 1. Why This Is Worth Having
+
+With many custom or preset types across applications, writing a full contract
+test by hand for each one — decomposing the annotation, wiring subtests,
+checking both the Rule and the `@validate_call` path — is repetitive,
+error-prone boilerplate. A single `assert_type_contract(...)` call replaces
+that, ensuring complete compliance with one function call.
+
+## 2. Why the `@validate_call` Check Is Not Redundant
+
+`build_typing_rule(type_)` and `@validate_call`'s own internal compiler both
+decompose `Annotated[type_, *rules]`, but they are two separate code paths. A
+bug in how `validate_call` extracts and applies a parameter's annotation
+(as opposed to a bug in the Rule itself) would pass every Rule-level check and
+still break in real execution. `check_validate_call=True` (the default) catches
+exactly that class of bug.
+
+## 3. The Description Can Be Pinned
+`expected_description` is passed on to `assert_rule_contract`, so the text of the decomposed rule
+(`describe()`) can be pinned for a type as it can for a rule. Without it only the generic contract
+is checked. The constructor guard of `assert_rule_contract` is not reachable from a type, because
+a type has no rule class of its own to construct.
+
+## 4. Reused vs. New
+
+* **Reused wholesale**: `is_valid`/`__call__`, `validate()` mode matrix,
+  `build_exception()` diagnostics, optional constructor `ParamError` sweep —
+  all via `assert_rule_contract`, once `type_` is decomposed into its `Rule`.
+* **New here**: only wiring in the `@validate_call` integration blade,
+  delegated entirely to `assert_type_validate_call_integration` rather than
+  inlined.
+"""
+
+# >>> new_asserts/simplibs-validate/testing/assert_validate_wrapper.py
+import inspect
+from typing import Any, Callable
+from simplibs.exception import ValidationError
+from simplibs.exception.testing import maybe_subtest
+from simplibs.rules import Rule
+
+# The standard control parameters of every validate_* function (the ones of Rule.validate)
+_CONTROL_PARAMS = ("value_name", "context", "return_bool", "return_value")
+
+
+def assert_validate_wrapper(
+    subtests: Any,
+    *,
+    validate_func: Callable[..., Any],
+    rule_factory: Callable[..., Rule],
+    valid_value: Any,
+    invalid_value: Any,
+    sample_params: dict[str, Any] | None = None,
+    expected_exception_type: type[Exception] = ValidationError,
+    verbose: bool = True,
+    intro: str = "",
+) -> None:
+    """Verify that a validate_* entrypoint correctly wraps its rule factory and Rule.validate.
+
+    Validates:
+    1. Signature compatibility between rule_factory and validate_func, in both directions.
+    2. Presence of standard Rule.validate control parameters.
+    3. Proper delegation of return_bool and return_value logic.
+
+    Args:
+        subtests: The native pytest subtests fixture manager instance.
+        validate_func: The high-level wrapper function (e.g. validate_str).
+        rule_factory: The underlying rule composition factory (e.g. string_rule).
+        valid_value: A value expected to pass validation under sample_params.
+        invalid_value: A value expected to fail validation under sample_params.
+        sample_params: Optional dict of rule-specific constraints to pass during tests.
+        expected_exception_type: The exception that an invalid value must raise.
+            Defaults to ValidationError.
+        verbose: Enables isolated pytest subtest tracking for each check phase.
+        intro: Optional prefix string placed before the generated `[validate_func name] ` prefix.
+    """
+    sample_params = sample_params or {}
+    name = getattr(validate_func, "__name__", type(validate_func).__name__)
+    factory_name = getattr(rule_factory, "__name__", type(rule_factory).__name__)
+    prefix = f"{intro}[{name}] "
+
+    # 1. Signature alignment checks
+    rule_sig = inspect.signature(rule_factory)
+    val_sig = inspect.signature(validate_func)
+
+    with maybe_subtest(subtests, name=f"{prefix}signature_rule_params", verbose=verbose):
+        for param_name in rule_sig.parameters:
+            assert param_name in val_sig.parameters, (
+                f"Param '{param_name}' from {factory_name} is missing in {name}."
+            )
+
+    with maybe_subtest(subtests, name=f"{prefix}signature_control_params", verbose=verbose):
+        for ctrl_param in _CONTROL_PARAMS:
+            assert ctrl_param in val_sig.parameters, (
+                f"Control param '{ctrl_param}' is missing in {name}."
+            )
+
+    with maybe_subtest(subtests, name=f"{prefix}signature_no_extra_params", verbose=verbose):
+        # The wrapper is the factory plus the control parameters plus the value it validates
+        # (its first parameter); anything else was added to the wrapper and forgotten on the factory.
+        value_param = next(iter(val_sig.parameters), None)
+        allowed = set(rule_sig.parameters) | set(_CONTROL_PARAMS) | {value_param}
+        extra = [
+            param_name
+            for param_name, param in val_sig.parameters.items()
+            if param_name not in allowed
+            and param.kind not in (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD)
+        ]
+        assert not extra, (
+            f"Params {extra} of {name} are not parameters of {factory_name}."
+        )
+
+    # 2. Valid value execution checks
+    with maybe_subtest(subtests, name=f"{prefix}valid_default_returns_true", verbose=verbose):
+        assert validate_func(valid_value, **sample_params) is True, (
+            f"Expected {name}({valid_value!r}) to return True by default."
+        )
+
+    with maybe_subtest(subtests, name=f"{prefix}valid_returns_value", verbose=verbose):
+        assert validate_func(valid_value, return_value=True, **sample_params) == valid_value, (
+            f"Expected {name}({valid_value!r}, return_value=True) to return the original value."
+        )
+
+    # 3. Invalid value execution checks
+    with maybe_subtest(subtests, name=f"{prefix}invalid_returns_bool_false", verbose=verbose):
+        assert validate_func(invalid_value, return_bool=True, **sample_params) is False, (
+            f"Expected {name}({invalid_value!r}, return_bool=True) to return False."
+        )
+
+    with maybe_subtest(subtests, name=f"{prefix}invalid_raises_exception", verbose=verbose):
+        caught: Exception | None = None
+        # noinspection PyBroadException
+        try:
+            validate_func(invalid_value, return_bool=False, **sample_params)
+        except Exception as error:
+            caught = error
+        assert caught is not None, (
+            f"Expected {name}({invalid_value!r}) to raise an exception when return_bool=False."
+        )
+        assert isinstance(caught, expected_exception_type), (
+            f"Expected {name}({invalid_value!r}) to raise {expected_exception_type.__name__}, "
+            f"got {type(caught).__name__}."
+        )
+
+
+_DESIGN_NOTES = """
+# assert_validate_wrapper (Wrapper ↔ Factory Consistency Audit)
+
+## Purpose
+Verifies that a high-level `validate_*` function stays in step with the `*_rule` factory it wraps
+(`validate_string` / `string_rule`), without re-testing which values pass: that is the job of
+`assert_rule_contract` on the composed rule.
+
+---
+
+## 1. Drift Detection in Both Directions
+The wrapper is the factory plus the four control parameters plus the value it validates.
+* `signature_rule_params` — every parameter of the factory is also on the wrapper.
+* `signature_control_params` — the four control parameters are on the wrapper.
+* `signature_no_extra_params` — the wrapper has nothing else: a parameter added to the wrapper and
+  forgotten on the factory is drift too. The first parameter of the wrapper (the value) and
+  `*args` / `**kwargs` are not counted.
+
+## 2. Delegation
+A valid value gives `True` by default and itself with `return_value=True`. An invalid value gives
+`False` with `return_bool=True` and raises otherwise. The exception must be an instance of
+`expected_exception_type` (`ValidationError` by default), not just any exception, so a wrapper
+that fails with a native `TypeError` is caught.
+
+## 3. One Value Pair
+Exactly one valid and one invalid value: the tool asks how a value is routed, not which values pass.
+`sample_params` are keyword arguments for the factory, chosen so that `valid_value` passes with them.
+
+## 4. Reporting
+Every check runs through `maybe_subtest` with the prefix `{intro}[validate_func name] `. The names
+of the older subtests (`signature_rule_params`, ...) are kept.
+"""

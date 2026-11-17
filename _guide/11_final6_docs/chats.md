@@ -408,35 +408,240 @@ Super, dávku teď připravím. Nejdřív se podívám na přesné texty, které
 
 # Dotaz:
 
+Super a díky moc .-)
 
+A tedy opět se nám vyčerpal a obnovil kredit - takže jen poprosím aby jsi navázal a pokračoval dál :-)
 
 # Claude:
 
+Navazuji. Dávka 1 je hotová, jen ti ještě napíšu přehled změn a uložím si poznámku o schválených rozhodnutích.
 
+Dávka 1 je v `apply_headings_1.py`. Skript jsem vyzkoušel na kopii tvých souborů: `--dry-run` proběhl, ostrý běh udělal všech 10 úprav a druhý běh je všechny přeskočil jako už aplikované. Spouští se z rootu `simplibs-guide`, tedy ze složky, kde leží `docs/` i `src/`.
+
+## Seznam všech změn
+
+**`docs/readme/README_GUIDE_MAIN_README.md`** (7 úprav)
+1. Třídní sekce: `## 🧩 The StyleDefiner Class` → `## 🏛️ …`.
+2. Tabulka „Standard domain names“ má šest nových řádků: `logic/` 🔧, `logic/templates/` 🧾, `profiles/` 📋, `file_rules/` 📐, `constants/` 🔖 a `plugin/` 🔌.
+3. Věta pod tabulkou: „the same four words“ → „the same headings“.
+4. Nový odstavec *One emoji, one meaning*:
+   - každé emoji se v jednom README použije jednou a emoji standardních domén jsou vyhrazená;
+   - malé `annotations/` a `constants/` smějí sdílet nadpis 🔖;
+   - `file_rules/` sdílí 📐 s `rules/`, protože se v jedné knihovně nepotkají, a kdyby se potkaly, vezme si 📏.
+5. Katalog volitelných sekcí: Operational notes 🔌 → 🌍.
+6. Katalog volitelných sekcí: Design Status 🧭 → 🚧.
+7. Katalog volitelných sekcí: A Note on Scope 🧩 → 🎯.
+
+**`src/simplibs/guide/templates/files/README_MAIN.md.tmpl`** (3 úpravy)
+1. Třídní sekce 🧩 → 🏛️.
+2. Komentář „STANDARD DOMAINS“ má šest nových řádků podle tabulky výše.
+3. Komentář s volitelnými sekcemi má nová emoji (🌍, 🚧, 🎯).
+
+Ukázky v `examples/` jsem neměnil. Při regeneraci se tedy srovnají jejich rozdíly: třídní sekce u `style`, `actions/` u Python add-onu a 🔌 u `cli`.
+
+## Dávka 2 – karty a texty README guidů
+
+Podle plánu ti napřed napíšu, co v ní bude, a až to odsouhlasíš, udělám skript. Všechno vychází z rozhodnutí, která jsi schválil:
+
+| Rozhodnutí | Co se změní | Kde |
+|---|---|---|
+| 2 – Rule bez `describe()` | `describe()` je volitelné, u složených pravidel stojí `Built from:` | `README_GUIDE_HELPER_READMES.md` (karta Rule a katalog variant) |
+| 3 – `Profile` | nová varianta karty „Profile“ (tabulka „at a glance“, karta, rodiny profilů) | helper guide, `CARD_VARIANTS.md.tmpl` |
+| 4 – hodně konstant | varianta Table výslovně platí i pro konstanty | helper guide |
+| 5 – preset funkce, jedna anotace | povolené jednou větou | helper guide |
+| 6 – knihovna bez vlastních chyb | pojmenovaný „Shape C“ | main guide, sekce Exceptions |
+| 7 – podsložka domény | potvrzení, že README leží v `docs/logic/`, a věta o nadpisu v main README | helper guide, main guide |
+| 8 – add-on na add-onech a testování profilů | věta o závislostech a odstavec „A profile of your own“ s odkazem na testování | main guide (README o testování ti později doladím) |
+| 9 – konvence příkladů | nová sekce „Example conventions“ ve sdíleném helper guide, main guide na ni odkazuje | oba guidy |
+| 10 – délka main README | měkké doporučení, u velkých rodin skupiny s počty | main guide |
+| 11 – tři věci z pilotů | Known limits, sbalené bloky v „Under the hood“, věta „Idempotent.“ jako volitelné | helper guide |
+| 12 – postup a kontroly | pořadí psaní zdola nahoru a popis, co se kontroluje | `DOCS_BRIEF.md.tmpl`, `README_GUIDE.md` |
+
+Ke dvěma bodům potřebuji ještě tvoje soubory: u bodu 8 `README_EXTRACTOR_TESTING` a `README_EXTRACTOR_PLUGINS`. Bez nich napíšu odkaz obecně a konkrétní odstavec doplníme, až je pošleš. Jinak od tebe nic nepotřebuji.
+
+Navrhuji, aby dávka 2 šla jako jeden skript `apply_readme_cards_2.py`. Souhlasíš s obsahem, nebo chceš něco z tabulky vyjmout, než ji napíšu?
 
 # Dotaz:
 
+file:/G:/!!!PYTHON/simplibs/LIBS/03-01__EXTRACTOR/simplibs-extractor/docs/README_EXTRACTOR_PLUGINS.md
+file:/G:/!!!PYTHON/simplibs/LIBS/03-01__EXTRACTOR/simplibs-extractor/docs/README_EXTRACTOR_TESTING.md
 
+Super a tedy souhlas a můžeš pokračovat :-)
+S tím že tady jsou ty dva soubory, a tedy kdyby něco dalšího, tak napiš :-)
 
 # Claude:
 
+Dobře, soubory přijaté. Nejdřív si přečtu `README_EXTRACTOR_TESTING` a texty guidů, které budu upravovat.
 
+Pracuji na dávce 2: mám přečtené texty guidů a teď dohledávám poslední místa (`DOCS_BRIEF` a `README_GUIDE.md`), než napíšu skript.
+
+Mám všechny cílové texty, teď skript sestavím a vyzkouším na kopii.
+
+Dávka 2 je v `apply_readme_cards_2.py`: 30 úprav v 5 souborech, všechny v `docs/`. Skript jsem zkusil na kopii tvých souborů. Proběhl po dávce 1 i samostatně, `--dry-run` i ostrý běh prošly a druhý běh všechno přeskočil. Spouští se z rootu `simplibs-guide`.
+
+Soubory od tebe mi stačily. Z `README_EXTRACTOR_PLUGINS` jsem převzal doporučení pro profily a z `README_EXTRACTOR_TESTING` odkaz na `assert_profile`. Obě README odkazuji podle cesty `docs/README_EXTRACTOR_*.md` na GitHubu.
+
+## Seznam všech změn
+
+**`docs/readme/README_GUIDE_HELPER_READMES.md`** (13 úprav)
+1. Obsah: dva nové záznamy (Example conventions, Order of writing and the checks).
+2. Podsložka domény: README `logic/templates/` leží v `docs/logic/` vedle rodiče, v main README má vlastní sekci (rozhodnutí 7).
+3. Poznámky: volitelná poznámka **Known limits** u scanneru nebo parseru.
+4. Plná karta, bod 7: věta **Idempotent.** jen tam, kde to platí.
+5. *Under the hood*: sbalení i u bloků delších než asi 15 řádků.
+6. Tabulka variant, Rule: `describe()` jen když ho pravidlo má, složené pravidlo má řádek `Built from:`.
+7. Tabulka variant, nový řádek **Profile**.
+8. Tabulka variant, Table: platí i pro konstanty a končí *Quick reference — all N*.
+9. Tři případy mimo tabulku: preset jako funkce, stránka o jedné anotaci, mnoho konstant.
+10. Nová sekce **Example conventions**: `# -> value`, `# -> raises:`, varování, tři mezery před poznámkou, hodnota na řádku pod dlouhým voláním, příklady s cizí knihovnou.
+11. Nová sekce **Order of writing and the checks**: pořadí zdola nahoru, kotvy jako placeholdery, main README poslední, tabulka kontrol včetně kotev s variation selectorem a běhu se skutečnými knihovnami před uploadem.
+12. Odkaz na konvence u věty „Examples show results“.
+13. Dva řádky checklistu (sbalené bloky, příklady podle konvencí a spuštěné).
+
+**`docs/readme/README_GUIDE_MAIN_README.md`** (7 úprav)
+1. Věta „Write the main README last“ s odkazem na pořadí.
+2. Úvodní snippet: odkaz na konvence a povolený blok `bash` plus `python` u knihovny s příkazovou řádkou.
+3. Exceptions: nový **Shape C** (knihovna bez vlastních chyb, tabulka „Situation → How it is reported“, varování není výjimka, sloupec `Raised by`).
+4. Shape 1: velká rodina (zhruba 15 jmen a víc) se ukazuje jako skupiny s počty a úplná tabulka je v helperu.
+5. Odstavec o podsložce domény (`🧾 logic/templates/`).
+6. Add-ony: odstavec o add-onu postaveném na jiných add-onech a o *A profile of your own* s odkazy na `README_EXTRACTOR_PLUGINS` a `README_EXTRACTOR_TESTING`.
+7. Open question o délce: měkké pravidlo, tvrdý limit nerozhodnut.
+
+**`docs/readme/templates/helper_readmes/CARD_VARIANTS.md.tmpl`** (7 úprav)
+1. Nový řádek 11 v přehledu.
+2. Simplified: poznámka o presetu, který je funkce.
+3. Annotation: stránka o jedné anotaci.
+4. Rule: úvod a komentář s řádkem `Built from:`.
+5. Table: platí i pro konstanty.
+6. Nová varianta **11. Profile** (tabulka na úvod, karta jako Constant, příklad `bash` a `python`, *A profile of your own*).
+7. Přehledový řádek v tabulce z bodu 1 slouží i jako cíl odkazu na novou variantu.
+
+**`docs/readme/templates/DOCS_BRIEF.md.tmpl`** (2 úpravy): „What comes back“ bod 3 (počty, spuštěné příklady, *Under the hood* proti zdrojákům) a bod 5 (příklady s cizími knihovnami se spustí před uploadem s nimi).
+
+**`docs/README_GUIDE.md`** (1 úprava): otevřená otázka o nástrojích odkazuje na nový popis kontrol.
+
+## Dvě poznámky
+
+- Hotovo je i rozhodnutí 8 (add-on na add-onech a testování profilů) včetně odkazů, takže nic dalšího od tebe k němu nepotřebuji.
+- Po použití `describe()` jako volitelného zůstává otevřená věc v „Open questions“ helper guide: *The lighter card for rules … exact parts are not fixed*. Tu jsem nechal beze změny, protože přesnou podobu lehké karty zatím určuje jen varianta 8.
+
+## Dávka 3 – testy
+
+Napřed ti napíšu obsah a potom skript `apply_tests_3.py`. Plán vychází z rozhodnutí 13 až 18:
+
+| Rozhodnutí | Co se změní | Kde |
+|---|---|---|
+| 13 – A3, zrcadlo bez výjimek | recepty a tests guide přestanou doporučovat summary test složky definic; summary kontroly jsou volitelný test v `tests/integration/` | `section_testing_recipes.md`, `README_GUIDE_TESTS.md` |
+| 14 – A4, umístění raiseru; E, pořadí batchů | „raiser kdekoli, jeho test v zrcadlové cestě“; pořadí batchů podle `LAYERS` | `README_GUIDE_TESTS.md`, `README_GUIDE_WORKFLOW.md` |
+| 15 – A5, H1 | věta o raiseru bez `error_name`; pravidlo „nehádat výjimku závislosti“ | recipes, tests guide |
+| 16 – B1, rehearsal | sekce bez souborů: co dokazuje a co ne, mutace rozbitím kódu, `python -B` | workflow |
+| 17 – B2, B3, H2 | šest nových receptů, štítek pinováno/nepinováno, smyčka „Missing → dosažitelné?“ | recipes, workflow |
+| 18 – A1, A8, A9, D, status a procesní věty | „three Python versions“ → čtyři, věta k bloku B, blok F v briefu, karta `assert_profile`, status řádky po pilotech, přejmenování `patch.py.tmpl` | recipes, `conftest`, `TESTS_BRIEF`, tools section, workflow, structure |
+
+Souhlasíš s obsahem dávky, nebo chceš z tabulky něco vyjmout, než ji napíšu?
 
 # Dotaz:
 
-
+Super a souhlas se vším, takže prosím pokračuj dál :-)
 
 # Claude:
 
+Pokračuji dávkou 3. Nejdřív si přečtu cílové texty testovacích guidů.
 
+Dávku 3 mám skoro nachystanou, dočítám poslední cílové texty (conftest, brief, karta `assert_profile`), pak napíšu skript.
+
+Dávka 3 je napsaná a vyzkoušená, předávám soubor.
+
+Dávka 3 je v `apply_tests_3.py`: 39 úprav v 10 souborech a jedno přejmenování. Skript jsem vyzkoušel po dávkách 1 a 2 i samostatně. `--dry-run` i ostrý běh prošly a druhý běh všechno přeskočil. Spouští se z rootu `simplibs-guide`.
+
+Přejmenování `patch.py.tmpl` → `apply.py.tmpl` dělá skript sám. Je to jediná věc, kterou apply skript z šablony nezná, takže je doplněná jen v tomto skriptu a šablona zůstává beze změny. Po přejmenování ti jinde nezůstane odkaz na starý název.
+
+## Seznam všech změn
+
+**`docs/tests/README_GUIDE_TESTS.md`** (10 úprav)
+1. Status: druhý pilot na `simplibs-extractor-html` je hotový (1242 testů, pokrytí 100 % po jednom patchi).
+2. Přehled guidů: „definition folders and their summary checks“, „apply scripts“ a `apply` místo `patch`.
+3. Layout: nové pravidlo o `tests/integration/` jako jediné složce, kterou zrcadlo nekontroluje.
+4. Raiser: test leží v zrcadlové složce raiseru (`_validations/` nebo `_helpers/`), v textu i v konvenci C5.
+5. Definition-only složky: test na každou definici, summary test je volitelný v `tests/integration/` (rozhodnutí 13).
+6. Checklist: „every code file has its test file (the mirror has no exceptions)“.
+7. Open question o fixture registru: add-ony opakují stejné řádky, je čas žádat veřejný test helper.
+
+**`docs/tests/sections/section_testing_recipes.md`** (8 úprav)
+1. Status: pilot i na `extractor-html`.
+2. Pět nových řádků v tabulce druhů kódu: skener, který nesmí selhat, krok `str → str` (idempotence, původní text, jedno varování), preset builder, řetězení `>>`, regexové konstanty bez `Regex` uzlu.
+3. „Testing errors in calling code“: raiser bez `error_name` a „nehádat výjimku jiné knihovny“ (příklad `StateError` × `AlreadyExistsError`).
+4. Sekce definition folders: nový text (zrcadlo bez výjimek, summary test v `tests/integration/test_<folder>.py`).
+5. Řádek tabulky „holds exactly the expected files“ bez věty o náhradě testů souborů.
+6. Argument sweep leží v `tests/integration/`.
+7. „Verifying the tests“: odkaz na rehearsal ve workflow.
+8. „three Python versions“ → „four“ (A1).
+
+**`docs/tests/sections/section_testing_tools.md`** (2 úpravy): karta `assert_profile` odkazuje na `README_EXTRACTOR_TESTING` a otevřená otázka „bez README“ je pryč.
+
+**`docs/tests/templates/conftest.py.tmpl`** (1 úprava): blok B snapshotuje jen to, co knihovna sama mění.
+
+**`docs/tests/templates/TESTS_BRIEF.md.tmpl`** (2 úpravy): nová položka „Code that must survive damaged input“ (blok F) a „apply scripts“.
+
+**`docs/collaboration/README_GUIDE_WORKFLOW.md`** (10 úprav)
+1. Přejmenování sekce na „The change: an apply script“ včetně obsahu a odkazu na `apply.py.tmpl`.
+2. Pořadí buildu podle `LAYERS` (uvnitř vrstvy raisery, helpery, logika), pak summary testy, nakonec public API a architektura.
+3. Pozorování se značí **pinned** nebo **not pinned**.
+4. „apply scripts“ místo „patch scripts“ ve výčtu odpovědi, ve smyčce a v tabulce sandboxu.
+5. Smyčka: nová věta „is the branch reachable?“ u děr v pokrytí.
+6. Rehearsal: mutace na kopii, `python -B`, shimy jsou z README, co rehearsal nikdy neukáže.
+
+**`docs/collaboration/README_GUIDE_COLLABORATION.md`** (3 úpravy): nová sekce „Long work and breaks“ (věta před dlouhým čtením, batch dokončit v celku, po pauze navázat bez nového čtení), položka v obsahu a řádek v checklistu.
+
+**`docs/code/templates/CODE_BRIEF.md.tmpl`**, **`docs/readme/templates/DOCS_BRIEF.md.tmpl`**, **`docs/code/README_GUIDE_CODE.md`** (po jedné úpravě): „apply scripts“ místo „patch scripts“ a odkaz na `apply.py.tmpl`.
+
+**Přejmenování:** `docs/structure/templates/scripts/patch.py.tmpl` → `apply.py.tmpl`.
+
+## Co zůstalo nedotčené a co zkontrolovat
+
+- Věta „three Pythons“ v `section_testing_setup.md` ř. 296 je správně, popisuje starší `tests.yml` u starších knihoven.
+- Číslo „1242 testů, 100 %“ v statusu tests guide jsem převzal z toho, co jsme si zapsali z vlákna o testech. Prosím rychle zkontroluj, že odpovídá poslednímu běhu.
+- Skript jsem zkoušel jen na kopii z tvých zipů. Pokud jsi mezitím měnil tyto soubory, `--dry-run` ti to ukáže bez zápisu.
+
+## Co zbývá z plánu
+
+- Všechny tři dávky jsou hotové. Pořadí spuštění je `apply_headings_1.py`, `apply_readme_cards_2.py`, `apply_tests_3.py`.
+- Podle původního plánu zbývá ještě krok „přegenerovat CSS a HTML README s opraveným guidem a porovnat rozdíl“. Je to zároveň test, že guide drží, a doporučuji ho dělat v samostatném vlákně.
+- Assert funkce zůstávají na novém vlákně. K tomu budu potřebovat `testing/` složky a README knihoven podle tabulky, kterou jsem ti poslal.
+- Věci mimo guide (docstring `register_all`, `error_name` u raiseru v HTML, newline za `<script>`, komentáře `CHECK` v `pyproject.toml`) můžu sepsat do krátkého podkladu pro vlákno o kódu.
+
+Chceš, abych teď připravil ten podklad pro vlákno o kódu, nebo ho necháme na později?
 
 # Dotaz:
 
+Super a díky moc :-)
 
+a tedy je už večer a moc mi to nemyslí - tak tě poprosím aby jsi mi více vysvětlil co jsi myslel tímto bodem:
+
+Podle původního plánu zbývá ještě krok „přegenerovat CSS a HTML README s opraveným guidem a porovnat rozdíl“. Je to zároveň test, že guide drží, a doporučuji ho dělat v samostatném vlákně.
 
 # Claude:
 
+Jde o kontrolu, že upravený guide opravdu funguje. Je volitelná a nespěchá.
 
+**Co jsme dělali.** Dokumentaci pro `extractor_css` a `extractor_html` jsi nechal vyrobit podle starého guidu. Při tom vzniklo hodně podnětů (G1–G22), například „guide mlčí o kartě Profile“ nebo „kolidují emoji“. Ty jsme dnes zapsali do guidu ve třech dávkách.
+
+**Co je ten zbývající krok.** V novém, čistém vlákně bys dal AI:
+- nový, upravený guide,
+- kód obou knihoven,
+- ale **ne** už hotová README.
+
+AI by dokumentaci napsala znovu, jen podle guidu. Potom bys oba výsledky porovnal: ten starý, který vznikl s „dohady“, a ten nový, který vznikl s opraveným guidem.
+
+**K čemu je to dobré.** Rozdíly ti ukážou dvě věci:
+- **Drží nová pravidla?** Použila AI nová emoji, kartu Profile, Shape C a konvence příkladů, nebo je přehlédla?
+- **Zbylo ještě něco, co guide neříká?** Pokud AI na nějakém místě rozhodla jinak než minule, guide tam pořád nechává volnost a stojí za to ho doplnit.
+
+Je to stejný druh testu jako ten, který jsi už udělal, jen s novým guidem.
+
+**Proč v samostatném vlákně.** Čtení guidů a kódu dvou knihoven je velké a vlákno s tímto rozhovorem už je dlouhé. Čisté vlákno navíc nemá v hlavě dnešní rozhodnutí, takže test je poctivý: AI vychází jen z guidu.
+
+Dnes večer s tím nemusíš nic dělat. Dávky 1 až 3 jsou hotové a samy o sobě fungují. Tenhle krok počká, až budeš mít chuť, nebo až dokončíš větší část `src`.
 
 # Dotaz:
 

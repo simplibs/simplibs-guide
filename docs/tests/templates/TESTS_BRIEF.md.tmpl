@@ -38,6 +38,7 @@ Existing tests, if any: *attached / folders done: …*
 - **Dependencies on other simplibs libraries and their testing tools** used here: *list*
 - **Registries of another library this library registers into:** *list, or "none"*
 - **Documented surprises to pin down** (behaviors the README says on purpose): *list*
+- **Code that must survive damaged input** (a scanner, a parser, a step that warns): *list, or "none"* (the AI then uses block F of the `conftest`, seeded damaged samples)
 - **Threads, async, context variables:** *yes / no*
 - **Files and folders the library touches:** *yes / no*
 
@@ -51,7 +52,7 @@ Existing tests, if any: *attached / folders done: …*
 
 The AI returns, in this order:
 
-1. the batch (and patch scripts) as files,
+1. the batch (and apply scripts) as files,
 2. what it creates (files and tests, per folder),
 3. observations: surprising behavior the tests pin down,
 4. deviations from the guide with reasons,

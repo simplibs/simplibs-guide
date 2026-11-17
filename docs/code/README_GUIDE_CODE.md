@@ -1808,7 +1808,7 @@ sides. It is a working agreement and, like the rest, a direction and not a law.
 * **A full list of changes**, and not a bundle of the whole project: by default only the files that changed.
 * **Small edits and documentation** as one `apply_*.py` script: each searched text matches exactly once,
   nothing is written unless everything matches, files already changed are skipped, and `--dry-run` shows what
-  would happen. The template is [`patch.py.tmpl`](../structure/templates/scripts/patch.py.tmpl).
+  would happen. The template is [`apply.py.tmpl`](../structure/templates/scripts/apply.py.tmpl).
 * **One batch at a time**, agreed first, and with a statement whether anything is still needed from the author.
   Code, tests and documentation are done in separate threads, and the code thread includes everything of that
   version instead of postponing it ([the agreement](../collaboration/README_GUIDE_COLLABORATION.md)).
