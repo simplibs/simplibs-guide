@@ -1,0 +1,1284 @@
+# >>> new_asserts/CHANGES_3.md
+# new_asserts, dávka 3: simplibs-object (zpráva o změnách)
+
+Navazuje na dávky 1 a 2 (číslování A a D pokračuje). Cesty `new_asserts/simplibs-object/testing/...` odpovídají složce
+`testing/` ze `testing.zip` (struktura beze změny). Přečteno všech 31 souborů; ověření stejné jako dřív: spuštěno proti
+maketě pytestu a frameworku (`SimpleConstant`, `SimpleObject`), ne proti skutečné knihovně. Původní chyby A15, A16 a B jsem
+reprodukoval na nezměněných souborech.
+
+## A. Chyby a mezery (opraveno)
+
+| # | Soubor | Změna | README |
+|---|---|---|---|
+| A15 | `asserts/base/assert_user_instance_creation.py` | Když konstruktor selhal a `verbose=True`, subtest chybu zaznamenal a funkce spadla na `UnboundLocalError` při `return instance` (sourozenec `assert_instance_creation` si proměnnou inicializoval, tenhle ne). Teď `instance = None` před blokem, vrací `None`. Chybějící zpráva u `assert instance is not None`. | ano (návrat `None`) |
+| A16 | `assert_simple_object.py` | Po selhání vytvoření instance pokračoval s `None` a skončil `AttributeError` v dalších fázích (`assert_simple_mixin` takový guard má). Přidán `if instance is None: return None`. | ano (návrat `None`) |
+| A17 | `asserts/base/assert_value_change.py` | `InnerValue.as_instance_tuple` vrací při neřešitelné cestě holé `UNSET`, ne dvojici. Kód ho nejdřív rozbalil (`target, candidate = ...`) a až potom porovnal s `UNSET`, takže špatná cesta skončila chybou rozbalení místo hlášky „could not be resolved“. Teď se porovnává před rozbalením. **Nemohu ověřit na skutečném `UnsetType`:** pokud je iterovatelný, původní kód fungoval náhodou; oprava platí v obou případech. | ne |
+| A18 | `asserts/base/assert_class_inheritance.py` | Holé `assert issubclass(...)` bez zprávy (selhání s prázdným textem) a `TypeError` při předání ne-třídy. Zprávy + kontrola `isinstance(..., type)`. V design notes „derive directly“ opraveno na „directly or indirectly“ (kontrola je `issubclass`). | ne |
+| A19 | `asserts/base/assert_instance_creation.py` | Šest holých `assert` (slot, property, metoda, atribut třídy, metoda třídy, vytvoření) bez zpráv. Mají zprávy se skutečnou hodnotou. | ne |
+| A20 | `asserts/reactivity/assert_reactivity_downward.py` | `zip(inners, expected_values)` se zastaví na kratší straně, takže `decompose_value` vracející méně (nebo více) hodnot nechalo zbylé vnitřní uzly nezkontrolované a test zelený. Nejdřív se porovnají délky. (Z čtení kódu; pro skutečné třídy neověřeno.) | ano, jedna věta |
+| A21 ⚠ | `asserts/mutability/assert_immutable_behavior.py` | `except Exception: pass` bere jakoukoli výjimku jako „odmítnuto“, takže neplatná nebo nezměněná `new_value` prošla, aniž by cokoli dokázala o neměnnosti (ověřeno: neplatná hodnota dřív prošla bez jediného selhání). Nový podtest `new_value_is_acceptable`: hodnota musí být platná (`validate`) a odlišná od aktuální, jako to dělá `assert_value_change` u měnitelného případu. Chybějící zpráva u `assert instance is not None`. | ano |
+| A22 | `asserts/mutability/assert_mutable_behavior.py` | Jen zpráva u `assert instance is not None`. | ne |
+| A23 | `containers/TestMixin.py` | Design notes tvrdily, že `TestMixin` používají `assert_validate_method`, `assert_calculate_value_method` a `assert_decompose_value_method`; ty ho neimportují ani nepoužívají. Opraveno. | ne |
+
+## B. Zpřísnění (mění jen počet podtestů, ne výsledek)
+
+| # | Soubor | Změna |
+|---|---|---|
+| B7 ⚠ | `assert_simple_object.py` | Kaskáda `verbose_value_change` počítala `a or b`, takže jakmile byla jednou `True`, zůstala `True` pro všechny další fáze (opak toho, co říká design note: „vyhnout se zahlcení reportu“). Změněno na `a and b`: krok změny hodnoty se podrobně ukáže jen v první fázi, která ho spouští, a v dalších se sloučí do podtestu fáze. Výsledek testu (prošel/neprošel) se nemění, jen počet řádků reportu. Pokud jste „vždy podrobně“ mysleli záměrně, vraťte `or` a napište mi to. Design note upravena. |
+
+## C. Zkontrolováno bez změny
+
+`assert_simple_mixin.py`, `bulk_test.py`, `__init__.py`, `asserts/methods/*` (3 soubory), `asserts/mixins/*` (4 soubory),
+`asserts/reactivity/assert_reactivity_upward.py`, `containers/InnerValue.py`, `MixinCase.py`, `ObjectCase.py`, `_validations/*`.
+
+## D. Zjištěno, nezměněno (pokračování)
+
+| # | Co | Možnosti |
+|---|---|---|
+| D7 | `test_immutability` (a `ObjectCase.test_immutability`) je typovaný `Any \| InnerValue`, ale `assert_immutable_behavior` `InnerValue` nikdy nerozbalí a přiřadí ho doslova jako hodnotu. | zúžit typ a dokumentaci na `Any`, nebo dopsat rozbalení cesty |
+| D8 | `assert_validate_method` předpokládá, že `None` nikdy není platná hodnota (`validate_none_*`). Třída, jejíž hodnota smí být `None`, tím selže vždy. | nechat (omezení dokumentovat), nebo přidat přepínač |
+| D9 | Nepodporovaná položka v `bulk_test` vyhodí `AssertionError` mimo podtest a ukončí celý běh (design note to označuje za záměr); `exceptions_bulk_test` totéž hlásí podtestem a pokračuje. | sjednotit na podtest, nebo nechat |
+| D10 | `assert_value_change` vrací `None` při selhání, ale `None` je i možná platná hodnota; proto `assert_reactivity_upward` po selhání změny ohlásí druhé, zavádějící selhání („upward reactivity is broken“). | při selhání vracet `UNSET` (změna API) |
+| D11 | Jména: `simplibs.object.testing.assert_class_inheritance` × `simplibs.exception.testing.assert_class_inheritance` (jiný význam; společný import tiše přepíše jeden druhým). Modul `assert_simple_object` a funkce stejného jména: `import simplibs.object.testing.assert_simple_object as x` vrátí funkci, ne modul. | přejmenovat jeden z nich při příští revizi, nebo jen zdokumentovat |
+| D3 (doplněno) | `intro` se zde lepí přímo před `subintro` (`{intro}{subintro}...`); `bulk_test` ho skládá jako `object_Název::`. Čtvrtá varianta vedle ostatních. | sjednotit při příští větší revizi |
+| D2 (doplněno) | Selhání se hlásí přes `pytest.fail` (`Failed`), v `bulk_test` přes `AssertionError`. | viz D2 v dávce 2 |
+| kosmetika | `assert_mixins_slots_values`: `return` za `pytest.fail` je nedosažitelný; `assert_simple_mixin` a `assert_mixin_instance_creation` mají v těle parametrů zbytečné re-anotace. | beze změny |
+
+## E. Testy nástroje, které chybí (nástrojové testy nepokrývaly žádnou z opravených cest)
+
+Chybí testy pro: selhání konstruktoru (`assert_user_instance_creation`, `assert_simple_object`), neřešitelnou cestu `InnerValue`,
+neplatnou a nezměněnou hodnotu u `assert_immutable_behavior`, nesoulad délky `decompose_value`, a hodnoty `verbose_value_change`
+v kaskádě. Napíšu je, pokud o ně stojíte.
+
+# >>> new_asserts/simplibs-object/testing/assert_simple_object.py
+from typing import Any, TYPE_CHECKING
+from simplibs.sentinels import UNSET, UnsetType
+# Inners
+from .asserts.base import (
+    assert_class_inheritance,
+    assert_instance_creation,
+    assert_user_instance_creation,
+    assert_value_change,
+)
+from .asserts.methods import (
+    assert_validate_method,
+    assert_calculate_value_method,
+    assert_decompose_value_method,
+)
+from .asserts.reactivity import (
+    assert_reactivity_upward,
+    assert_reactivity_downward
+)
+from .asserts.mutability import (
+    assert_mutable_behavior,
+    assert_immutable_behavior
+)
+# Annotations
+if TYPE_CHECKING:
+    from .._core.protocols import SimpleClassLike, SimpleMixinLike
+    from .containers.InnerValue import InnerValue
+
+
+def assert_simple_object(
+    subtests: Any,
+    test_class: "SimpleClassLike",
+    *,
+    mixins: tuple["SimpleMixinLike", ...] | UnsetType = UNSET,
+    test_value_change: "Any | InnerValue | UnsetType" = UNSET,
+    test_reactivity_up: "InnerValue | UnsetType" = UNSET,
+    test_reactivity_down: "Any | UnsetType" = UNSET,
+    test_mutability: "Any | InnerValue | UnsetType" = UNSET,
+    test_immutability: "Any | InnerValue | UnsetType" = UNSET,
+    verbose: bool = True,
+    intro: str = "",
+    deep_check: bool = True,
+) -> Any:
+    """Unified master test runner executing shallow, deep, and parameter assertions on object classes.
+
+    Executes an orchestrated pipeline validating class hierarchy, default instantiation, mixin binding,
+    state mutations, upward/downward reactivity cascades, mutability contracts, and internal lifecycle
+    methods (``_validate``, ``_logic``, ``_decompose``).
+
+    Args:
+        subtests: The native pytest subtests fixture manager instance.
+        test_class: Target object blueprint class under test.
+        mixins: Optional tuple of mixin classes to inject during user instance instantiation.
+        test_value_change: Candidate value or ``InnerValue`` payload used to test state changes.
+        test_reactivity_up: ``InnerValue`` payload used to verify upward state recalculation.
+        test_reactivity_down: Raw composite value used to verify downward decomposition cascades.
+        test_mutability: Raw value used to test in-place state mutation preserving object identity.
+        test_immutability: Raw value used to test state changes returning new object instances.
+        verbose: Enables isolated pytest subtests reporting across child assertions.
+        intro: Optional prefix string added to generated subtest identity names.
+        deep_check: Enables deep structural checks (synthetic mixin injection, internal methods verification).
+
+    Returns:
+        The created user instance with optional mixins applied (None if it could not be created).
+    """
+
+    # ------------------------------------------------------------
+    # 1. SHALLOW TESTS (Base instantiation & inheritance)
+    # ------------------------------------------------------------
+
+    # Verify inheritance from SimpleConstant / SimpleObject base
+    assert_class_inheritance(
+        subtests,
+        test_class,
+        verbose=verbose,
+        intro=intro,
+    )
+
+    # Instantiate user target instance (with provided mixins or defaults)
+    instance = assert_user_instance_creation(
+        subtests,
+        test_class,
+        mixins=mixins,
+        verbose=verbose,
+        intro=intro,
+    )
+
+    # Guard clause: without an instance (verbose mode records the failure) no later stage can run
+    if instance is None:
+        return None
+
+    # ------------------------------------------------------------
+    # 2. PARAMETER TESTS (State mutation, reactivity & mutability)
+    # ------------------------------------------------------------
+
+    # Test direct value change on the live instance
+    if test_value_change is not UNSET:
+        assert_value_change(
+            subtests,
+            instance,
+            value=test_value_change,
+            verbose=verbose,
+            intro=intro,
+        )
+
+    # Test upward reactivity (leaf to root recalculation)
+    verbose_value_change = test_value_change is UNSET
+    if test_reactivity_up is not UNSET:
+        # noinspection PyTypeChecker
+        assert_reactivity_upward(
+            subtests,
+            instance,
+            new_value=test_reactivity_up,
+            verbose=verbose,
+            verbose_value_change=verbose_value_change,
+            intro=intro,
+        )
+
+    # Test downward reactivity (root to leaves decomposition cascade)
+    if test_reactivity_down is not UNSET:
+        verbose_value_change = verbose_value_change and test_reactivity_up is UNSET
+        assert_reactivity_downward(
+            subtests,
+            instance,
+            new_value=test_reactivity_down,
+            verbose=verbose,
+            verbose_value_change=verbose_value_change,
+            intro=intro,
+        )
+
+    # Test mutable behavior contract (in-place modification preserving identity)
+    if test_mutability is not UNSET:
+        verbose_value_change = verbose_value_change and test_reactivity_down is UNSET
+        assert_mutable_behavior(
+            subtests,
+            test_class,
+            new_value=test_mutability,
+            verbose=verbose,
+            verbose_value_change=verbose_value_change,
+            intro=intro,
+        )
+
+    # Test immutable behavior contract (state update returning a new instance identity)
+    if test_immutability is not UNSET:
+        assert_immutable_behavior(
+            subtests,
+            test_class,
+            new_value=test_immutability,
+            verbose=verbose,
+            intro=intro,
+        )
+
+    # ------------------------------------------------------------
+    # 3. DEEP TESTS (Synthetic mixin injection & internal methods)
+    # ------------------------------------------------------------
+    if deep_check:
+
+        # Synthetic instance creation with internal test mixin attached
+        assert_instance_creation(
+            subtests,
+            test_class,
+            verbose=verbose,
+            intro=intro,
+        )
+
+        # Run direct unit test on internal _validate method if overridden
+        if "_validate" in test_class.__dict__:
+            assert_validate_method(
+                subtests,
+                test_class,
+                verbose=verbose,
+                intro=intro,
+            )
+
+        # Run direct unit test on internal _logic method if overridden (composites)
+        if "_logic" in test_class.__dict__:
+            assert_calculate_value_method(
+                subtests,
+                test_class,
+                verbose=verbose,
+                intro=intro,
+            )
+
+        # Run direct unit test on internal _decompose method if overridden and class is decomposeable
+        if "_decompose" in test_class.__dict__ and test_class.meta.is_decomposeable:
+            assert_decompose_value_method(
+                subtests,
+                test_class,
+                verbose=verbose,
+                intro=intro,
+            )
+
+    return instance
+
+
+_DESIGN_NOTES = """
+# assert_simple_object (Master Object Testing Orchestrator)
+
+## Purpose
+Serves as the primary end-to-end testing pipeline entry point for verifying the compliance and structural 
+integrity of `SimpleObject` and `SimpleConstant` class implementations. It unifies shallow structural checks, 
+state mutation parameters, behavioral reactivity pipelines, and deep framework lifecycle validation into 
+a single high-level runner.
+
+## Execution Stages & Cascading Verbosity
+1. **Shallow Suite:**
+   - `assert_class_inheritance`: Asserts inheritance hierarchy requirements.
+   - `assert_user_instance_creation`: Instantiates a user object (optionally bound with mixins).
+2. **Parameter Suite (Opt-in via non-UNSET arguments):**
+   - Direct value mutation via `assert_value_change`.
+   - Upward reactivity cascades via `assert_reactivity_upward`.
+   - Downward decomposition cascades via `assert_reactivity_downward`.
+   - In-place mutable state behavior via `assert_mutable_behavior`.
+   - Identity-changing immutable state behavior via `assert_immutable_behavior`.
+   - *Verbosity Cascade Control:* `verbose_value_change` is True only while no earlier stage has already
+     reported the value change step by step (`test_value_change`, then upward, then downward reactivity).
+     The first stage that runs it reports it in detail, the later ones fold it into their own subtest.
+3. **Deep Suite (`deep_check=True`):**
+   - Injects a synthetic testing mixin via `assert_instance_creation` to guarantee subclass dynamic mixin stability.
+   - Direct isolated method testing for `_validate`, `_logic` (composite calculation), and `_decompose`.
+
+## Returns
+Returns the live user instance created in Step 1, allowing calling unit tests to perform additional custom 
+assertions post-orchestration.
+"""
+
+# >>> new_asserts/simplibs-object/testing/asserts/base/assert_class_inheritance.py
+from typing import Any, TYPE_CHECKING
+from simplibs.exception.testing import maybe_subtest
+# Outers
+from ....SimpleConstant import SimpleConstant
+from ....SimpleObject import SimpleObject
+# Annotations
+if TYPE_CHECKING:
+    from ...._core.protocols import SimpleClassLike
+
+
+# noinspection PyTypeChecker
+def assert_class_inheritance(
+    subtests: Any,
+    test_class: "SimpleClassLike",
+    *,
+    verbose: bool = True,
+    intro: str = "",
+) -> None:
+    """Assert that the target class satisfies the required Simple object inheritance contract.
+
+    Validates that the provided blueprint class correctly inherits from either
+    ``SimpleObject`` or ``SimpleConstant`` based on its structural definition.
+
+    Logic:
+        - If the class defines the ``_inners`` attribute (even via inheritance),
+          it must derive from ``SimpleObject``.
+        - Otherwise, it must derive from ``SimpleConstant``.
+
+    Args:
+        subtests: The native pytest subtests fixture manager instance.
+        test_class: Target class blueprint under test.
+        verbose: Enables isolated pytest subtests reporting.
+        intro: Optional prefix string added to the generated subtest identity name.
+    """
+    subintro = "test_class_inheritance::"
+
+    # 1. Validate inheritance for atomic constant classes
+    if not hasattr(test_class, "_inners"):
+        with maybe_subtest(
+            subtests,
+            name=f"{intro}{subintro}test_inheritance_simple_constant",
+            verbose=verbose,
+        ):
+            assert isinstance(test_class, type) and issubclass(test_class, SimpleConstant), (
+                f"Expected {test_class!r} to be a class derived from SimpleConstant "
+                f"(it defines no `_inners`)."
+            )
+
+    # 2. Validate inheritance for composite object classes
+    else:
+        with maybe_subtest(
+            subtests,
+            name=f"{intro}{subintro}test_inheritance_simple_object",
+            verbose=verbose,
+        ):
+            assert isinstance(test_class, type) and issubclass(test_class, SimpleObject), (
+                f"Expected {test_class!r} to be a class derived from SimpleObject "
+                f"(it defines `_inners`)."
+            )
+
+
+_DESIGN_NOTES = """
+# assert_class_inheritance (Structural Blueprint Inheritance Gate)
+
+## Purpose
+Acts as the entry-level structural gate for verifying that a class under test is a valid 
+blueprint derived from the core framework base classes (`SimpleObject` or `SimpleConstant`).
+
+## Structural Routing Logic
+The assertion inspects the target class signature to route verification dynamically:
+1. **Atomic Constants (`not hasattr(test_class, "_inners")`):** Verifies that classes 
+   representing single atomic value containers derive (directly or indirectly) from `SimpleConstant`.
+2. **Composite Objects (`hasattr(test_class, "_inners")`):** Verifies that classes 
+   defining composite node hierarchies derive (directly or indirectly) from `SimpleObject`.
+
+## Pipeline Lifecycle Role
+This shallow structural check serves as a Fail-Fast boundary in orchestrators such as 
+`assert_simple_object`. By ensuring the class properly inherits from the framework's 
+base primitives before executing deeper instance creation or reactivity tests, it prevents 
+misleading runtime errors caused by malformed or non-framework class inputs.
+"""
+
+# >>> new_asserts/simplibs-object/testing/asserts/base/assert_instance_creation.py
+import pytest
+from typing import Any, TYPE_CHECKING
+from simplibs.exception.testing import maybe_subtest
+# Outers
+from ....testing.containers.TestMixin import TestMixin
+# Annotations
+if TYPE_CHECKING:
+    from ...._core.protocols import SimpleClassLike
+
+
+# noinspection PyTypeChecker
+def assert_instance_creation(
+    subtests: Any,
+    test_class: "SimpleClassLike",
+    *,
+    verbose: bool = True,
+    intro: str = "",
+) -> Any:
+    """Assert that an instance of the target class can be created with mixins and verifies feature propagation.
+
+    Instantiates the target blueprint class using ``TestMixin`` to ensure that mixin-driven
+    dynamic instance creation correctly propagates slots, properties, methods, class attributes,
+    and class methods down to the runtime object instance.
+
+    Args:
+        subtests: The native pytest subtests fixture manager instance.
+        test_class: Target class blueprint under test.
+        verbose: Enables isolated pytest subtests reporting.
+        intro: Optional prefix string added to the generated subtest identity name.
+
+    Returns:
+        The instantiated runtime object created with ``TestMixin``.
+    """
+    subintro = "test_instance_creation::"
+
+    # 1. Create instance with TestMixin
+    instance = None
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}create_instance",
+        verbose=verbose,
+    ):
+        try:
+            instance = test_class(mixins=(TestMixin,))
+        except Exception as exc:
+            pytest.fail(f"Unexpected error during instance creation: {exc}")
+
+        assert instance is not None, (
+            f"Instantiating '{getattr(test_class, '__name__', test_class)}' with TestMixin returned None."
+        )
+
+    # 1.1 Guard clause: If the instance has not been created, we end the test
+    if instance is None:
+        return None
+
+    # 2. Verify slot propagation
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}test_slot_propagation",
+        verbose=verbose,
+    ):
+        # noinspection PyProtectedMember
+        assert instance._test_slot == "test_value", (
+            f"Expected slot '_test_slot' to be 'test_value', got {instance._test_slot!r}."
+        )
+
+    # 3. Verify property propagation
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}test_property_propagation",
+        verbose=verbose,
+    ):
+        assert instance.test_property == "test_value", (
+            f"Expected 'test_property' to be 'test_value', got {instance.test_property!r}."
+        )
+
+    # 4. Verify method propagation
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}test_method_propagation",
+        verbose=verbose,
+    ):
+        assert instance.test_method() == "[TestMixin] property=test_value", (
+            f"Unexpected result of 'test_method()': {instance.test_method()!r}."
+        )
+
+    # 5. Verify class-level attribute propagation
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}test_class_attribute",
+        verbose=verbose,
+    ):
+        assert getattr(instance.__class__, "test_class_attribute", None) == "class_level_ok", (
+            f"Expected class attribute 'test_class_attribute' to be 'class_level_ok', "
+            f"got {getattr(instance.__class__, 'test_class_attribute', None)!r}."
+        )
+
+    # 6. Verify class-level method propagation
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}test_class_method",
+        verbose=verbose,
+    ):
+        assert instance.test_class_method() == "class_method_ok", (
+            f"Unexpected result of 'test_class_method()': {instance.test_class_method()!r}."
+        )
+
+    return instance
+
+
+_DESIGN_NOTES = """
+# assert_instance_creation (Mixin-Enriched Instance Creation Gate)
+
+## Purpose
+Serves as a structural verification gate confirming that the metaclass and dynamic instance builder 
+can instantiate the target class blueprint while properly binding and propagating mixin capabilities.
+
+## Verification Pipeline
+The function executes a comprehensive check of mixin feature propagation across multiple architectural layers:
+1. **Instantiation & Guard Gate:** Instantiates `test_class` with `mixins=(TestMixin,)`. If instantiation fails, 
+   a fail-fast guard terminates execution early to prevent downstream cascading errors on an uninitialized instance.
+2. **Slot Propagation:** Confirms internal instance slots (`_test_slot`) are correctly allocated and initialized.
+3. **Property Propagation:** Validates dynamic property getters (`test_property`).
+4. **Instance Method Propagation:** Confirms instance methods (`test_method()`) execute and access instance state.
+5. **Class-Level Attribute Propagation:** Verifies class attributes defined on mixins bind to the runtime class.
+6. **Class-Level Method Propagation:** Verifies class methods (`test_class_method()`) operate smoothly on the instance interface.
+
+## Pipeline Lifecycle Role
+Acts as the second shallow gate inside composite orchestrators (e.g., `assert_simple_object`). 
+By returning the created `instance`, it allows downstream test stages to reuse a fully functional, 
+mixin-enriched object without requiring redundant instantiation calls.
+"""
+
+# >>> new_asserts/simplibs-object/testing/asserts/base/assert_user_instance_creation.py
+import pytest
+from typing import Any, TYPE_CHECKING
+from simplibs.exception.testing import maybe_subtest
+from simplibs.sentinels import UNSET, UnsetType
+# Annotations
+if TYPE_CHECKING:
+    from ...._core.protocols import SimpleClassLike
+    from ...._core.protocols import SimpleMixinLike
+
+
+# noinspection PyTypeChecker
+def assert_user_instance_creation(
+    subtests: Any,
+    test_class: "SimpleClassLike",
+    *,
+    mixins: tuple["SimpleMixinLike", ...] | UnsetType = UNSET,
+    verbose: bool = True,
+    intro: str = "",
+) -> Any:
+    """Assert that a user-configured instance of the target class can be instantiated cleanly.
+
+    Validates that the target blueprint class instantiates successfully using optional,
+    user-provided mixins or a standard vanilla configuration (without mixins). Unlike
+    ``assert_instance_creation``, this function focuses purely on user-payload instantiation
+    and does not run deep structural mixin attribute propagation checks.
+
+    Args:
+        subtests: The native pytest subtests fixture manager instance.
+        test_class: Target class blueprint under test.
+        mixins: Optional tuple of user-defined mixin classes to attach during instantiation.
+            If UNSET, instantiates the target without mixins.
+        verbose: Enables isolated pytest subtests reporting.
+        intro: Optional prefix string added to the generated subtest identity name.
+
+    Returns:
+        The created user runtime instance, or None when the mixins check or the creation failed
+        (in verbose mode the failure is recorded by its subtest and the run continues).
+    """
+    subintro = "test_user_instance_creation::"
+
+    # 1. Prepare mixins tuple payload
+    mixins_tuple = None
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}prepare_mixins",
+        verbose=verbose,
+    ):
+        if mixins is UNSET:
+            mixins_tuple = ()
+        else:
+            if not isinstance(mixins, tuple):
+                pytest.fail("Parameter 'mixins' must be a tuple of mixin classes.")
+            mixins_tuple = mixins
+
+    # 1.1 Guard clause: If mixins validation failed, abort downstream instantiation
+    if mixins_tuple is None:
+        return None
+
+    # 2. Instantiate target class with user mixins (or vanilla default)
+    instance = None
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}create_instance",
+        verbose=verbose,
+    ):
+        try:
+            instance = test_class(mixins=mixins_tuple)
+        except Exception as exc:
+            pytest.fail(
+                f"Unexpected error during user instance creation "
+                f"with mixins={mixins_tuple}: {exc}"
+            )
+
+        assert instance is not None, (
+            f"Instantiating '{getattr(test_class, '__name__', test_class)}' returned None."
+        )
+
+    return instance
+
+
+_DESIGN_NOTES = """
+# assert_user_instance_creation (User Instance Instantiation Gate)
+
+## Purpose
+Provides a lightweight instantiation check for user-defined configuration scenarios. 
+It verifies that a blueprint class can be instantiated with custom user mixins or in a 
+vanilla (mixin-free) state without raising runtime instantiation errors.
+
+## Execution Matrix & Sentinel Handling
+1. **Mixin Normalization & Guard Gate:** Evaluates the `mixins` parameter. If left as `UNSET`, it defaults 
+   to an empty tuple `()`. If passed explicitly, it validates that `mixins` is formatted as a `tuple`, 
+   failing fast via `pytest.fail` and aborting execution via a guard clause if an invalid type is supplied.
+2. **Instantiation Intercept:** Invokes `test_class(mixins=mixins_tuple)` within a protected context, 
+   capturing unexpected runtime exceptions and emitting clear diagnostic logs.
+
+## Architectural Distinction
+- **`assert_instance_creation`**: Internal structural gate that forces `TestMixin` injection to test 
+  deep feature propagation (slots, properties, methods, class attributes).
+- **`assert_user_instance_creation`**: User-facing scenario gate focusing strictly on successful 
+  instantiation under clean or custom runtime conditions. Returns the created instance for downstream checks.
+## Failed Creation
+With `verbose=True` a failed creation is recorded by its subtest and the function returns `None`
+(`instance` is initialised to `None` first, so the return never hits an unbound name). A caller must
+not continue with `None`; `assert_simple_object` stops there.
+"""
+
+# >>> new_asserts/simplibs-object/testing/asserts/base/assert_value_change.py
+from typing import Any
+import pytest
+from simplibs.sentinels import UNSET
+from simplibs.exception.testing import maybe_subtest
+# Outers
+from ...containers.InnerValue import InnerValue
+
+
+# noinspection PyTypeChecker
+def assert_value_change(
+    subtests: Any,
+    instance: Any,
+    *,
+    value: Any | InnerValue,
+    verbose: bool = True,
+    intro: str = "",
+) -> Any:
+    """Assert that a value on a target instance (or its nested inner) changes correctly.
+
+    Resolves the target instance (either the root instance or a nested inner node via
+    ``InnerValue``), validates the candidate value against the node's schema, ensures it differs
+    from the current state, applies the new value via the property setter, and verifies that
+    the updated state matches expectations.
+
+    Args:
+        subtests: The native pytest subtests fixture manager instance.
+        instance: Root object instance under test.
+        value: Explicit raw new value or an ``InnerValue`` container pointing to a nested node.
+        verbose: Enables isolated pytest subtests reporting.
+        intro: Optional prefix string added to the generated subtest identity name.
+
+    Returns:
+        The validated, newly applied raw value.
+    """
+    subintro = "assert_value_change::"
+
+    target = UNSET
+    candidate_value = UNSET
+
+    # 1. Resolve target instance and extract raw candidate value
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}resolve_target",
+        verbose=verbose,
+    ):
+        if isinstance(value, InnerValue):
+            resolved = value.as_instance_tuple(instance)
+            # `as_instance_tuple` returns the bare UNSET (not a pair) when the path cannot be resolved,
+            # so it must be checked before unpacking.
+            if resolved is UNSET or resolved[0] is UNSET:
+                pytest.fail("InnerValue path could not be resolved on target instance.")
+            target, candidate_value = resolved
+        else:
+            target = instance
+            candidate_value = value
+
+    # 1.1 Guard clause: Abort if target node resolution failed
+    if target is UNSET:
+        return None
+
+    # Store current value state for change assertions
+    old_value = target.value
+
+    # 2. Validate new value against target schema
+    is_valid = False
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}validate_new_value",
+        verbose=verbose,
+    ):
+        is_valid = target.validate(candidate_value, return_bool=True)
+        if not is_valid:
+            pytest.fail(
+                f"Value '{candidate_value}' is invalid for target '{target.meta.name_snake}'."
+            )
+
+    # 2.1 Guard clause: Halt execution if candidate value is invalid to prevent invalid setter mutations
+    if not is_valid:
+        return None
+
+    # 3. Ensure candidate value differs from the current state
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}not_original",
+        verbose=verbose,
+    ):
+        if candidate_value == old_value:
+            pytest.fail(
+                f"New value must differ from current state value ({old_value!r})."
+            )
+
+    # 3.1 Guard clause: Halt execution if candidate value is unchanged to prevent redundant setter calls
+    if candidate_value == old_value:
+        return None
+
+    # 4. Apply new value via setter
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}apply_value",
+        verbose=verbose,
+    ):
+        try:
+            target.value = candidate_value
+        except Exception as exc:
+            pytest.fail(f"Failed to apply new value to target '{target.meta.name_snake}': {exc}")
+
+    # 5. Ensure value actually changed and matches expected state
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}value_changed",
+        verbose=verbose,
+    ):
+        if target.value != candidate_value:
+            pytest.fail(
+                f"Value did not change on '{target.meta.name_snake}': "
+                f"expected {candidate_value!r}, got {target.value!r}."
+            )
+
+    return candidate_value
+
+
+_DESIGN_NOTES = """
+# assert_value_change (Universal Value Mutation Assertion)
+
+## Purpose
+Provides a robust, unified assertion blade for validating value changes on both root instances 
+and deeply nested composite inner objects (`InnerValue`). It encapsulates target resolution, 
+schema pre-validation, state-diff sanity assertions, property setter execution, and post-mutation verification.
+
+## Execution Matrix & Pipeline Steps
+1. **Target Resolution & Guard Gate (`InnerValue` Adapter):** Dynamically resolves whether mutation targets 
+   the root instance or a nested inner attribute via `value.as_instance_tuple(instance)`. Aborts early via 
+   a guard clause if resolution fails.
+2. **Schema Pre-Validation & Guard Gate:** Executes `target.validate(candidate_value, return_bool=True)` 
+   to guarantee the candidate value is valid before mutating state, terminating early if validation fails.
+3. **Difference Assertion & Guard Gate:** Confirms `candidate_value != old_value` upfront to prevent 
+   false-positive no-op assignment passes, guarded by an early exit.
+4. **Setter Invocation:** Applies `target.value = candidate_value` inside a protected interception block.
+5. **State Verification:** Asserts that `target.value == candidate_value` to guarantee state persistence.
+
+## Downstream Role
+Returns the validated `candidate_value`. This enables composite reactivity orchestrators (such as 
+`assert_reactivity_upward` and `assert_reactivity_downward`) to chain value changes and verify 
+cascade propagation seamlessly.
+## Unresolvable `InnerValue` Path
+`InnerValue.as_instance_tuple` returns the bare `UNSET` sentinel, not a pair, when a part of the path is
+missing. The result is therefore compared with `UNSET` first and unpacked only afterwards, so a wrong
+path is reported as "could not be resolved" instead of failing on the unpacking itself.
+"""
+
+# >>> new_asserts/simplibs-object/testing/asserts/mutability/assert_immutable_behavior.py
+from typing import Any
+import pytest
+from simplibs.exception.testing import maybe_subtest
+
+
+# noinspection PyTypeChecker
+def assert_immutable_behavior(
+    subtests: Any,
+    test_class: Any,
+    *,
+    new_value: Any,
+    verbose: bool = True,
+    intro: str = "",
+) -> None:
+    """Assert that the target class correctly enforces immutability semantics.
+
+    Validates that an instance instantiated with ``mutable=False`` rejects state updates via its value setter,
+    raises an exception on modification attempts, and preserves both its python object identity and internal state.
+
+    Args:
+        subtests: The native pytest subtests fixture manager instance.
+        test_class: Target class blueprint under test.
+        new_value: Candidate raw value to attempt applying via setter.
+        verbose: Enables isolated pytest subtests reporting.
+        intro: Optional prefix string added to the generated subtest identity name.
+    """
+    subintro = "test_immutable_behavior::"
+
+    # 1. Create immutable instance
+    instance = None
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}create_immutable_instance",
+        verbose=verbose,
+    ):
+        try:
+            instance = test_class(mutable=False)
+        except Exception as exc:
+            pytest.fail(f"Failed to create immutable instance for '{test_class.__name__}': {exc}")
+
+        assert instance is not None, (
+            f"Instantiating '{getattr(test_class, '__name__', test_class)}' with mutable=False returned None."
+        )
+
+    # 1.1 Guard clause: Halt execution if immutable instance creation failed
+    if instance is None:
+        return
+
+    # 2. Capture original identity and value state
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}capture_original_state",
+        verbose=verbose,
+    ):
+        original_id = id(instance)
+        original_value = instance.value
+
+    # 2.1 The value must be one the class would accept. Otherwise the setter may reject it for
+    # the wrong reason and the check proves nothing about immutability.
+    acceptable = False
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}new_value_is_acceptable",
+        verbose=verbose,
+    ):
+        if not instance.validate(new_value, return_bool=True):
+            pytest.fail(
+                f"Value {new_value!r} is invalid for '{test_class.__name__}', so a rejected assignment "
+                f"would not prove immutability. Use a valid value."
+            )
+        if new_value == original_value:
+            pytest.fail(
+                f"Value {new_value!r} equals the current value of '{test_class.__name__}'; "
+                f"use a different one so that an accepted assignment would be visible."
+            )
+        acceptable = True
+    if not acceptable:
+        return
+
+    # 3. Attempt to apply new value (must raise an exception)
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}setter_must_fail",
+        verbose=verbose,
+    ):
+        try:
+            instance.value = new_value
+        except Exception:
+            pass  # Expected behavior for immutable instances
+        else:
+            pytest.fail(
+                f"Immutable instance of '{test_class.__name__}' allowed value update, "
+                f"but immutable instances must reject setter calls."
+            )
+
+    # 4. Identity MUST remain unchanged
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}identity_preserved",
+        verbose=verbose,
+    ):
+        if id(instance) != original_id:
+            pytest.fail(
+                f"Immutable instance of '{test_class.__name__}' changed python object identity "
+                f"after failed value update attempt."
+            )
+
+    # 5. Value MUST remain unchanged
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}value_preserved",
+        verbose=verbose,
+    ):
+        if instance.value != original_value:
+            pytest.fail(
+                f"Immutable instance of '{test_class.__name__}' changed its internal value "
+                f"from {original_value!r} to {instance.value!r} after failed setter call."
+            )
+
+
+_DESIGN_NOTES = """
+# assert_immutable_behavior (Immutability Enforcement Gate)
+
+## Purpose
+Verifies the runtime immutability contract when an object instance is initialized with `mutable=False`. 
+It ensures that the property setter strictly guards internal state, throwing exceptions upon 
+mutation attempts while guaranteeing full preservation of object identity and value consistency.
+
+## Execution Pipeline Steps
+1. **Immutable Instantiation & Guard Gate:** Instantiates `test_class(mutable=False)` inside a protected context. 
+   Halts execution early via a guard clause if instance creation fails to prevent uninitialized attribute access.
+2. **State Snapshot:** Captures the initial Python object ID (`id(instance)`) and value state (`instance.value`).
+3. **Setter Interception Gate:** Attempts `instance.value = new_value`. Asserts that an exception is raised, 
+   failing fast via `pytest.fail` if the assignment succeeds.
+4. **Identity Preservation Assertion:** Asserts that object ID remains identical (`id(instance) == original_id`).
+5. **Value State Preservation Assertion:** Asserts that internal value remains untouched (`instance.value == original_value`).
+
+## Pipeline Lifecycle Role
+Acts as a behavioral assertion blade in test orchestrators (such as `assert_simple_object`). 
+It guarantees that framework instances configured for write-once or immutable runtime patterns 
+strictly reject side-effect state mutations.
+## The Value Must Be Acceptable
+`except Exception` counts any exception as "rejected", so an invalid or unchanged `new_value` made the
+check pass without saying anything about immutability. A subtest first requires `new_value` to be valid
+for the class and different from the current value, as `assert_value_change` does for the mutable case.
+"""
+
+# >>> new_asserts/simplibs-object/testing/asserts/mutability/assert_mutable_behavior.py
+from typing import Any
+import pytest
+from simplibs.exception.testing import maybe_subtest
+# Outers
+from ..base.assert_value_change import assert_value_change
+
+
+# noinspection PyTypeChecker
+def assert_mutable_behavior(
+    subtests: Any,
+    test_class: Any,
+    *,
+    new_value: Any,
+    verbose: bool = True,
+    verbose_value_change: bool = True,
+    intro: str = "",
+) -> None:
+    """Assert that the target class correctly enforces mutable state semantics.
+
+    Validates that an instance instantiated with ``mutable=True`` permits in-place state updates via
+    ``assert_value_change`` while strictly maintaining its Python object identity (memory address).
+
+    Args:
+        subtests: The native pytest subtests fixture manager instance.
+        test_class: Target class blueprint under test.
+        new_value: Candidate raw value to apply to the mutable instance.
+        verbose: Enables isolated pytest subtests reporting for this wrapper.
+        verbose_value_change: Enables isolated subtests reporting inside the nested ``assert_value_change``.
+        intro: Optional prefix string added to the generated subtest identity name.
+    """
+    subintro = "test_mutable_behavior::"
+
+    # 1. Create mutable instance
+    instance = None
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}create_mutable_instance",
+        verbose=verbose,
+    ):
+        try:
+            instance = test_class(mutable=True)
+        except Exception as exc:
+            pytest.fail(f"Failed to create mutable instance for '{test_class.__name__}': {exc}")
+
+        assert instance is not None, (
+            f"Instantiating '{getattr(test_class, '__name__', test_class)}' with mutable=True returned None."
+        )
+
+    # 1.1 Guard clause: Halt execution if mutable instance creation failed
+    if instance is None:
+        return
+
+    # 2. Capture original Python object identity
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}capture_original_identity",
+        verbose=verbose,
+    ):
+        original_id = id(instance)
+
+    # 3. Apply new value via shared value change assertion
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}apply_value",
+        verbose=verbose,
+    ):
+        assert_value_change(
+            subtests,
+            instance,
+            value=new_value,
+            verbose=verbose_value_change and verbose,
+            intro=intro,
+        )
+
+    # 4. Object identity MUST remain unchanged
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}identity_preserved",
+        verbose=verbose,
+    ):
+        if id(instance) != original_id:
+            pytest.fail(
+                f"Mutable instance of '{test_class.__name__}' changed identity after value update, "
+                f"but mutable instances must preserve identity."
+            )
+
+
+_DESIGN_NOTES = """
+# assert_mutable_behavior (Mutable State Behavior Gate)
+
+## Purpose
+Verifies the runtime mutability contract when an object instance is initialized with `mutable=True`. 
+It guarantees that in-place state updates succeed via property setters while preserving the exact 
+Python object identity (`id(instance)`), ensuring no hidden instance re-creation occurs.
+
+## Execution Pipeline Steps
+1. **Mutable Instantiation & Guard Gate:** Instantiates `test_class(mutable=True)` within a protected 
+   interception block. Halts execution early via a guard clause if instance creation fails to prevent 
+   uninitialized attribute access in downstream steps.
+2. **Identity Snapshot:** Captures the memory address / identity of the newly created instance (`id(instance)`).
+3. **In-Place Mutation Intercept:** Delegates value validation, setter invocation, and state update 
+   verification to `assert_value_change`.
+4. **Identity Preservation Assertion:** Asserts that the memory address remains strictly unchanged 
+   (`id(instance) == original_id`) after the mutation pass completes.
+
+## Pipeline Lifecycle Role
+Acts as a behavioral assertion blade within test runners like `assert_simple_object`. 
+By pairing with `assert_immutable_behavior`, it guarantees full symmetry and contract compliance 
+across both mutable and immutable execution modes of the framework.
+"""
+
+# >>> new_asserts/simplibs-object/testing/asserts/reactivity/assert_reactivity_downward.py
+from typing import Any
+import pytest
+from simplibs.exception.testing import maybe_subtest
+# Outers
+from ..base.assert_value_change import assert_value_change
+
+
+# noinspection PyTypeChecker
+def assert_reactivity_downward(
+    subtests: Any,
+    instance: Any,
+    *,
+    new_value: Any,
+    verbose: bool = True,
+    verbose_value_change: bool = True,
+    intro: str = "",
+) -> None:
+    """Assert downward reactivity across composite object instances.
+
+    Validates that updating the root value of a composite instance automatically decomposes and
+    propagates updated states down to all nested inner components according to the defined
+    decomposition contract.
+
+    Args:
+        subtests: The native pytest subtests fixture manager instance.
+        instance: Root composite object instance under test.
+        new_value: Candidate raw composite value to apply to the root instance.
+        verbose: Enables isolated pytest subtests reporting for this wrapper.
+        verbose_value_change: Enables isolated subtests reporting inside the nested ``assert_value_change``.
+        intro: Optional prefix string added to the generated subtest identity name.
+    """
+    subintro = "test_reactivity_downward::"
+
+    # 1. Target instance must be a composite (non-constant) object
+    meta = instance.meta
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}is_composite",
+        verbose=verbose,
+    ):
+        if getattr(meta, "is_constant", False):
+            pytest.fail(
+                f"Cannot test downward reactivity on atomic constant '{meta.class_name}', "
+                f"because constants do not contain inner components."
+            )
+
+    # 1.1 Guard clause: Halt execution if instance is an atomic constant
+    if getattr(meta, "is_constant", False):
+        return
+
+    # 2. Target composite must explicitly support decomposition
+    is_decomposeable = getattr(meta, "is_decomposeable", False)
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}supports_decompose",
+        verbose=verbose,
+    ):
+        if not is_decomposeable:
+            pytest.fail(
+                f"Composite '{meta.class_name}' does not define a decomposition method; "
+                f"downward reactivity cannot be verified."
+            )
+
+    # 2.1 Guard clause: Halt execution if composite does not support decomposition
+    if not is_decomposeable:
+        return
+
+    # 3. Apply composite value change to root via shared assertion
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}apply_composite_value",
+        verbose=verbose,
+    ):
+        assert_value_change(
+            subtests,
+            instance,
+            value=new_value,
+            verbose=verbose_value_change and verbose,
+            intro=intro,
+        )
+
+    # 4. Compute expected decomposed inner values
+    expected_values = None
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}compute_expected",
+        verbose=verbose,
+    ):
+        try:
+            expected_values = instance.decompose_value(new_value)
+        except Exception as exc:
+            pytest.fail(
+                f"decompose_value raised an unexpected exception on '{meta.class_name}': {exc}"
+            )
+
+    # 4.1 Guard clause: Halt execution if decomposition calculation failed
+    if expected_values is None:
+        return
+
+    # 5. Compare inner property attributes against expected decomposed values
+    with maybe_subtest(
+        subtests,
+        name=f"{intro}{subintro}compare_inners",
+        verbose=verbose,
+    ):
+        inners = tuple(getattr(meta, "inners", ()))
+        if len(expected_values) != len(inners):
+            pytest.fail(
+                f"decompose_value returned {len(expected_values)} values for '{meta.class_name}', "
+                f"but the class has {len(inners)} inner components."
+            )
+        for inner, expected_value in zip(inners, expected_values):
+            name_snake = inner.meta.name_snake
+            actual_value = getattr(instance, name_snake)
+
+            if actual_value != expected_value:
+                pytest.fail(
+                    f"Downward reactivity state mismatch for inner property '{name_snake}': "
+                    f"expected {expected_value!r}, got {actual_value!r}."
+                )
+
+
+_DESIGN_NOTES = """
+# assert_reactivity_downward (Downward State Cascade Gate)
+
+## Purpose
+Verifies downward reactivity within composite object hierarchies. It ensures that when a new root 
+composite value is assigned, the underlying framework decomposes the root payload into individual 
+component state values and propagates them down to each nested inner object.
+
+## Execution Pipeline Steps
+1. **Composite Type & Guard Gate:** Verifies that the target instance is a composite node (`not meta.is_constant`). 
+   Aborts early via a guard clause if the target is an atomic constant.
+2. **Decomposition Contract & Guard Gate:** Confirms the composite class defines decomposition capabilities 
+   (`meta.is_decomposeable`). Halts execution if decomposition is unsupported.
+3. **Root Mutation Intercept:** Mutates the root composite value using `assert_value_change`, which handles pre-validation 
+   and in-place assignment.
+4. **Decomposition Calculation & Guard Gate:** Calls `instance.decompose_value(new_value)` to derive the expected 
+   sequence of child values, guarded by a fail-fast exit if calculation raises an exception.
+5. **Inner State Reconciliation:** Iterates over `meta.inners`, fetching the runtime inner attribute via 
+   `getattr(instance, name_snake)`, and asserts that every child state strictly reflects the decomposed expected value.
+
+## Pipeline Lifecycle Role
+Serves as one of the twin reactivity validation blades in the framework. While `assert_reactivity_upward` 
+verifies state aggregation from leaf to root, `assert_reactivity_downward` ensures top-down state distribution 
+and decomposition remain fully synchronized across the entire object tree.
+## Length Check
+`zip` stops at the shorter side, so a `decompose_value` that returns too few (or too many) values would
+leave the remaining inner components unchecked and the test green. The two lengths are compared first.
+"""
+
+# >>> new_asserts/simplibs-object/testing/containers/TestMixin.py
+from simplibs.sentinels import UNSET
+# Outers
+from ...mixins.base_class import SimpleMixin
+
+
+class TestMixin(SimpleMixin):
+    """Universal test mixin used for shallow and deep validation of SimpleObject instances.
+
+    Serves as a synthetic test double attached during dynamic class composition tests.
+    It validates that the mixin injection pipeline correctly processes:
+        - Slot attribute definition and initialization (``_test_slot``)
+        - Property propagation and setter/getter hooks (``test_property``)
+        - Instance method propagation (``test_method``)
+        - Instance initialization hooks (``init_mixins``)
+        - Dynamic class structure extension hooks (``__extend_instance_class__``)
+    """
+
+    __test__ = False  # Prevents pytest from discovering this class as a test suite
+
+    # ------------------------------------------------------------
+    # Compatibility Flags (Unrestricted for test flexibility)
+    # ------------------------------------------------------------
+    _constant_only = False
+    _composite_only = False
+    _mutable_only = False
+    _immutable_only = False
+    _only_types = UNSET
+
+    # ------------------------------------------------------------
+    # Slot Definition
+    # ------------------------------------------------------------
+    __slots__ = ("_test_slot",)
+
+    # ------------------------------------------------------------
+    # Initialization Hook
+    # ------------------------------------------------------------
+    def init_mixins(self) -> None:
+        """Executes during instance initialization.
+
+        Sets the test slot attribute to a deterministic default value to enable
+        downstream slot presence and initialization assertions.
+        """
+        self._test_slot = "test_value"
+
+    # ------------------------------------------------------------
+    # Property Exposing the Slot State
+    # ------------------------------------------------------------
+    @property
+    def test_property(self) -> str:
+        """Returns the internal test slot state value."""
+        return self._test_slot
+
+    @test_property.setter
+    def test_property(self, value: str) -> None:
+        """Sets the internal test slot state value."""
+        self._test_slot = value
+
+    # ------------------------------------------------------------
+    # Instance Method for Propagation Testing
+    # ------------------------------------------------------------
+    def test_method(self) -> str:
+        """Simple instance method returning a formatted state string."""
+        return f"[TestMixin] property={self._test_slot}"
+
+    # ------------------------------------------------------------
+    # Dynamic Class Extension Hook
+    # ------------------------------------------------------------
+    @staticmethod
+    def __extend_instance_class__(instance_cls: type) -> type:
+        """Injects class-level attributes and methods into the generated instance class.
+
+        Verifies that mixins can successfully intercept and modify the dynamically created
+        runtime class prior to object instantiation.
+
+        Args:
+            instance_cls: The dynamic subclass generated by the instance builder.
+
+        Returns:
+            The modified runtime class blueprint.
+        """
+        # 1. Inject class-level attribute
+        setattr(instance_cls, "test_class_attribute", "class_level_ok")
+
+        # 2. Inject class-level method
+        def test_class_method(self) -> str:
+            return "class_method_ok"
+
+        setattr(instance_cls, "test_class_method", test_class_method)
+
+        return instance_cls
+
+
+_DESIGN_NOTES = """
+# TestMixin (Synthetic Test Double Container)
+
+## Purpose
+Acts as a universal, non-restrictive test double that implements the full `SimpleMixin` lifecycle contract. 
+It provides predefined slots, properties, methods, initialization hooks (`init_mixins`), and class extension 
+hooks (`__extend_instance_class__`) used to test dynamic mixin injection across target classes.
+
+## Class Design & Unrestricted Compatibility
+By setting all compatibility flags (`_constant_only`, `_composite_only`, `_mutable_only`, `_immutable_only`) to `False` 
+and `_only_types` to `UNSET`, `TestMixin` can be dynamically attached to any `SimpleConstant` or `SimpleObject` 
+subclass without triggering compatibility constraint failures.
+
+## Member Contracts
+- `__slots__ = ("_test_slot",)` -> Exercises slot allocation on generated dynamic classes.
+- `init_mixins()` -> Sets `_test_slot = "test_value"` during instance construction.
+- `test_property` -> Validates property getter/setter binding.
+- `test_method()` -> Validates instance method dispatch.
+- `__extend_instance_class__()` -> Injects `test_class_attribute` and `test_class_method` into `instance_cls`.
+
+## Framework Usage Locations
+1. **`asserts/base/assert_instance_creation.py`:**
+   Passes `mixins=(TestMixin,)` to test synthetic class composition and dynamic mixin injection.
+2. **Method-level assertions** (`assert_validate_method`, `assert_calculate_value_method`,
+   `assert_decompose_value_method`) do **not** use `TestMixin`: they call the class-level methods directly.
+"""

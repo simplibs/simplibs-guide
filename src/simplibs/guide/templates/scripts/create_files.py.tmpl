@@ -21,7 +21,8 @@ def plan(text: str) -> list[tuple[Path, str]]:
     for index, match in enumerate(matches):
         relative_path = Path(match.group(1))
 
-        if relative_path.is_absolute() or ".." in relative_path.parts:
+        # `anchor` is the drive and the root: `/x`, `C:/x` and `C:x` all leave the folder on Windows, where `is_absolute()` says no to two of them
+        if relative_path.anchor or ".." in relative_path.parts:
             raise ValueError(f"Invalid relative path: {relative_path}")
 
         if ALLOWED_ROOTS and relative_path.parts[0] not in ALLOWED_ROOTS:

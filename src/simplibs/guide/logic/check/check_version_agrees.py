@@ -1,5 +1,5 @@
 # Inners
-from ._helpers import RELEASE_HEADING_PATTERN, make_finding, read_pyproject
+from ._helpers import RELEASE_HEADING_PATTERN, get_project_table, make_finding, read_pyproject
 from .Finding import Finding
 
 
@@ -23,7 +23,7 @@ def check_version_agrees(
     data = read_pyproject(texts["pyproject.toml"])
     if data is None:
         return [make_finding("version-differs", "pyproject.toml", "the file cannot be read as TOML")]
-    version = data.get("project", {}).get("version")
+    version = get_project_table(data).get("version")
 
     # 3. The newest release is the first heading `## [x.y.z]`
     heading = RELEASE_HEADING_PATTERN.search(texts["CHANGELOG.md"])
@@ -41,4 +41,7 @@ _DESIGN_NOTES = """
 ## Purpose
 `version` in `pyproject.toml` decides; the heading of the newest release in the CHANGELOG must say the same. The git
 tag and the GitHub Release are outside the folder, so they stay in the manual list.
+
+## A Damaged File
+If `[project]` is not a table there is no `version`, and the finding says that `version` is `None`.
 """

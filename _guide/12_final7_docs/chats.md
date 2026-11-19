@@ -309,217 +309,163 @@ Pošli kód k těm čtyřem oblastem a doplním druhou dávku stejným postupem.
 
 # Dotaz:
 
+er a díky moc :-)
 
+zde jsou yt asserty s tím že pro objekt je budu muset poslat v příštím dotaze - sem už se nevejdou - ale tedy vše jsem ti už posílal v tom úvodním zipu tak je mi divné že je chceš znova - ale tedy zde je máš a zbytedk dopošlu v příštím dotaze :-)
 
 # Claude:
 
+Díky, zkontroluju to. K poznámce o zipu: v něm byly jen testy těchto nástrojů (`test_assert_rule_*.py`), ne jejich kód, a k `assert_pattern` a `assert_round_trip` nebylo vůbec nic. Teď mám kód, tak ho projdu. Nejdřív ověřím, jestli by moje plánovaná zpřísnění nerozbila testy samotných nástrojů.
 
+Rules už mají „no silently skipped check“ jako `AssertionError` (a test, který to hlídá), takže stejné pravidlo doplním i pro `deep_check=False` tamtéž. Připravím opravy.
+
+Ten pád je vlastně nový Framework Guard v akci (pravidlo, které nic nevyhodí, test ukončí jasnou zprávou). Pro test zpráv v `validate` použiju „lháře“, který chybuje jinde.
+
+Selhal můj test, ne kód: `True == 1` v Pythonu platí, takže lhář s hodnotou 1 prošel. Použiju hodnotu 5.
+
+Všechno prochází. Sestavím druhou dávku a ověřím ji znovu vaším `create_files`.
+
+Druhá dávka je hotová: `new_asserts_batch_2.txt` obsahuje 5 souborů a `new_asserts/CHANGES_2.md`. Jde o samostatný soubor, takže se nepřekrývá s první dávkou. Ověřil jsem ho vaším `create_files` a zpětným porovnáním; kód jsem stejně jako minule zkoušel jen na maketách pytestu a knihoven, ne na skutečných knihovnách.
+
+K tomu, že „je chci znova“: v původním zipu byly jen testy těchto nástrojů (`test_assert_rule_*.py`), ne jejich kód. K `assert_pattern` a `assert_round_trip` nebylo nic. Teď mám kód a vše je zavřené kromě objektů.
+
+## Co jsem změnil
+
+| Knihovna | Soubor | Změna |
+|---|---|---|
+| rules | `assert_rule_build_exception` | Tři kontroly `expected`/`problem`/`how_to_fix` byly holé `assert`, které v balíčku selžou s prázdnou zprávou. Mají zprávy. |
+| rules | `assert_rule_validate` | Stejný problém u obou pomocných funkcí. Mají zprávy. |
+| rules ⚠ | `assert_rule_contract` | `invalid_init_params` s `deep_check=False` se tiše přeskočilo. Teď `AssertionError`, stejně jako stávající kontrola bez `rule_factory`. |
+| serialize ⚠ | `assert_round_trip` | Dvě volání v jednom testu (příklad z docstringu) dávala stejné názvy subtestů a z reportu nešlo poznat, která hodnota selhala. Přibyly `verbose` a `intro`, názvy začínají `[anotace]`. Výchozí chování zůstává stejné. |
+| regex | `assert_pattern` | Jen design notes: tvrzení o nulové závislosti na pytestu neplatilo doslova, protože `maybe_subtest` pochází z balíčku, který pytest importuje. Kód beze změny. |
+
+Beze změny prošly `assert_rule_is_valid`, `assert_rule_slots`, `assert_rule_describe` a `assert_rule_param_error`.
+
+Dvě poznámky ke změnám:
+- Novou kontrolu v `assert_rule_contract` jsem napsal jako `AssertionError`, protože tak už rules fungují a mají na to test. Sjednocení typu chyby ekosystému zůstává otevřené jako D2.
+- K nové kontrole patří test do testů nástroje, který najdete v `CHANGES_2.md` (sekce C) k zkopírování.
+
+## Co ověřit u vás
+
+- Cesty v dávce vycházejí z relativních importů (`..compiler`, `..logic`, čepele v `testing/asserts/`). Prosím ověřte je při kopírování.
+- Runtime balíček `simplibs-regex` nesmí importovat `simplibs.regex.testing`, jinak by zatáhl pytest. Zkontrolujte jeho `__init__.py`.
+
+## Co dál
+
+Pošlete kód `testing/` z `simplibs-object` (asserty, mixin, bulk_test, containers) a udělám třetí dávku. Mezitím můžete odpovědět na D1 a D2 z první dávky, ať je zapíšu rovnou.
 
 # Dotaz:
 
+Super a díky moc :-)
 
+a tedy zde máš ještě zip s kody testing složky:
+
+A tedy jen aby jsi věděl - stáhnul jsem si ten zip tady z vlákna co jsem ti nahrál v prvním dotaze (asserts.zip - a kouknul do něj a vše tam je, tak je divné na co jsi díval - ale tedy to jen píšu že jsi mi dvakrát tvrdil že to tam není a přitom to vše tam bylo - no nic, možná je to i zbytečné psát protože to budeš chtít ověřit a spotebuješ na to kredit jen aby jsi se pak omluvil že to tam bylo a že jsi to neviděl - a to je asi zbytečné, takže prosím použij ten zil co jsem ti nahrál nyní a do toho zipu pro asserts z prvního dotazu se když tak kokni až na konec - to jen aby jsi mi pak dokázal určit proč jsi to před tím neviděl, co se stalo :-)
 
 # Claude:
 
+Beru to tak, že nejdřív zpracuju nový `testing.zip`, a do původního `asserts.zip` se podívám až na konci, abych zjistil, co se stalo. Začnu výpisem obsahu.
 
+Čtu zbytek `simplibs-object/testing`: `bulk_test` a containers, a ještě se podívám, co od kaskády `verbose_value_change` čekají testy nástroje. Pak napíšu audit.
 
 # Dotaz:
 
+SUper a díky moc .-)
 
+A tedy zase se nám vyčerpal / obnovil kredit - a tey poprosím aby jsi navázal a pokračoval dál :-)
 
 # Claude:
 
+Navazuju: ověřím opravy objektových asserts na maketě a reprodukuju původní chyby na nezměněných souborech.
 
+Dvě selhání jsou omezení mé makety (přiřazení `__class__` se slotovým mixinem), ne kódu. Upravím maketu tak, aby třídu s mixinem vytvářela v `__new__`.
+
+Teď stejné kontroly proti původním souborům, abych viděl, že chyby opravdu existovaly (a ne jen v mé hlavě).
+
+Původní chyby se potvrdily. Sestavím třetí dávku a ověřím ji vaším skriptem.
+
+Dávka 3 je hotová a ověřená. Teď, jak jsi chtěl, se na konec podívám do původního `asserts.zip` a zjistím, proč jsem v něm nenašel zdrojáky rules, regexu a serialize.
+
+Dávka 3 (`new_asserts_batch_3.txt`) je hotová a obsahuje 9 přepsaných souborů z `simplibs-object` plus `CHANGES_3.md`. Prošel jsem všech 31 souborů ze `testing.zip` a ověřil dávku vaším `create_files`. Kód jsem zase zkoušel jen na maketě pytestu a frameworku, ne na skutečné knihovně.
+
+## Co jsem opravil
+
+| Soubor | Chyba |
+|---|---|
+| `assert_user_instance_creation` | Když konstruktor selhal v `verbose=True`, funkce spadla na `UnboundLocalError`. |
+| `assert_simple_object` | Po selhání vytvoření pokračoval s `None` a spadl v dalších fázích. Přidán guard. |
+| `assert_value_change` | Neřešitelná cesta `InnerValue` končila chybou rozbalení místo „could not be resolved“. |
+| `assert_reactivity_downward` | `zip` se zastaví na kratší straně, takže nesoulad délky `decompose_value` nezůstal odhalen. |
+| `assert_immutable_behavior` ⚠ | Neplatná nebo nezměněná hodnota prošla bez důkazu neměnnosti. Teď se ověří, že je platná a odlišná. |
+| `assert_instance_creation`, `assert_class_inheritance` | Holé `assert` bez zpráv. |
+| `TestMixin` | Design notes uváděly použití, které v kódu neexistuje. |
+
+Ověřil jsem, že tři hlavní chyby (`UnboundLocalError`, kaskáda `verbose_value_change`, vakuové prošlo u immutable) existují na původních souborech. U `assert_value_change` si nejsem jistý na skutečné knihovně: pokud je váš `UnsetType` iterovatelný, původní kód fungoval náhodou. Oprava platí v obou případech.
+
+⚠ Změna v `assert_simple_object` mění kaskádu `verbose_value_change` z `or` na `and`: krok změny hodnoty se podrobně ukáže jen v první fázi, která ho spouští. Výsledek testu se nemění, jen počet řádků v reportu. Pokud byl `or` záměr, vraťte ho a napište mi.
+
+V `CHANGES_3.md` je v sekci D šest dalších nálezů, které jsem nechal být a které chtějí vaše rozhodnutí, například typ `InnerValue` u `test_immutability` nebo jmenná kolize obou `assert_class_inheritance`. Nástrojové testy žádnou z opravených cest nepokrývaly, v sekci E je seznam, co by se hodilo dopsat.
+
+## Proč jsem v `asserts.zip` neviděl zdrojáky
+
+Zip jsem prošel ještě jednou přímo podle jmen všech 182 položek a mám stejný výsledek jako dřív:
+
+- **rules:** jsou tam jen `README_TESTING_ASSERTS_RULE_CONTRACT.md` a sedm souborů `test_assert_rule_*.py`. Ty importují nástroj z nainstalované knihovny (`from simplibs.rules.testing.assert_rule_contract import ...`), takže jde o testy nástroje, ne o nástroj. Řetězec `def assert_rule_contract` se v celém zipu vyskytuje jen v README.
+- **object:** složka `testing_object/` obsahuje jen soubory `test_*.py` (21 testů a jejich `.pyc`), žádný `assert_simple_object.py`, `bulk_test.py` ani `containers/InnerValue.py`.
+- **regex a serialize:** v zipu není žádný soubor se jménem ani obsahem `assert_pattern` nebo `assert_round_trip`, ani README k nim.
+
+Takže jsem podle sebe nic nepřehlédl a nic jsem nechtěl dvakrát. Nejpravděpodobnější vysvětlení je záměna: názvy `test_assert_rule_contract.py` nebo `README_TESTING_ASSERTS_RULE_CONTRACT.md` vypadají jako samotné nástroje. Je možné, že byl zip sbalen z jiné složky, než jsi zamýšlel, a že skutečné zdrojáky leží v `testing/` jednotlivých knihoven (u object a rules právě tam, odkud jsi je pak poslal).
+
+Nejrychlejší kontrola u tebe je `unzip -l asserts.zip | grep -i rule`: uvidíš jen README a testy.
+
+## Co dál
+
+Audit všech osmi knihoven, které mají `testing/`, je tím uzavřený. Můžeš tedy ty tři dávky rozdistribuovat a rozhodnout D1 a D2 z první dávky plus nové D7 až D11. Pak se vrátíme k plánu z kroku 2 (karty a doplnění guidu).
 
 # Dotaz:
 
+Super a díky moc :-)
 
-
-# Claude:
-
-
-
-# Dotaz:
-
-
+a ted yjen mi připoměň co přesně zahrnuje tento bod:
+Pak se vrátíme k plánu z kroku 2 (karty a doplnění guidu).
 
 # Claude:
 
+Krok 2 byl v původním plánu pro toto vlákno **„Opravy bez nových podkladů“**: úpravy karet nástrojů v `section_testing_tools.md` (a navazujících míst v `README_GUIDE_TESTS.md`), na které stačilo to, co jsem už měl. Od té doby se ale část jeho obsahu změnila, protože audit opravil věci v kódu. Tady je aktuální stav.
 
+## Co v kroku 2 zůstává
 
-# Dotaz:
+| Co | Detail |
+|---|---|
+| **Karta `assert_profile`** | Smazat „no README yet“ (karta i „Open questions“) a odkázat na `README_EXTRACTOR_TESTING.md`. Doplnit řádek do tabulky „Where the tools differ“. Z README přidat tři věci: chyba samotného testu je `AssertionError` hned, `unchanged_suffixes` ptá se `steps_for(...) is None` a `cover_all_suffixes` u fallbacku `"*"` chce příponu, kterou nezná žádný klíč. |
+| **`verbose`** (rozhodnutí 3) | U všech karet věta, že výchozí je `False`, a po prvním selhání nasadit `True`, aby se ukázalo všechno najednou. Zvlášť u velkých datových tabulek. |
+| **Struktura karet** (rozhodnutí 1, 2, 6, 7) | Hybridní karta: dnešní osnova plus krátká tabulka „co nástroj kontroluje / jak se jmenují podtesty / co hlásí“. Čepele jako tabulka v kartě orchestrátoru. Příklady: malé tabulky inline, nad zhruba osm řádků konstanty nad funkcí. U každé karty štítek, na čem je ověřená („pilot CSS, HTML add-on“ nebo „jen z kódu a README“). |
+| **Odkazy v kartách** | Tři neshody názvů README (`ASSERT_TYPE_CONTRACT` × `ASSERTS_TYPE_CONTRACT` a další). Čeká na tvoje ověření, jak se soubory jmenují v repozitářích. |
+| **Stavové řádky** | `README_GUIDE_TESTS` pořád píše „second pilot is next“, i když druhý pilot proběhl. |
 
+## Co z kroku 2 vypadlo nebo se změnilo (díky auditu)
 
+| Původní položka | Teď |
+|---|---|
+| `__name__` u aliasů | opraveno v kódu, do guidu nic |
+| `assert_type_contract` nepinuje popis | opraveno v kódu, v kartě stačí zmínit `expected_description` a že konstruktorový guard u typů nejde |
+| `deep_check` u akcí bez validací | `assert_action` teď při chybné kombinaci vyhodí `ValueError`, do guidu věta, že řetězec presetů jde přes `deep_check=False` bez typů |
+| `asyncio.run` nejde z async testu | popsáno v design notes kódu, do guidu jedna věta |
+| Parametry `assert_exception_class` | stále chybí v kartě (`exact_match`, `startswith`, `verbose_constructor`, vrací instanci) |
 
-# Claude:
+Karty musí také odpovídat novému chování z dávek (nové podtesty u `assert_validate_wrapper`, `verbose` a `intro` u `assert_round_trip`, nové guardy u rules a actions).
 
+## Zbytek plánu, který následuje po kroku 2
 
+3. Nové karty `assert_pattern` a `assert_round_trip`. Podklady už mám.
+4. `assert_rule_contract`: ověřit kartu proti kódu a doplnit tabulku čepelí. Teď už můžu.
+5. Objektová rodina a krátká sekce o toolkitu z exception (`maybe_subtest`, `Kwargs`, `FuncCase`, atomické asserty).
+6. Krátká sekce „Čepele a atomické asserty“.
+7. Dodání jako `apply_*.py`.
 
-# Dotaz:
+## Co od tebe potřebuju, než se do toho pustíme
 
+- Názvy README v repozitářích (viz odkazy).
+- Rozhodnutí D1 a D2 z první dávky a D7 až D11 z poslední, aspoň ta, která mění, co se do guidu píše. Zbytek může počkat.
 
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
-# Dotaz:
-
-
-
-# Claude:
-
-
-
+Chceš začít krokem 2, nebo nejdřív rozhodnout D-body?

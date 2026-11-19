@@ -20,7 +20,7 @@ def run_new_command(
         0 when the files were made (or listed with `--dry-run`), 1 when the question was answered with no.
 
     Raises:
-        GuideError: If the name of the folder is not valid, the templates are broken, or a path clashes with something on the disk.
+        GuideError: If the name of the folder is not valid, the templates are broken, a path clashes with something on the disk, or the disk refuses a write.
     """
 
     # 1. The names come from the folder; a bad name stops here, before anything is shown or asked

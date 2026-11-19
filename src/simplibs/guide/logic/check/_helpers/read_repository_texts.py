@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 # Inners
 from .IGNORED_FOLDERS import IGNORED_FOLDERS
+from .IGNORED_ROOT_FOLDERS import IGNORED_ROOT_FOLDERS
 from .is_working_file import is_working_file
 
 
@@ -20,7 +21,13 @@ def read_repository_texts(
     # 1. Walk the folder without the folders that are not part of the repository
     texts: dict[str, str] = {}
     for folder, subfolders, names in os.walk(root):
-        subfolders[:] = sorted(name for name in subfolders if name not in IGNORED_FOLDERS and not name.endswith(".egg-info"))
+        at_root = Path(folder) == root
+        subfolders[:] = sorted(
+            name for name in subfolders
+            if name not in IGNORED_FOLDERS
+            and not name.endswith(".egg-info")
+            and not (at_root and name in IGNORED_ROOT_FOLDERS)
+        )
         for name in sorted(names):
             path = Path(folder) / name
             relative = path.relative_to(root).as_posix()
@@ -41,5 +48,7 @@ _DESIGN_NOTES = """
 
 ## Purpose
 The folder is read once, in a fixed order, so the findings come in the same order in every run. The folders that
-the structure guide says are not part of the repository (`.git`, `.venv`, `dist`, …) are never entered.
+the structure guide says are not part of the repository are never entered: `.git`, `.venv` and the caches at any
+depth, `dist`, `build` and `__DOC__` only in the root. A library named `simplibs-build` has a package `build` that is
+part of it, as `/build/` with a slash in `.gitignore` says.
 """

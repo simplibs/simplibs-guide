@@ -16,11 +16,11 @@ def validate_library_folder_name(
         folder_name: The name of the folder, `simplibs-<name>`.
 
     Raises:
-        GuideError: If the prefix is missing, the name is not valid, or `IMPORT` is a Python keyword.
+        GuideError: If the value is not a text, the prefix is missing, the name is not valid, or `IMPORT` is a Python keyword.
     """
 
     # 1. The prefix
-    if not folder_name.startswith(LIBRARY_PREFIX):
+    if not isinstance(folder_name, str) or not folder_name.startswith(LIBRARY_PREFIX):
         raise_missing_prefix_error(folder_name)
 
     # 2. The shape of the name after the prefix
@@ -39,5 +39,6 @@ _DESIGN_NOTES = """
 
 ## Purpose
 Runs only after the fast path of `derive_name_tokens` failed, so it always ends in an error. It goes through the
-rules in the order a person would fix them: the prefix, the shape, the keyword. The first failure is raised.
+rules in the order a person would fix them: the prefix, the shape, the keyword. The first failure is raised. A value
+that is not a text counts as a missing prefix.
 """

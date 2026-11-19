@@ -1,0 +1,620 @@
+# >>> tests/conftest.py
+"""Shared fixtures of the tests of `simplibs-guide`: the platform markers, the symlink helper and the card assertion."""
+
+import os
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+from simplibs.guide.errors import GuideError
+
+
+# ----------------------------------------------------------------------
+# D: platform markers and fixtures
+# ----------------------------------------------------------------------
+#
+# Markers (a reason in the marker makes the `-rs` summary readable):
+#
+#     @pytest.mark.posix_only("permission bits")      # skipped on Windows
+#     @pytest.mark.revocable_permissions              # needs chmod to really take access away
+#
+# Fixture: symlink_or_skip(link, target, *, directory=False)
+
+IS_WINDOWS = os.name == "nt"
+IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Register the platform markers, so pytest does not warn about unknown ones."""
+    config.addinivalue_line("markers", "posix_only(reason): skipped on Windows")
+    config.addinivalue_line("markers", "revocable_permissions: needs chmod to really take access away")
+
+
+def _skip(item: pytest.Item, text: str) -> None:
+    """Skip a test with a reason."""
+    item.add_marker(pytest.mark.skip(reason=text))
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Skip the tests whose platform marker does not match the system the run is on."""
+    for item in items:
+        posix = item.get_closest_marker("posix_only")
+        if posix and IS_WINDOWS:
+            detail = f": {posix.args[0]}" if posix.args else ""
+            _skip(item, f"POSIX only{detail}")
+
+        if item.get_closest_marker("revocable_permissions"):
+            if IS_WINDOWS:
+                _skip(item, "Windows: permission bits cannot make a file unreadable")
+            elif IS_ROOT:
+                _skip(item, "Running as root: permission bits do not apply")
+
+
+@pytest.fixture
+def symlink_or_skip() -> Callable[..., None]:
+    """Create a symlink, or skip the test where that is not allowed (Windows without Developer Mode)."""
+
+    def create(link: Path, target: Path | str, *, directory: bool = False) -> None:
+        try:
+            link.symlink_to(target, target_is_directory=directory)
+        except (OSError, NotImplementedError):
+            pytest.skip("Symlinks are not available here (on Windows turn on Developer Mode).")
+
+    return create
+
+
+# ----------------------------------------------------------------------
+# The card of an error
+# ----------------------------------------------------------------------
+#
+# The library has no dependency, so `assert_exception_function` of `simplibs-exception` is not available here (and a
+# `GuideError` is not a card of it). The raisers are tested by hand through this one fixture: the whole card, once.
+
+@pytest.fixture
+def assert_card() -> Callable[..., None]:
+    """Call a raiser and compare the whole card of the `GuideError` it raises with the expected parts."""
+
+    def check(
+        call: Callable[[], object],
+        *,
+        error_name: str,
+        what: str,
+        value: object,
+        expected: str | None,
+        how_to_fix: tuple[str, ...],
+    ) -> None:
+        with pytest.raises(GuideError) as caught:
+            call()
+        error = caught.value
+        assert error.error_name == error_name
+        assert error.what == what
+        assert error.value == value
+        assert error.expected == expected
+        assert error.how_to_fix == how_to_fix
+        assert str(error).startswith(f"{error_name}: {what}")
+
+    return check
+
+# >>> tests/errors/_helpers/test_build_error_message.py
+import pytest
+
+from simplibs.guide.errors._helpers import build_error_message
+
+
+# What is written, by the parts that are given: (value, expected, how_to_fix) -> the lines under the first one
+CASES = [
+    pytest.param(None, None, (), "A_ERROR: It broke.", id="the-first-line-only"),
+    pytest.param("abc", None, (), "A_ERROR: It broke.\n  value:      'abc'", id="a-value"),
+    pytest.param(None, "a name", (), "A_ERROR: It broke.\n  expected:   a name", id="what-was-expected"),
+    pytest.param(None, None, ("Try again.",), "A_ERROR: It broke.\n  how to fix:\n    - Try again.", id="one-step"),
+    pytest.param(
+        None, None, ("Try again.", "Ask for help."),
+        "A_ERROR: It broke.\n  how to fix:\n    - Try again.\n    - Ask for help.",
+        id="two-steps",
+    ),
+    pytest.param(
+        "abc", "a name", ("Try again.",),
+        "A_ERROR: It broke.\n  value:      'abc'\n  expected:   a name\n  how to fix:\n    - Try again.",
+        id="every-part-in-its-order",
+    ),
+]
+
+
+@pytest.mark.parametrize(("value", "expected", "how_to_fix", "text"), CASES)
+def test_only_the_filled_parts_are_written(value: object, expected: str | None, how_to_fix: tuple[str, ...], text: str) -> None:
+    assert build_error_message("A_ERROR", "It broke.", value, expected, how_to_fix) == text
+
+
+# A value that is falsy is still a value: only `None` means "there is none to show"
+FALSY_VALUES = [
+    pytest.param(0, "0", id="zero"),
+    pytest.param("", "''", id="empty-text"),
+    pytest.param(False, "False", id="false"),
+    pytest.param([], "[]", id="empty-list"),
+    pytest.param((), "()", id="empty-tuple"),
+]
+
+
+@pytest.mark.parametrize(("value", "shown"), FALSY_VALUES)
+def test_a_falsy_value_is_shown(value: object, shown: str) -> None:
+    assert build_error_message("A_ERROR", "It broke.", value, None, ()) == f"A_ERROR: It broke.\n  value:      {shown}"
+
+
+def test_an_empty_expected_is_left_out() -> None:
+    assert build_error_message("A_ERROR", "It broke.", None, "", ()) == "A_ERROR: It broke."
+
+
+def test_the_value_is_shown_with_its_quotes_so_an_edge_space_is_seen() -> None:
+    assert build_error_message("A_ERROR", "It broke.", "abc ", None, ()) == "A_ERROR: It broke.\n  value:      'abc '"
+
+
+def test_a_path_is_shown_as_repr_with_its_backslashes_doubled() -> None:
+    text = build_error_message("A_ERROR", "It broke.", "C:\\my folder\\x", None, ())
+
+    assert text == "A_ERROR: It broke.\n  value:      'C:\\\\my folder\\\\x'"
+
+
+def test_a_value_that_is_not_a_text_is_shown_as_it_is_written_in_code() -> None:
+    assert build_error_message("A_ERROR", "It broke.", ("a", 1), None, ()) == "A_ERROR: It broke.\n  value:      ('a', 1)"
+
+
+def test_the_message_has_no_line_end_at_the_end() -> None:
+    assert not build_error_message("A_ERROR", "It broke.", "abc", "x", ("y",)).endswith("\n")
+
+
+def test_it_gives_the_same_text_every_time() -> None:
+    first = build_error_message("A_ERROR", "It broke.", "abc", "x", ("y",))
+
+    assert build_error_message("A_ERROR", "It broke.", "abc", "x", ("y",)) == first
+
+# >>> tests/errors/test_GuideError.py
+import pytest
+
+from simplibs.guide.errors import GuideError
+
+
+def test_the_parts_stay_on_the_error_as_they_were_given() -> None:
+    steps = ("Rename the folder.", "Run it again.")
+    error = GuideError("GUIDE_SOME_ERROR", "Something broke.", value="abc", expected="something else", how_to_fix=steps)
+
+    assert error.error_name == "GUIDE_SOME_ERROR"
+    assert error.what == "Something broke."
+    assert error.value == "abc"
+    assert error.expected == "something else"
+    assert error.how_to_fix == steps
+
+
+def test_what_is_not_given_stays_empty() -> None:
+    error = GuideError("GUIDE_SOME_ERROR", "Something broke.")
+
+    assert error.value is None
+    assert error.expected is None
+    assert error.how_to_fix == ()
+
+
+def test_the_name_and_the_sentence_can_be_given_as_keywords() -> None:
+    error = GuideError(error_name="GUIDE_SOME_ERROR", what="Something broke.")
+
+    assert (error.error_name, error.what) == ("GUIDE_SOME_ERROR", "Something broke.")
+
+
+def test_everything_after_the_sentence_is_keyword_only() -> None:
+    with pytest.raises(TypeError):
+        GuideError("GUIDE_SOME_ERROR", "Something broke.", "abc")  # type: ignore[misc]
+
+
+def test_the_name_and_the_sentence_are_required() -> None:
+    with pytest.raises(TypeError):
+        GuideError("GUIDE_SOME_ERROR")  # type: ignore[call-arg]
+    with pytest.raises(TypeError):
+        GuideError()  # type: ignore[call-arg]
+
+
+def test_the_text_of_a_bare_error_is_one_line() -> None:
+    assert str(GuideError("GUIDE_SOME_ERROR", "Something broke.")) == "GUIDE_SOME_ERROR: Something broke."
+
+
+def test_the_text_of_a_full_error_is_the_card_the_commands_print() -> None:
+    error = GuideError(
+        "GUIDE_INVALID_NAME_ERROR",
+        "The name breaks the rules.",
+        value="Abc",
+        expected="lowercase letters",
+        how_to_fix=("Write it in lowercase.", "Do not end with a hyphen."),
+    )
+
+    assert str(error) == (
+        "GUIDE_INVALID_NAME_ERROR: The name breaks the rules.\n"
+        "  value:      'Abc'\n"
+        "  expected:   lowercase letters\n"
+        "  how to fix:\n"
+        "    - Write it in lowercase.\n"
+        "    - Do not end with a hyphen."
+    )
+
+
+def test_the_text_is_the_one_argument_of_the_exception() -> None:
+    error = GuideError("GUIDE_SOME_ERROR", "Something broke.", value=1)
+
+    assert error.args == ("GUIDE_SOME_ERROR: Something broke.\n  value:      1",)
+
+
+def test_it_is_an_exception_that_is_raised_and_caught() -> None:
+    with pytest.raises(GuideError) as caught:
+        raise GuideError("GUIDE_SOME_ERROR", "Something broke.")
+
+    assert isinstance(caught.value, Exception)
+    assert caught.value.error_name == "GUIDE_SOME_ERROR"
+
+
+def test_it_stands_on_its_own_and_is_not_a_subclass_of_a_builtin_error() -> None:
+    assert GuideError.__mro__[1] is Exception
+
+# >>> tests/logic/names/_helpers/test_LIBRARY_PREFIX.py
+from simplibs.guide.logic.names._helpers import LIBRARY_PREFIX
+
+
+def test_the_prefix_is_simplibs_and_a_hyphen() -> None:
+    assert LIBRARY_PREFIX == "simplibs-"
+
+
+def test_the_prefix_is_a_text() -> None:
+    assert type(LIBRARY_PREFIX) is str
+
+
+def test_the_prefix_ends_with_the_hyphen_that_joins_it_to_the_name() -> None:
+    assert LIBRARY_PREFIX.endswith("-")
+    assert LIBRARY_PREFIX.count("-") == 1
+
+# >>> tests/logic/names/_helpers/test_NAME_PATTERN.py
+import re
+
+import pytest
+
+from simplibs.guide.logic.names._helpers import NAME_PATTERN
+
+
+# The shapes of a name that are accepted: words of lowercase letters and digits, joined by single hyphens, beginning with a letter
+ACCEPTED = [
+    "a",
+    "abc",
+    "a1",
+    "x9",
+    "a-b",
+    "a-1",
+    "a-12",
+    "extractor-html",
+    "extractor-python",
+    "a1-2b-c3",
+    "a-b-c-d-e",
+]
+
+# The shapes that are not: a begin that is not a letter, a hyphen where it does not belong, a case, a character outside the set, text around the name
+REFUSED = [
+    pytest.param("", id="empty"),
+    pytest.param("A", id="one-capital"),
+    pytest.param("Abc", id="begins-with-a-capital"),
+    pytest.param("aBc", id="capital-inside"),
+    pytest.param("1a", id="begins-with-a-digit"),
+    pytest.param("1", id="only-a-digit"),
+    pytest.param("-a", id="begins-with-a-hyphen"),
+    pytest.param("a-", id="ends-with-a-hyphen"),
+    pytest.param("-", id="only-a-hyphen"),
+    pytest.param("a--b", id="doubled-hyphen"),
+    pytest.param("a_b", id="underscore"),
+    pytest.param("a.b", id="dot"),
+    pytest.param("a b", id="space-inside"),
+    pytest.param(" abc", id="space-before"),
+    pytest.param("abc ", id="space-after"),
+    pytest.param("abc\n", id="trailing-newline"),
+    pytest.param("\nabc", id="leading-newline"),
+    pytest.param("é", id="accented-letter"),
+    pytest.param("ab-é", id="accented-letter-in-a-word"),
+    pytest.param("a٣", id="arabic-indic-digit"),
+    pytest.param("a１", id="fullwidth-digit"),
+    pytest.param("a-b\n", id="word-then-newline"),
+    pytest.param("simplibs/a", id="slash"),
+]
+
+
+@pytest.mark.parametrize("name", ACCEPTED)
+def test_a_name_of_words_of_lowercase_letters_and_digits_is_accepted(name: str) -> None:
+    assert NAME_PATTERN.fullmatch(name) is not None
+
+
+@pytest.mark.parametrize("name", REFUSED)
+def test_a_name_that_breaks_the_shape_is_refused(name: str) -> None:
+    assert NAME_PATTERN.fullmatch(name) is None
+
+
+def test_the_pattern_is_a_compiled_regular_expression() -> None:
+    assert isinstance(NAME_PATTERN, re.Pattern)
+
+
+def test_the_pattern_has_no_flags_so_the_case_matters() -> None:
+    assert NAME_PATTERN.flags & re.IGNORECASE == 0
+
+# >>> tests/logic/names/_validations/test_raise_invalid_name_error.py
+from collections.abc import Callable
+
+import pytest
+
+from simplibs.guide.errors import GuideError
+from simplibs.guide.logic.names._validations.raise_invalid_name_error import raise_invalid_name_error
+
+
+def test_the_card_of_the_error(assert_card: Callable[..., None]) -> None:
+    assert_card(
+        lambda: raise_invalid_name_error("Abc_d"),
+        error_name="GUIDE_INVALID_NAME_ERROR",
+        what="The name of the library breaks the rules of the name.",
+        value="Abc_d",
+        expected="lowercase letters and digits, words joined by single hyphens, beginning with a letter (`extractor-html`)",
+        how_to_fix=(
+            "Write the name in lowercase and join the words with a hyphen, not with an underscore or a dot.",
+            "Begin with a letter, and do not end with a hyphen.",
+        ),
+    )
+
+
+@pytest.mark.parametrize("name", ["", "a-", "1a", "a--b"])
+def test_the_name_that_was_given_is_the_value_of_the_error(name: str) -> None:
+    with pytest.raises(GuideError) as caught:
+        raise_invalid_name_error(name)
+
+    assert caught.value.value == name
+
+# >>> tests/logic/names/_validations/test_raise_keyword_name_error.py
+from collections.abc import Callable
+
+from simplibs.guide.logic.names._validations.raise_keyword_name_error import raise_keyword_name_error
+
+
+def test_the_card_of_the_error(assert_card: Callable[..., None]) -> None:
+    assert_card(
+        lambda: raise_keyword_name_error("async", "async"),
+        error_name="GUIDE_KEYWORD_NAME_ERROR",
+        what="`simplibs.async` cannot be imported: `async` is a Python keyword.",
+        value="async",
+        expected="a name whose import name is not a Python keyword",
+        how_to_fix=("Choose another name, or make it longer (`async` becomes `async-tools`).",),
+    )
+
+
+def test_the_sentence_names_the_import_name_and_the_value_is_the_name(assert_card: Callable[..., None]) -> None:
+    assert_card(
+        lambda: raise_keyword_name_error("x-y", "x_y"),
+        error_name="GUIDE_KEYWORD_NAME_ERROR",
+        what="`simplibs.x_y` cannot be imported: `x_y` is a Python keyword.",
+        value="x-y",
+        expected="a name whose import name is not a Python keyword",
+        how_to_fix=("Choose another name, or make it longer (`async` becomes `async-tools`).",),
+    )
+
+# >>> tests/logic/names/_validations/test_raise_missing_prefix_error.py
+from collections.abc import Callable
+
+import pytest
+
+from simplibs.guide.errors import GuideError
+from simplibs.guide.logic.names._validations.raise_missing_prefix_error import raise_missing_prefix_error
+
+
+def test_the_card_of_the_error(assert_card: Callable[..., None]) -> None:
+    assert_card(
+        lambda: raise_missing_prefix_error("extractor"),
+        error_name="GUIDE_MISSING_PREFIX_ERROR",
+        what="The name of the library folder does not start with `simplibs-`.",
+        value="extractor",
+        expected="`simplibs-<name>`, for example `simplibs-extractor-html`",
+        how_to_fix=(
+            "Rename the folder to `simplibs-<name>`.",
+            "Run the command in that folder: the name of a library is always the name of its folder.",
+        ),
+    )
+
+
+@pytest.mark.parametrize("folder", ["", "Simplibs-abc", " simplibs-abc", "my-folder"])
+def test_the_folder_that_was_given_is_the_value_of_the_error(folder: str) -> None:
+    with pytest.raises(GuideError) as caught:
+        raise_missing_prefix_error(folder)
+
+    assert caught.value.value == folder
+
+# >>> tests/logic/names/_validations/test_validate_library_folder_name.py
+import pytest
+
+from simplibs.guide.errors import GuideError
+from simplibs.guide.logic.names._validations import validate_library_folder_name
+
+
+ACCEPTED = [
+    "simplibs-a",
+    "simplibs-anchor",
+    "simplibs-extractor-html",
+    "simplibs-a-1",
+    "simplibs-x9",
+    "simplibs-match",
+    "simplibs-print",
+    "simplibs-async-tools",
+]
+
+# folder -> the error_name of the first rule it breaks
+REFUSED = [
+    pytest.param("extractor", "GUIDE_MISSING_PREFIX_ERROR", id="no-prefix"),
+    pytest.param("", "GUIDE_MISSING_PREFIX_ERROR", id="empty"),
+    pytest.param("Simplibs-abc", "GUIDE_MISSING_PREFIX_ERROR", id="capital-s"),
+    pytest.param(None, "GUIDE_MISSING_PREFIX_ERROR", id="None"),
+    pytest.param(5, "GUIDE_MISSING_PREFIX_ERROR", id="int"),
+    pytest.param(b"simplibs-abc", "GUIDE_MISSING_PREFIX_ERROR", id="bytes"),
+    pytest.param("simplibs-", "GUIDE_INVALID_NAME_ERROR", id="empty-name"),
+    pytest.param("simplibs-Abc", "GUIDE_INVALID_NAME_ERROR", id="capital"),
+    pytest.param("simplibs-a_b", "GUIDE_INVALID_NAME_ERROR", id="underscore"),
+    pytest.param("simplibs-a--b", "GUIDE_INVALID_NAME_ERROR", id="doubled-hyphen"),
+    pytest.param("simplibs-a-", "GUIDE_INVALID_NAME_ERROR", id="ends-with-a-hyphen"),
+    pytest.param("simplibs-1a", "GUIDE_INVALID_NAME_ERROR", id="begins-with-a-digit"),
+    pytest.param("simplibs-abc\n", "GUIDE_INVALID_NAME_ERROR", id="trailing-newline"),
+    pytest.param("simplibs-class", "GUIDE_KEYWORD_NAME_ERROR", id="keyword-class"),
+    pytest.param("simplibs-async", "GUIDE_KEYWORD_NAME_ERROR", id="keyword-async"),
+    pytest.param("simplibs-lambda", "GUIDE_KEYWORD_NAME_ERROR", id="keyword-lambda"),
+]
+
+
+@pytest.mark.parametrize("folder", ACCEPTED)
+def test_a_good_name_passes_and_nothing_is_returned(folder: str) -> None:
+    assert validate_library_folder_name(folder) is None
+
+
+@pytest.mark.parametrize(("folder", "error_name"), REFUSED)
+def test_a_bad_name_is_refused_with_the_error_of_the_rule_it_breaks(folder: object, error_name: str) -> None:
+    with pytest.raises(GuideError) as caught:
+        validate_library_folder_name(folder)  # type: ignore[arg-type]
+
+    assert caught.value.error_name == error_name
+
+
+def test_the_rules_are_gone_through_in_the_order_prefix_shape_keyword() -> None:
+    with pytest.raises(GuideError) as prefix_first:
+        validate_library_folder_name("Class")
+    with pytest.raises(GuideError) as shape_before_keyword:
+        validate_library_folder_name("simplibs-Class")
+    with pytest.raises(GuideError) as keyword_last:
+        validate_library_folder_name("simplibs-class")
+
+    assert prefix_first.value.error_name == "GUIDE_MISSING_PREFIX_ERROR"
+    assert shape_before_keyword.value.error_name == "GUIDE_INVALID_NAME_ERROR"
+    assert keyword_last.value.error_name == "GUIDE_KEYWORD_NAME_ERROR"
+
+
+def test_the_error_names_the_value_the_rule_looked_at() -> None:
+    with pytest.raises(GuideError) as missing_prefix:
+        validate_library_folder_name("extractor")
+    with pytest.raises(GuideError) as invalid_name:
+        validate_library_folder_name("simplibs-Abc")
+    with pytest.raises(GuideError) as keyword_name:
+        validate_library_folder_name("simplibs-class")
+
+    assert missing_prefix.value.value == "extractor"     # the whole folder name
+    assert invalid_name.value.value == "Abc"             # only the part after the prefix
+    assert keyword_name.value.value == "class"
+
+# >>> tests/logic/names/test_derive_name_tokens.py
+import pytest
+
+from simplibs.guide.errors import GuideError
+from simplibs.guide.logic.names import derive_name_tokens
+
+
+# folder -> (NAME, IMPORT, UPPER)
+DERIVED = [
+    pytest.param("simplibs-anchor", ("anchor", "anchor", "ANCHOR"), id="one-word"),
+    pytest.param("simplibs-guide", ("guide", "guide", "GUIDE"), id="the-library-itself"),
+    pytest.param("simplibs-extractor-html", ("extractor-html", "extractor_html", "EXTRACTOR_HTML"), id="two-words"),
+    pytest.param("simplibs-a-b-c", ("a-b-c", "a_b_c", "A_B_C"), id="three-words"),
+    pytest.param("simplibs-a", ("a", "a", "A"), id="one-letter"),
+    pytest.param("simplibs-x9", ("x9", "x9", "X9"), id="digit-in-a-word"),
+    pytest.param("simplibs-a-1", ("a-1", "a_1", "A_1"), id="digit-as-a-word"),
+    # not keywords: a soft keyword, a built-in and a constant written in lowercase can all be imported
+    pytest.param("simplibs-match", ("match", "match", "MATCH"), id="soft-keyword-is-fine"),
+    pytest.param("simplibs-print", ("print", "print", "PRINT"), id="builtin-is-fine"),
+    pytest.param("simplibs-none", ("none", "none", "NONE"), id="lowercase-none-is-fine"),
+    pytest.param("simplibs-async-tools", ("async-tools", "async_tools", "ASYNC_TOOLS"), id="keyword-as-a-longer-name"),
+]
+
+# folder -> error_name: the folder does not start with `simplibs-`, or is not even a text
+MISSING_PREFIX = [
+    pytest.param("extractor", id="no-prefix"),
+    pytest.param("", id="empty"),
+    pytest.param("simplibs", id="no-hyphen"),
+    pytest.param("simplibs_abc", id="underscore-instead-of-hyphen"),
+    pytest.param("Simplibs-abc", id="capital-s"),
+    pytest.param("SIMPLIBS-ABC", id="all-capitals"),
+    pytest.param(" simplibs-abc", id="space-before"),
+    pytest.param("my-simplibs-abc", id="prefix-not-at-the-start"),
+    pytest.param(None, id="None"),
+    pytest.param(5, id="int"),
+    pytest.param(b"simplibs-abc", id="bytes"),
+    pytest.param(["simplibs-abc"], id="list"),
+]
+
+INVALID_NAME = [
+    pytest.param("simplibs-", id="empty-name"),
+    pytest.param("simplibs-Abc", id="capital"),
+    pytest.param("simplibs-aBc", id="capital-inside"),
+    pytest.param("simplibs-a_b", id="underscore"),
+    pytest.param("simplibs-a.b", id="dot"),
+    pytest.param("simplibs-a b", id="space"),
+    pytest.param("simplibs-a--b", id="doubled-hyphen"),
+    pytest.param("simplibs--a", id="begins-with-a-hyphen"),
+    pytest.param("simplibs-a-", id="ends-with-a-hyphen"),
+    pytest.param("simplibs-1a", id="begins-with-a-digit"),
+    pytest.param("simplibs-abc\n", id="trailing-newline"),
+    pytest.param("simplibs-é", id="accented-letter"),
+    pytest.param("simplibs-a/b", id="slash"),
+]
+
+KEYWORD_NAME = [
+    pytest.param("simplibs-class", id="class"),
+    pytest.param("simplibs-async", id="async"),
+    pytest.param("simplibs-await", id="await"),
+    pytest.param("simplibs-import", id="import"),
+    pytest.param("simplibs-lambda", id="lambda"),
+    pytest.param("simplibs-pass", id="pass"),
+    pytest.param("simplibs-for", id="for"),
+]
+
+
+@pytest.mark.parametrize(("folder", "tokens"), DERIVED)
+def test_the_name_is_turned_into_its_three_shapes(folder: str, tokens: tuple[str, str, str]) -> None:
+    assert derive_name_tokens(folder) == {"NAME": tokens[0], "IMPORT": tokens[1], "UPPER": tokens[2]}
+
+
+def test_the_result_has_exactly_the_three_tokens() -> None:
+    result = derive_name_tokens("simplibs-extractor-html")
+
+    assert list(result) == ["NAME", "IMPORT", "UPPER"]
+    assert all(type(value) is str for value in result.values())
+
+
+def test_the_folder_can_be_given_as_a_keyword() -> None:
+    assert derive_name_tokens(folder_name="simplibs-a") == {"NAME": "a", "IMPORT": "a", "UPPER": "A"}
+
+
+def test_every_call_gives_a_new_dict_that_the_caller_may_change() -> None:
+    first = derive_name_tokens("simplibs-a-b")
+    first["NAME"] = "changed"
+
+    assert derive_name_tokens("simplibs-a-b")["NAME"] == "a-b"
+
+
+@pytest.mark.parametrize("folder", MISSING_PREFIX)
+def test_a_folder_without_the_prefix_is_refused(folder: object) -> None:
+    with pytest.raises(GuideError) as caught:
+        derive_name_tokens(folder)  # type: ignore[arg-type]
+
+    assert caught.value.error_name == "GUIDE_MISSING_PREFIX_ERROR"
+
+
+@pytest.mark.parametrize("folder", INVALID_NAME)
+def test_a_name_that_breaks_the_rules_of_the_name_is_refused(folder: str) -> None:
+    with pytest.raises(GuideError) as caught:
+        derive_name_tokens(folder)
+
+    assert caught.value.error_name == "GUIDE_INVALID_NAME_ERROR"
+
+
+@pytest.mark.parametrize("folder", KEYWORD_NAME)
+def test_a_name_that_is_a_python_keyword_is_refused(folder: str) -> None:
+    with pytest.raises(GuideError) as caught:
+        derive_name_tokens(folder)
+
+    assert caught.value.error_name == "GUIDE_KEYWORD_NAME_ERROR"
+
+
+def test_a_name_that_breaks_the_prefix_and_the_shape_is_reported_for_the_prefix() -> None:
+    with pytest.raises(GuideError) as caught:
+        derive_name_tokens("Simplibs-A_B")
+
+    assert caught.value.error_name == "GUIDE_MISSING_PREFIX_ERROR"
+

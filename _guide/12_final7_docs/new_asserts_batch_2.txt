@@ -1,0 +1,941 @@
+# >>> new_asserts/CHANGES_2.md
+# new_asserts, dávka 2: rules, regex, serialize (zpráva o změnách)
+
+Navazuje na `CHANGES.md` z dávky 1 (tam jsou sekce A–E; číslování D pokračuje). Cesty `new_asserts/<knihovna>/testing/...`
+vycházejí z relativních importů v kódu (`assert_pattern`: `..compiler`, `..flags`; `assert_round_trip`: `..logic`, `..annotations`;
+rules: `assert_rule_contract` v `testing/`, čepele v `testing/asserts/`), ověřte je prosím při kopírování.
+Ověření stejné jako v dávce 1: spuštěno proti maketám pytestu a knihoven, ne proti skutečným knihovnám.
+
+## A. Chyby a mezery (opraveno)
+
+| # | Knihovna | Soubor | Změna | README |
+|---|---|---|---|---|
+| A10 | rules | `asserts/assert_rule_build_exception.py` | Tři kontroly `expected` / `problem` / `how_to_fix` byly holé `assert`, které v nainstalovaném balíčku selžou s prázdnou zprávou (pytest přepisuje jen testy). Mají zprávu s názvem pole a skutečnou hodnotou. | volitelně |
+| A11 | rules | `asserts/assert_rule_validate.py` | Stejné: obě pomocné funkce `check_valid` a `check_return_bool_false` měly holé `assert`. Zprávy říkají hodnotu a režim (`return_value`, `return_bool`). | volitelně |
+| A12 ⚠ | rules | `assert_rule_contract.py` | `invalid_init_params` spolu s `deep_check=False` se tiše přeskočilo (sweep `ParamError` běží jen s `deep_check=True`); stejná třída chyby, kterou kontrola „bez `rule_factory`“ už hlídala. Teď `AssertionError`, shodně s tou kontrolou a s jejím testem. Přibyla věta `Raises:` do docstringu. Výraz pro `prefix` zjednodušen (chování beze změny). | ano, jedna věta |
+| A13 ⚠ | serialize | `assert_round_trip.py` | Subtesty neměly `verbose` ani `intro` a názvy byly pro každé volání stejné: dvě volání v jednom testu (příklad z docstringu) dala dvojice nerozlišitelných řádků a z reportu nešlo poznat, která hodnota selhala. Teď jde přes `maybe_subtest`, má `verbose=True` a `intro=""`, názvy začínají `[anotace]` (`[Config]`, `[list[Point]]`) a `subtests` smí být `None` při `verbose=False`. Výchozí chování zůstává stejné, mění se jen texty názvů. V design notes přibyla poznámka, že `json.dumps` prochází i tuple a celočíselné klíče. | ano |
+| A14 | regex | `assert_pattern.py` | Jen design notes: tvrzení, že helper „nepřidává závislost na test frameworku“, neplatilo doslova, protože `maybe_subtest` pochází z `simplibs.exception.testing`, jehož balíček importuje `pytest`. Přepsáno přesně, vč. pravidla, že runtime balíček `simplibs-regex` nesmí importovat `simplibs.regex.testing`. Kód beze změny. | ne |
+
+## B. Zkontrolováno bez změny
+
+rules: `asserts/assert_rule_is_valid.py`, `asserts/assert_rule_slots.py`, `asserts/assert_rule_describe.py`, `asserts/assert_rule_param_error.py`.
+regex: `assert_pattern.py` (kód).
+
+## C. Test k doplnění do testů nástroje (rules)
+
+K A12 patří nový test vedle `test_assert_rule_contract_fails_on_init_params_without_factory`:
+
+```python
+def test_assert_rule_contract_fails_on_init_params_with_deep_check_false(subtests):
+    """Verify the ParamError sweep is never silently skipped by deep_check=False."""
+    with pytest.raises(AssertionError, match="deep_check=False"):
+        assert_rule_contract(
+            subtests,
+            rule=DummyValidRule(limit=10),
+            valid_values=[1],
+            invalid_values=[11],
+            rule_factory=DummyValidRule,
+            invalid_init_params=[((-5,), {})],
+            deep_check=False,
+            verbose=False,
+        )
+```
+
+Testy nástrojů pro nové kontroly z dávky 1 (actions: `ValueError` u `assert_action`, `assert_action_alias`; validate: `assert_validate_wrapper`)
+ani pro `verbose` / `intro` u `assert_round_trip` v dávkách nejsou; napíšu je, pokud o ně stojíte.
+
+## D. Zjištěno, nezměněno (pokračování z dávky 1)
+
+| # | Co | Možnosti |
+|---|---|---|
+| D2 (doplněno) | Chyba samotného testu je `ValueError` u actions, `AssertionError` u rules a profilů, `TypeError` u `assert_pattern` (tam jde o špatný *typ* argumentu, takže je to oprávněné). | doporučuji pravidlo: špatný typ argumentu = `TypeError`, špatná kombinace argumentů = jedna zvolená výjimka pro celý ekosystém |
+| D3 (doplněno) | `intro` u rules, profilů, `assert_pattern` a `assert_round_trip` název prefixu **nahrazuje**; u actions a validate se **předřadí** před `[Název]`. Styl názvů subtestů: `test_...` (exception, rules, actions), věty s velkým písmenem (`assert_pattern`: „Pattern String Check“), celé věty (`assert_round_trip`). | sjednotit při příští větší revizi; nic z toho není chyba |
+
+## E. Zbývá
+
+`simplibs-object`: celý `testing/` (kód nástrojů). Ten nemohu auditovat, dokud nepřijde.
+
+# >>> new_asserts/simplibs-regex/testing/assert_pattern.py
+from collections.abc import Mapping, Sequence
+from typing import Any
+from simplibs.exception.testing import maybe_subtest
+# Outers
+from ..base_class import Regex
+from ..compiler.RegexPattern import RegexPattern
+from ..flags.Flag import Flag
+
+
+def assert_pattern(
+    subtests: Any,
+    pattern_obj: Regex,
+    expected_pattern: str,
+    *,
+    matches: Sequence[str] | None = None,
+    non_matches: Sequence[str] | None = None,
+    finds: Mapping[str, str | None] | None = None,
+    flags: set[Flag] | frozenset[Flag] = frozenset(),
+    verbose: bool = True,
+    intro: str = "",
+) -> None:
+    """Assert that a Regex node renders the expected pattern and matches the expected texts.
+
+    Verifies the core contract of any pattern term in this library:
+    1. Pattern string: `pattern_obj.to_pattern() == expected_pattern`.
+    2. Positive matching: every string in `matches` fully matches.
+    3. Negative matching: no string in `non_matches` fully matches.
+    4. Context checks: a search in each text of `finds` returns the expected substring.
+
+    Args:
+        subtests: The pytest-subtests fixture. May be None when `verbose=False`.
+        pattern_obj: The Regex node under test (e.g. `DIGIT`, `ISO_DATE`).
+        expected_pattern: The exact string expected from `pattern_obj.to_pattern()`.
+        matches: Strings that must fully match (list or tuple, not a bare str).
+        non_matches: Strings that must NOT fully match (list or tuple, not a bare str).
+        finds: Maps a text to the substring a *search* in it must return (the whole
+            match), or to `None` when nothing may be found. For terms that depend on
+            their surroundings (lookarounds), which `fullmatch` cannot express.
+        flags: Top-level flags used when compiling (e.g. `frozenset({Flag.IGNORECASE})`).
+        verbose: If True, each check is an isolated subtest; if False, the first
+            failed check raises immediately.
+        intro: Optional subtest-name prefix replacing the default `[expected_pattern]`.
+
+    Raises:
+        TypeError: If `pattern_obj` is not a Regex, `matches`/`non_matches` is a bare str,
+            or `finds` is not a mapping.
+        AssertionError: If the pattern string differs or any match or find check fails.
+    """
+
+    # 1. Parameter validation
+    if not isinstance(pattern_obj, Regex):
+        raise TypeError(
+            f"assert_pattern() requires a Regex instance, got {pattern_obj!r} "
+            f"of type '{type(pattern_obj).__name__}'."
+        )
+    for name, values in (("matches", matches), ("non_matches", non_matches)):
+        if isinstance(values, str):
+            raise TypeError(
+                f"assert_pattern() '{name}' must be a list of strings, not a "
+                f"single str ({values!r}) — it would be iterated character by character."
+            )
+    if finds is not None and not isinstance(finds, Mapping):
+        raise TypeError(
+            f"assert_pattern() 'finds' must be a mapping of text -> expected found substring "
+            f"(or None for 'nothing found'), got {finds!r} of type '{type(finds).__name__}'."
+        )
+
+    # 2. Subtest name prefix
+    prefix = f"{intro} " if intro else f"[{expected_pattern}] "
+
+    # 3. Pattern string check
+    actual_pattern = pattern_obj.to_pattern()
+    with maybe_subtest(subtests, name=f"{prefix}Pattern String Check", verbose=verbose):
+        assert actual_pattern == expected_pattern, (
+            f"Expected pattern string {expected_pattern!r}, got {actual_pattern!r}."
+        )
+
+    # 4. Compile through the real runtime wrapper (the path users take)
+    compiled = RegexPattern(pattern_obj, flags=flags)
+
+    # 5. Positive matching check
+    for value in matches or ():
+        with maybe_subtest(subtests, name=f"{prefix}Match Check ({value!r})", verbose=verbose):
+            assert compiled.fullmatch(value) is not None, (
+                f"Expected pattern {expected_pattern!r} to match value {value!r}."
+            )
+
+    # 6. Negative matching check
+    for value in non_matches or ():
+        with maybe_subtest(subtests, name=f"{prefix}Non-Match Check ({value!r})", verbose=verbose):
+            assert compiled.fullmatch(value) is None, (
+                f"Expected pattern {expected_pattern!r} NOT to match value {value!r}."
+            )
+
+    # 7. Context check (search, not fullmatch)
+    for text, expected in (finds or {}).items():
+        with maybe_subtest(subtests, name=f"{prefix}Find Check ({text!r} -> {expected!r})", verbose=verbose):
+            found = compiled.search(text)
+            actual = None if found is None else found.group()
+            assert actual == expected, (
+                f"Expected a search of pattern {expected_pattern!r} in {text!r} to find "
+                f"{expected!r}, got {actual!r}."
+            )
+
+
+_DESIGN_NOTES = """
+# assert_pattern (Pattern Contract Verification)
+
+## Purpose
+The canonical helper for verifying a single pattern term: a preset in
+`simplibs-regex` or a vocabulary term in `simplibs-patterns`. One call
+checks three things: the exact rendered pattern string, the texts the
+pattern must fully match, and the texts it must not match.
+
+---
+
+## 1. Mechanical check first, behavioural checks second
+The string check (`to_pattern() == expected_pattern`) pins down the exact
+regex a term produces, so an accidental change in the tree is caught even
+when the behaviour happens to stay the same. The `matches` and
+`non_matches` lists then prove the pattern does what its docstring
+promises. The two kinds of check are independent: a wrong string never
+hides a wrong match, and vice versa.
+
+## 2. Why it ships inside the package, not in `tests/`
+`simplibs-patterns` tests import this helper from an installed
+`simplibs-regex`. The helper does not import `pytest` itself: the
+`pytest-subtests` fixture is passed in as the `subtests` argument. Its
+`maybe_subtest` comes from `simplibs.exception.testing`, whose package does
+import `pytest`, so importing this helper needs pytest installed (a test run
+always has it). For the same reason the runtime package of `simplibs-regex`
+must never import `simplibs.regex.testing`.
+
+## 3. Subtests through `maybe_subtest`
+* `verbose=True`: every check is its own named subtest. A failure is
+  recorded and the remaining checks still run, so one report shows
+  everything that is wrong with a term.
+* `verbose=False`: no subtest is created (`subtests` may then be `None`)
+  and the first failed check raises `AssertionError` immediately, which
+  is the fast path for large catalogs.
+Routing both lanes through `maybe_subtest` keeps the helper free of
+repeated `if verbose` blocks.
+
+## 4. Compiled through `RegexPattern`
+The pattern is compiled exactly the way users compile it, with the same
+flag handling, so a term that only works with a particular `flags` value
+is tested with it. A pattern that cannot compile at all is a defect of
+the term, not of one value, so the resulting error is raised outside any
+subtest instead of being repeated for every text.
+
+## 5. Why `fullmatch`
+`matches` and `non_matches` describe whole texts. `fullmatch` makes
+"matches" mean "this entire text is an instance of the term", so
+`"2026-09-30"` is accepted and `"x2026-09-30x"` is not. The consequence:
+zero-width terms (anchors, lookarounds) cannot be tested with non-empty
+texts — those are checked in context with `finds` (section 8), and the
+string check covers the rest.
+
+## 6. Fail-fast guards
+* `pattern_obj` must be a `Regex`, otherwise `TypeError`.
+* `matches` / `non_matches` must not be a bare `str`. A single string
+  would be iterated character by character and produce a test that
+  looks valid but checks something else entirely, so it is rejected.
+
+## 7. Subtest names
+The default prefix is `[expected_pattern]`, not the class name: every
+`CharacterType` preset has the same class name, while the pattern string
+tells `DIGIT` and `WORD_CHARACTER` apart at a glance. Tested values are shown with
+`repr`, so whitespace and newlines stay visible. `intro` replaces the
+prefix when a more descriptive name is wanted.
+
+Failure messages show the pattern strings and the tested values with `repr`
+too. A pattern containing real control characters (a `RawPattern` is verbatim, so
+`RawPattern("a\\nb")` holds an actual newline) would otherwise break the message
+across lines and make the difference impossible to see. `Literal` itself writes
+control characters as readable escapes (`\\n`), so its patterns are safe either way.
+
+## 8. `finds` — context checks with `search`
+`fullmatch` answers "is this whole text an instance of the term?", which
+is the wrong question for a lookbehind or lookahead: `(?<=key=).+` can
+never fully match "value", because nothing precedes it. `finds` asks the
+right question instead — "what does a search in this longer text return?".
+* A mapping `text -> expected substring` keeps every check self-contained
+  and readable (`{"key=value": "value"}`).
+* `None` as the expected value means "nothing may be found", so the
+  negative case ("EUR42" must not yield a price) is as easy as the positive
+  one.
+* The whole match (`group()`) is compared; capture groups are not part of
+  this contract. Test those directly through `RegexPattern`.
+* It is a separate argument and not an option of `matches`, because the two
+  checks mean different things and must never be confused: `matches` is
+  strict (the entire text), `finds` is contextual.
+"""
+
+# >>> new_asserts/simplibs-rules/testing/assert_rule_contract.py
+from typing import Any, Callable, Sequence
+# Outers
+from ..base_class import Rule
+# Inners
+from .asserts.assert_rule_build_exception import assert_rule_build_exception
+from .asserts.assert_rule_describe import assert_rule_describe
+from .asserts.assert_rule_is_valid import assert_rule_is_valid
+from .asserts.assert_rule_param_error import assert_rule_param_error
+from .asserts.assert_rule_slots import assert_rule_slots
+from .asserts.assert_rule_validate import assert_rule_validate
+
+
+def assert_rule_contract(
+    subtests: Any,
+    rule: Rule,
+    valid_values: list[Any],
+    invalid_values: list[Any],
+    *,
+    expected_error_name: str | Sequence[str | None] | None = None,
+    expected_exception_type: type[Exception] | Sequence[type[Exception] | None] | None = None,
+    expected_description: str | None = None,
+    check_slots: bool = True,
+    rule_factory: Callable[..., Any] | None = None,
+    invalid_init_params: list[tuple[tuple[Any, ...], dict[str, Any]]] | None = None,
+    sample_label: str = "target_var",
+    sample_context: str = "test_execution_context",
+    check_value: bool = True,
+    verbose: bool = True,
+    intro: str = "",
+    deep_check: bool = True,
+) -> None:
+    """Master orchestrator for testing rule compliance against the simplibs-rules contract.
+
+    Runs the full battery of deterministic checks a well-formed `Rule` subclass must
+    satisfy: the `is_valid()`/`__call__` boolean contract, the `validate()` mode matrix,
+    the `build_exception()` diagnostic card contract, the `describe()` text contract,
+    the `__slots__` integrity — and, optionally, the constructor's `ParamError` guard.
+
+    Everything checked here is deterministic given valid_values/invalid_values, so a single
+    call replaces most of what a hand-written test module for a Rule subclass would need.
+    Anything rule-specific beyond this (e.g. asserting exact `problem`/`how_to_fix` wording
+    for one particular invalid value) is expected to be written as an additional, focused
+    test alongside this call — not folded into the generic contract.
+
+    Args:
+        subtests: The native pytest subtests fixture manager instance.
+        rule: The Rule instance under test.
+        valid_values: Values that must satisfy the rule.
+        invalid_values: Values that must fail the rule and produce a diagnostic exception.
+        expected_error_name: If provided, asserted against every exception's `error_name`.
+            A single string, or a sequence index-matched to `invalid_values`.
+        expected_exception_type: If provided, asserted against every exception's wrapped
+            `exception`. A single type, or a sequence index-matched to `invalid_values`.
+        expected_description: If provided, `rule.describe()` must equal this text exactly.
+            Without it, only the generic contract is checked (non-empty `str`, never raises).
+        check_slots: If True (default), the rule instance must have no `__dict__`.
+            Set to False only for a rule that deliberately keeps one.
+        rule_factory: The rule class (or factory) used for the constructor `ParamError` check.
+        invalid_init_params: `(args, kwargs)` pairs expected to raise `ParamError` when passed
+            to `rule_factory`. Requires `rule_factory`.
+        sample_label: The `value_name` passed into `build_exception()`.
+        sample_context: The `context` passed into `build_exception()`.
+        check_value: If True, `exc.value` must match the raw invalid value. Set to False for
+            rules that transform the value before reporting failure (e.g. `Compose`).
+        verbose: Enables isolated pytest subtest tracking for every check.
+        intro: Optional prefix for generated subtest names (derived from the rule's class
+            name when left empty).
+        deep_check: Enables the `expected`/`problem`/`how_to_fix` content check and the
+            constructor `ParamError` sweep.
+
+    Raises:
+        AssertionError: A mistake of the test itself, raised before any check runs:
+            `rule` is not a Rule instance; `invalid_init_params` without `rule_factory`;
+            `invalid_init_params` with `deep_check=False` (the sweep would never run).
+    """
+    assert isinstance(rule, Rule), (
+        f"assert_rule_contract expects a Rule instance, got {type(rule).__name__}."
+    )
+    assert not (invalid_init_params and rule_factory is None), (
+        "assert_rule_contract received invalid_init_params without rule_factory — "
+        "the constructor ParamError check would be silently skipped."
+    )
+    assert not (invalid_init_params and not deep_check), (
+        "assert_rule_contract received invalid_init_params with deep_check=False — "
+        "the constructor ParamError sweep only runs with deep_check=True and would be silently skipped."
+    )
+
+    rule_name = type(rule).__name__
+    prefix = f"[{rule_name}] " if intro == "" else f"{intro} "
+
+    # 1. Test is_valid() and __call__()
+    assert_rule_is_valid(
+        subtests,
+        rule,
+        valid_values,
+        invalid_values,
+        verbose=verbose,
+        intro=prefix,
+    )
+
+    # 2. Test validate() modes
+    assert_rule_validate(
+        subtests,
+        rule,
+        valid_values,
+        invalid_values,
+        verbose=verbose,
+        intro=prefix,
+    )
+
+    # 3. Test build_exception()
+    assert_rule_build_exception(
+        subtests,
+        rule,
+        invalid_values,
+        expected_error_name=expected_error_name,
+        expected_exception_type=expected_exception_type,
+        sample_label=sample_label,
+        sample_context=sample_context,
+        check_value=check_value,
+        deep_check=deep_check,
+        verbose=verbose,
+        intro=prefix,
+    )
+
+    # 4. Test describe()
+    assert_rule_describe(
+        subtests,
+        rule,
+        expected_text=expected_description,
+        verbose=verbose,
+        intro=prefix,
+    )
+
+    # 5. Test __slots__ integrity
+    if check_slots:
+        assert_rule_slots(
+            subtests,
+            rule,
+            verbose=verbose,
+            intro=prefix,
+        )
+
+    # 6. Optional constructor ParamError check
+    if deep_check and invalid_init_params and rule_factory:
+        assert_rule_param_error(
+            subtests,
+            rule_factory,
+            invalid_init_params,
+            verbose=verbose,
+            intro=prefix,
+        )
+
+
+_DESIGN_NOTES = """
+# assert_rule_contract (Master Rule Compliance Orchestrator)
+
+## Purpose
+The single entry point for testing any `simplibs-rules` `Rule` subclass.
+Mirrors the Facade pattern used by `assert_exception_function` /
+`assert_exception_class` in `simplibs-exception`: one call, fed with data
+(valid/invalid values, and optionally constructor misuse cases), exercises
+every deterministic corner of the `Rule` contract.
+
+---
+
+## 1. Contract Coverage
+
+1. **`is_valid` check** — `is_valid()` / `__call__` boolean contract.
+2. **`validate` check** — the `validate()` mode matrix (raise / return_value / return_bool).
+3. **`build_exception` check** — `build_exception()` produces a well-formed, raisable card.
+   Supports `check_value=False` for transformation rules (e.g. `Compose`) and accepts either
+   scalar expected error details or sequences index-matched to `invalid_values`.
+4. **`describe` check** — `describe()` returns a non-empty `str` and never raises.
+   The exact text is checked only when `expected_description` is given.
+5. **`slots` check** (on by default, `check_slots=False` to opt out) — the instance
+   has no `__dict__`.
+6. **constructor `ParamError` check** (opt-in via `rule_factory` +
+   `invalid_init_params`) — the constructor rejects bad configuration with `ParamError`.
+
+Step 6 is opt-in because not every rule has constructor parameters
+worth misuse-testing (e.g. `IsNone`, `IsTrue`).
+
+---
+
+## 2. Design Choices
+
+* **Fail-Fast Type Guard:**
+  Asserts `isinstance(rule, Rule)` immediately, before any check runs, so
+  misuse of this helper itself produces one clear error instead of a
+  cascade of confusing subtest failures.
+* **No Wrapping Subtest Per Step:**
+  Each delegated blade (`assert_rule_is_valid`, `assert_rule_validate`, ...)
+  already opens its own per-value `maybe_subtest` blocks internally.
+  `pytest-subtests` catches and records a failure at the level of the
+  `subtests.test()` block where it occurs and does not propagate it back
+  out — so wrapping a second, outer `maybe_subtest` around each delegated
+  call here would never actually observe a failure from within it, while
+  still doubling up subtest name prefixes in the report. The `prefix`
+  (built from `intro` and the rule's class name) passed as `intro` into
+  every delegated call is what provides the grouping/readability benefit,
+  without a redundant, effectively-always-green wrapper subtest.
+* **No Silently Skipped Check:**
+  `invalid_init_params` without `rule_factory`, or together with `deep_check=False`, fails
+  immediately. Check 6 needs both and only runs with `deep_check=True`, so with anything less it
+  used to be skipped without a word and a test looked green while testing nothing.
+* **Flexible Diagnostic Card Matching:**
+  `expected_error_name` and `expected_exception_type` pass straight through to
+  `assert_rule_build_exception`. Accepting `Sequence` allows callers testing compound
+  rules (like `AllOf` or `AnyOf`) to supply distinct expected error names or wrapper exceptions
+  for each respective item in `invalid_values`.
+* **`deep_check` Scope:**
+  Gates both the exhaustive diagnostic-field inspection inside
+  `build_exception` checking and the optional constructor `ParamError`
+  sweep — mirroring `assert_exception_function`'s own `deep_check` split
+  between "smoke test" and "full compliance audit". The `describe` and
+  `slots` checks are cheap and always run.
+* **`describe` Runs For Every Rule, Exact Text Is Opt-In:**
+  Every rule inherits `describe()` with the class name as default, so the
+  generic check passes for rules that have not overridden it. The exact
+  text (`expected_description`) is rule-specific by nature, so the caller
+  supplies it — the same reason exact `problem` / `how_to_fix` wording stays
+  out of the generic contract.
+* **`slots` On By Default:**
+  A single class in the hierarchy without `__slots__` silently gives every
+  instance a `__dict__`. Running the check by default makes the whole
+  library's slot discipline self-enforcing; `check_slots=False` exists only
+  for a rule that keeps a `__dict__` on purpose.
+* **Toolkit Reuse Over Reimplementation:**
+  Every delegated blade (`assert_rule_validate`, `assert_rule_build_exception`,
+  `assert_rule_param_error`) is itself built on top of
+  `simplibs-exception`'s own testing primitives
+  (`assert_function_valid_input`, `assert_function_raises`,
+  `assert_exception_function`) rather than re-implementing raise/type/field
+  checking — the same category of bug fixed once in `simplibs-exception`
+  benefits this library automatically.
+* **Scope Boundary — What This Does NOT Do:**
+  This orchestrator only checks what is fully deterministic given the
+  supplied values. It does not (and should not) assert exact `problem` /
+  `how_to_fix` wording for specific invalid values — that is inherently
+  rule-specific and belongs in a small, focused test written alongside
+  the `assert_rule_contract` call, not folded into the generic contract
+  itself.
+"""
+
+# >>> new_asserts/simplibs-rules/testing/asserts/assert_rule_build_exception.py
+from typing import Any, Sequence
+from simplibs.exception import ValidationError
+from simplibs.exception.testing import assert_exception_function, maybe_subtest
+# Outers
+from ...base_class import Rule
+
+
+# noinspection PyUnresolvedReferences
+def assert_rule_build_exception(
+    subtests: Any,
+    rule: Rule,
+    invalid_values: list[Any],
+    *,
+    expected_error_name: str | Sequence[str | None] | None = None,
+    expected_exception_type: type[Exception] | Sequence[type[Exception] | None] | None = None,
+    sample_label: str = "target_var",
+    sample_context: str = "test_execution_context",
+    check_value: bool = True,
+    deep_check: bool = True,
+    verbose: bool = True,
+    intro: str = "",
+) -> None:
+    """Verify that rule.build_exception() constructs valid, raisable ValidationError cards.
+
+    Args:
+        subtests: The native pytest subtests fixture manager instance.
+        rule: The Rule instance under test.
+        invalid_values: Values expected to produce a diagnostic exception card.
+        expected_error_name: If provided, asserted against exc.error_name. Can be
+            a single string (applied to all values) or a sequence matching invalid_values
+            by index.
+        expected_exception_type: If provided, asserted against exc.exception. Can be
+            a single Exception class (applied to all values) or a sequence matching
+            invalid_values by index.
+        sample_label: The value_name passed into build_exception() for every check.
+        sample_context: The context passed into build_exception() for every check.
+        check_value: If True, asserts that exc.value strictly matches the raw invalid value.
+            Set to False for rules that modify/transform values before failure (e.g. Compose).
+        deep_check: If True, additionally verifies exc.expected / exc.problem /
+            exc.how_to_fix are non-empty diagnostic content.
+        verbose: Enables isolated pytest subtest tracking for each checked value.
+        intro: Optional prefix string added to generated subtest identity names.
+    """
+
+    def raising_wrapper(value: Any) -> None:
+        raise rule.build_exception(value, value_name=sample_label, context=sample_context)
+
+    for index, val in enumerate(invalid_values):
+        kwargs: dict[str, Any] = dict(
+            exception_type=ValidationError,
+            label=sample_label,
+            context=sample_context,
+            verbose=verbose,
+            intro=f"{intro}test_build_exception_#index_{index}_",
+            # Always True here: assert_exception_function only calls
+            # assert_exception_fields at all when deep_check is truthy, so this
+            # must stay True regardless of this function's own `deep_check` —
+            # otherwise label/value/context are never actually checked.
+            # See DESIGN_NOTES for the bug this fixes.
+            deep_check=True,
+        )
+
+        if check_value:
+            kwargs["value"] = val
+
+        # 1. Per-index evaluation of expected_error_name with sequence length guard
+        if expected_error_name is not None:
+            if isinstance(expected_error_name, Sequence) and not isinstance(expected_error_name, str):
+                if len(expected_error_name) != len(invalid_values):
+                    raise ValueError(
+                        "expected_error_name sequence must have the same length as invalid_values."
+                    )
+                current_error_name = expected_error_name[index]
+            else:
+                current_error_name = expected_error_name
+
+            if current_error_name is not None:
+                kwargs["error_name"] = current_error_name
+
+        # 2. Per-index evaluation of expected_exception_type with sequence length guard
+        if expected_exception_type is not None:
+            if (
+                isinstance(expected_exception_type, Sequence)
+                and not isinstance(expected_exception_type, type)
+            ):
+                if len(expected_exception_type) != len(invalid_values):
+                    raise ValueError(
+                        "expected_exception_type sequence must have the same length as invalid_values."
+                    )
+                current_exception_type = expected_exception_type[index]
+            else:
+                current_exception_type = expected_exception_type
+
+            if current_exception_type is not None:
+                kwargs["exception"] = current_exception_type
+
+        exc = assert_exception_function(
+            subtests,
+            raising_wrapper,
+            invalid_params=(val,),
+            **kwargs,
+        )
+
+        # Diagnostic-quality checks: verify the shape of rule-specific fields
+        # whose exact text is not known generically here (only assert_rule_contract's
+        # caller could know it, and even then only per rule, not per value).
+        # Gated on this function's own `deep_check`, independent of the always-True
+        # value passed to assert_exception_function above.
+        if deep_check:
+            with maybe_subtest(
+                subtests,
+                name=f"{intro}test_build_exception_diagnostics_#index_{index}",
+                verbose=verbose,
+            ):
+                assert isinstance(exc.expected, str) and len(exc.expected) > 0, (
+                    f"Expected exc.expected to be a non-empty str, got {exc.expected!r}."
+                )
+                assert isinstance(exc.problem, str) and len(exc.problem) > 0, (
+                    f"Expected exc.problem to be a non-empty str, got {exc.problem!r}."
+                )
+                assert isinstance(exc.how_to_fix, (str, tuple, list)) and len(exc.how_to_fix) > 0, (
+                    f"Expected exc.how_to_fix to be a non-empty str, tuple or list, got {exc.how_to_fix!r}."
+                )
+
+
+_DESIGN_NOTES = """
+# assert_rule_build_exception (Exception Card Contract Blade)
+
+## Purpose
+Verifies that `Rule.build_exception()` produces a well-formed, raisable
+`ValidationError` diagnostic card for every invalid value — reusing
+`simplibs-exception`'s own `assert_exception_function` rather than
+re-implementing raise/type/field checking here.
+
+---
+
+## 1. Execution Rationale & Toolkit Reuse
+
+* **Raising Wrapper:**
+  `build_exception()` *returns* an exception rather than raising it (by
+  contract — see `Rule`'s design notes: "the exception is only assembled
+  and returned"). `assert_exception_function` expects a callable that
+  *raises*, so this helper wraps the call in a small local
+  `raising_wrapper(value)` that raises whatever `build_exception` returns.
+* **Basic Metadata via `assert_exception_function`:**
+  Delegates the type check (`ValidationError`), and the `label`/`context`/
+  `value` echo-back checks, to `assert_exception_function`.
+* **Flexible Expected Fields (Scalar vs Sequence):**
+  `expected_error_name` and `expected_exception_type` support both single values
+  (applied uniformly across all `invalid_values`) and index-matched `Sequence`s
+  (for compound rules like `AllOf`/`AnyOf` where different invalid inputs trigger
+  different sub-rule failures).
+* **Value Echo Bypass (`check_value=False`):**
+  Rules that transform values before evaluating inner bounds (such as `Compose`)
+  will legitimately report the *transformed* value inside `exc.value` instead
+  of the raw input `val`. `check_value=False` omits passing `value` to the
+  underlying `assert_exception_function`, allowing transformation rules to pass
+  the card contract check without false failures.
+* **Shape-Only Diagnostic Check (`deep_check=True`):**
+  Independently verifies that `expected`, `problem`, and `how_to_fix` are
+  non-empty. `how_to_fix` is checked against `(str, tuple, list)` rather
+  than `tuple` alone, since built-in rules use either a single string
+  (`how_to_fix = "Provide ..."`) or a tuple of strings, depending on the
+  rule — asserting `tuple` only would false-fail on the majority of rules
+  in this library that pass a plain string. Each of the three checks has its own
+  message, because a bare `assert` in an installed package fails with an empty one.
+
+---
+
+## 2. Sequence Handling & Boundary Guards
+
+* **`str` and `type` Exclusion:**
+  Python's `str` implements `Sequence`, and custom exception classes (`type`)
+  may occasionally match sequence protocols. The checks explicitly exclude
+  `str` (`not isinstance(val, str)`) and `type` (`not isinstance(val, type)`) to
+  prevent strings from being iterated as character sequences or classes from being
+  misinterpreted as multi-item inputs.
+* **Fail-Fast Length Validation:**
+  When a sequence is provided for expected errors or types, its length must
+  strictly equal `len(invalid_values)`. An early `ValueError` is raised before
+  entering the subtest execution loop, avoiding confusing downstream `IndexError`
+  exceptions inside individual test checkpoints.
+
+---
+
+## 3. Fixed Bug: deep_check Was Silently Disabling All Field Checks
+
+An earlier revision passed `deep_check=False` straight through to the
+delegated `assert_exception_function` call, tying it to this function's
+own `deep_check` parameter's *false* branch. That was wrong:
+`assert_exception_function` only calls `assert_exception_fields` at all
+when its `deep_check` is truthy — passing `False` doesn't just skip the
+"deep" fields, it skips checking `label`, `value`, and `context` too,
+silently. The docstring claimed those were delegated and checked; in
+practice they never ran.
+
+Fixed by always passing `deep_check=True` to the delegated call (these are
+basic metadata checks, not "deep" ones), and using this function's own
+`deep_check` parameter only to gate the additional local shape-checks on
+`expected`/`problem`/`how_to_fix` below — which is what it was always
+meant to control.
+"""
+
+# >>> new_asserts/simplibs-rules/testing/asserts/assert_rule_validate.py
+from typing import Any
+from simplibs.exception.testing import assert_function_valid_input, assert_function_raises
+from simplibs.exception import ValidationError
+# Outers
+from ...base_class import Rule
+
+
+def assert_rule_validate(
+    subtests: Any,
+    rule: Rule,
+    valid_values: list[Any],
+    invalid_values: list[Any],
+    *,
+    verbose: bool = True,
+    intro: str = "",
+) -> None:
+    """Verify that rule.validate() behaves correctly across all operational modes.
+
+    Args:
+        subtests: The native pytest subtests fixture manager instance.
+        rule: The Rule instance under test.
+        valid_values: Values expected to pass validate() in both standard
+            and return_value=True modes.
+        invalid_values: Values expected to raise ValidationError in standard
+            mode, and to return False in return_bool=True mode.
+        verbose: Enables isolated pytest subtest tracking for each checked value.
+        intro: Optional prefix string added to generated subtest identity names.
+    """
+
+    def check_valid(value: Any) -> None:
+        assert rule.validate(value) is True, f"Expected validate({value!r}) to return True."
+        assert rule.validate(value, return_value=True) == value, (
+            f"Expected validate({value!r}, return_value=True) to return the original value."
+        )
+
+    def check_return_bool_false(value: Any) -> None:
+        assert rule.validate(value, return_bool=True) is False, (
+            f"Expected validate({value!r}, return_bool=True) to return False."
+        )
+
+    # 1. Positive checks (pass without exception, in both return modes)
+    for index, val in enumerate(valid_values):
+        assert_function_valid_input(
+            subtests,
+            check_valid,
+            valid_params=(val,),
+            verbose=verbose,
+            intro=f"{intro}test_validate_pass_#index_{index}_",
+        )
+
+    # 2. Negative checks (raise ValidationError in standard mode; return False in return_bool mode)
+    for index, val in enumerate(invalid_values):
+        assert_function_raises(
+            subtests,
+            rule.validate,
+            invalid_params=(val,),
+            exception_type=ValidationError,
+            verbose=verbose,
+            intro=f"{intro}test_validate_raises_#index_{index}_",
+        )
+        assert_function_valid_input(
+            subtests,
+            check_return_bool_false,
+            valid_params=(val,),
+            verbose=verbose,
+            intro=f"{intro}test_validate_return_bool_#index_{index}_",
+        )
+
+
+_DESIGN_NOTES = """
+# assert_rule_validate (validate() Mode Matrix Blade)
+
+## Purpose
+Verifies `Rule.validate()` across every operational mode it supports:
+default pass/raise, `return_value=True`, and `return_bool=True`. This is
+the method-level counterpart to the standalone `validate()` function.
+
+---
+
+## 1. Execution Rationale & Toolkit Reuse
+
+* **Delegated Assertion Blades:**
+  Rather than hand-rolling `maybe_subtest` + `pytest.raises` plumbing,
+  this helper wraps each mode check in a small local closure
+  (`check_valid`, `check_return_bool_false`) and drives them through
+  `simplibs.exception.testing`'s own `assert_function_valid_input` /
+  `assert_function_raises` blades. This keeps subtest naming, verbose
+  toggling, and failure reporting perfectly consistent with the rest of
+  the `simplibs` testing ecosystem, and avoids duplicating logic that is
+  already tested elsewhere.
+* **Positive Path Coverage:**
+  For every valid value, confirms both that `validate(val) is True` and
+  that `validate(val, return_value=True) == val` — a rule that silently
+  breaks value passthrough would otherwise go undetected by an `is_valid`
+  or `is True` check alone.
+* **Negative Path Coverage:**
+  For every invalid value, confirms `validate(val)` raises `ValidationError`
+  in standard mode, and confirms `validate(val, return_bool=True) is
+  False` — verifying the exception-suppression escape hatch works
+  independently of the raising path.
+
+* **Failure Messages:**
+  The closures carry their own assertion messages (value and mode). Plain `assert` statements in an
+  installed package are not rewritten by pytest, so a bare `assert` would fail with an empty message.
+
+---
+
+## 2. Scope Boundary
+
+This helper deliberately does not assert on the *content* of the raised
+`ValidationError` (label, problem, how_to_fix, ...) — that is the
+responsibility of `assert_rule_build_exception`, since `validate()` and
+`build_exception()` are guaranteed by contract to raise the same
+exception construction path.
+"""
+
+# >>> new_asserts/simplibs-serialize/testing/assert_round_trip.py
+import json
+from collections.abc import Callable
+from typing import Any
+from simplibs.exception.testing import maybe_subtest
+from simplibs.sentinels import UNSET
+# Outers
+from ..annotations import TargetType
+from ..logic.deserializer import deserialize
+from ..logic.json_io import from_json, to_json
+from ..logic.serializer import serialize
+
+
+def _name_of(target: Any) -> str:
+    """Readable name of an annotation: `Config`, `list[Point]`, `dict[str, int | None]`."""
+    if getattr(target, "__origin__", None) is None and hasattr(target, "__name__"):
+        return target.__name__
+    return repr(target)
+
+
+def assert_round_trip(
+    subtests: Any,
+    value: Any,
+    annotation: TargetType = None,
+    *,
+    strict: bool = True,
+    compare: Callable[[Any, Any], bool] | None = None,
+    check_json: bool = True,
+    verbose: bool = True,
+    intro: str = "",
+) -> None:
+    """Assert that a value survives the trip out and back, unchanged.
+
+    Four checks, each reported on its own through `subtests`:
+    `serialize` returns valid JSON-compatible data; it returns the same data twice;
+    `deserialize(serialize(value), annotation)` equals the value; and, unless
+    `check_json` is False, `from_json(to_json(value), annotation)` does too.
+
+    Args:
+        subtests: The pytest-subtests fixture. May be None when `verbose=False`.
+        value: The value to send out and back.
+        annotation: What to build on the way back. Defaults to `type(value)`;
+            give it for anything whose type is not the whole annotation
+            (`list[Point]`, `dict[str, int | None]`).
+        strict: As for `deserialize`.
+        compare: How to tell that the result equals the value. Defaults to `==`;
+            give one for a type without `__eq__`, or a `nan`.
+        check_json: If False, only the structure round trip is checked.
+        verbose: If True, each check is an isolated subtest; if False, the first
+            failed check raises immediately.
+        intro: Optional subtest-name prefix replacing the default `[annotation]`.
+
+    Example:
+        def test_config(subtests):
+            assert_round_trip(subtests, Config(port=8080, tags={"a", "b"}))
+            assert_round_trip(subtests, [Point(1, 2)], list[Point])
+    """
+
+    # 1. What to build, how to compare, and how to name the checks
+    target = type(value) if annotation is None else annotation
+    same = compare if compare is not None else (lambda left, right: left == right)
+    prefix = f"{intro} " if intro else f"[{_name_of(target)}] "
+
+    # 2. The way out must give plain, valid JSON data
+    data: Any = UNSET
+    with maybe_subtest(subtests, name=f"{prefix}serialize returns valid JSON-compatible data", verbose=verbose):
+        data = serialize(value)
+        json.dumps(data, allow_nan=False)
+    if data is UNSET:
+        return
+
+    # 3. The same value must always give the same data (sets, key order)
+    with maybe_subtest(subtests, name=f"{prefix}serialize returns the same data every time", verbose=verbose):
+        again = serialize(value)
+        assert again == data, f"two calls gave different data:\n{data!r}\n{again!r}"
+
+    # 4. The way back must give the value again
+    with maybe_subtest(subtests, name=f"{prefix}deserialize(serialize(value)) equals the value", verbose=verbose):
+        rebuilt = deserialize(data, target, strict=strict)
+        assert same(rebuilt, value), f"expected {value!r}, got {rebuilt!r}"
+
+    # 5. The same through JSON text
+    if check_json:
+        with maybe_subtest(subtests, name=f"{prefix}from_json(to_json(value)) equals the value", verbose=verbose):
+            rebuilt = from_json(to_json(value), target, strict=strict)
+            assert same(rebuilt, value), f"expected {value!r}, got {rebuilt!r}"
+
+
+_DESIGN_NOTES = """
+# assert_round_trip — Out and Back, Unchanged
+
+## Purpose
+The one property every serializable type must have, checked in one call. The
+tests of a project that registers its own types need it more than anything.
+
+## `subtests` First, Through `maybe_subtest`
+As in `assert_action` and `assert_pattern`: with `verbose=True` every check is
+reported separately, so one failing check does not hide the others. With
+`verbose=False` no subtest is created (`subtests` may then be `None`) and the
+first failed check raises at once.
+
+## Subtest Names
+Every name starts with `[annotation]` (`[Config]`, `[list[Point]]`), or with `intro`
+when it is given. Without it, two calls in one test (the example above) produced
+identical names and a failing report could not say which value failed.
+
+## What Each Check Catches
+* Valid JSON data: a handler that returns something `json.dumps` rejects. `json.dumps`
+  also accepts a tuple and an integer key (and writes them as a list and a string), so
+  the JSON round trip is the check that sees such a change.
+* Same data twice: a set or a mapping whose order depends on the run.
+* Structure round trip: a handler pair that does not invert each other.
+* JSON round trip: what only text can break (a key type, a float, a `bytes`).
+
+## `compare`
+`==` is the honest default. A type without `__eq__` (or one with a `nan`) needs
+its own idea of "the same", and the caller is the only one who knows it.
+
+## Stops Early
+If `serialize` itself fails, the later checks have no data to work with and are
+skipped; the first failure is the one to read.
+"""

@@ -10,3 +10,16 @@ MANUAL_CHECKS: Final[tuple[str, ...]] = (
     "No secret (token, recovery code, password) lies anywhere in the folder.",
 )
 """The points of the upload checklist ("Ready for upload", chapter 8 of the structure guide) that no tool can answer. The command prints them after every check, with or without findings."""
+
+
+_DESIGN_NOTES = """
+# MANUAL_CHECKS — What No Tool Can Answer
+
+## Purpose
+The points of the checklist "Ready for upload" (chapter 8 of the structure guide) that a check cannot decide: the real
+date, a green CI, the content of the wheel, a secret in the history. The command prints them after every check, so a
+clean result of the tool is never taken for the whole checklist.
+
+## When a Point Leaves
+A point is removed from here when a check starts to answer it.
+"""

@@ -27,7 +27,7 @@ def scaffold_library(
         What was made, overwritten and skipped.
 
     Raises:
-        GuideError: If the name of the folder is not valid, the templates are broken, or a path clashes with something on the disk.
+        GuideError: If the name of the folder is not valid, the templates are broken, a path clashes with something on the disk, or the disk refuses a write.
     """
 
     # 1. The folder is resolved, so that `.` has the name of the folder it stands for

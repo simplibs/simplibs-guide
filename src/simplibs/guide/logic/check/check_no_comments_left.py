@@ -26,7 +26,7 @@ _DESIGN_NOTES = """
 The templates of the README and the CHANGELOG hold guidance in comments and in `<…>` placeholders. They belong to
 the author's work, not to the released file.
 
-## What Counts as a Placeholder
-Angle brackets with a word or words inside, without a slash, an attribute or a known HTML tag (`<br>`, `<details>`, …).
-A bare `<b>` is read as the HTML tag, not as a placeholder.
+## What Counts as a Comment
+The start `<!--` of an HTML comment, wherever it stands in the two documents. The `<…>` placeholders are the business
+of `check_no_placeholders_left`.
 """

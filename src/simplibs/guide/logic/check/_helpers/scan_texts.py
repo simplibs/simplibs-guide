@@ -35,7 +35,21 @@ def scan_texts(
         matches = list(pattern.finditer(text))
         if matches:
             line = text.count("\n", 0, matches[0].start()) + 1
-            first = text.splitlines()[line - 1].strip()[:60]
+            first = text.split("\n")[line - 1].strip()[:60]
             findings.append(make_finding(check, path, f"{len(matches)} x {what}, the first on line {line}: {first!r}"))
 
     return findings
+
+
+_DESIGN_NOTES = """
+# scan_texts — One Finding per File
+
+## Purpose
+The searches for a token, a TODO, a comment and a placeholder differ only in the pattern, so they share this loop.
+One finding per file keeps the list short; it says how many matches there are and shows the first one.
+
+## The Line
+The line number is counted by the newline character, and the line that is shown is cut out by the same character.
+`splitlines` is not used: it also breaks at a form feed or a lone carriage return, and it would show another line
+than the one that was counted.
+"""

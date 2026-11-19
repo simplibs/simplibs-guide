@@ -16,7 +16,7 @@ ABOUT = "the whole content of files/ABOUT_SIMPLIBS.md.tmpl, unchanged"
 #       empty  = the target is an empty file and there is no source
 # status = "pending" (an optional key): the template is not written yet, and the generator skips the entry until the key is removed.
 # [[folder]] = a folder that the generator makes although no file of the manifest lies in it (git stores no empty folder).
-# Not listed on purpose: docs/tests/templates/conftest.py.tmpl is a menu of blocks to copy from, not a file every library has (see section_testing_setup.md); docs/structure/templates/scripts/patch.py.tmpl is not copied into a library (it is the template of the apply scripts that the assistant writes).
+# Not listed on purpose: docs/tests/templates/conftest.py.tmpl is a menu of blocks to copy from, not a file every library has (see section_testing_setup.md); docs/structure/templates/scripts/apply.py.tmpl is not copied into a library (it is the template of the apply scripts that the assistant writes).
 
 [[template]]
 source = "files/.gitignore.tmpl"

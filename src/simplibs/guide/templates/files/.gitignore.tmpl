@@ -15,10 +15,11 @@ __NEW__/
 *.pyo
 *.pyd
 
-# Build artifacts
-dist/
-build/
+# Build artifacts (`dist/` and `build/` only in the root: a library may have a package of that name)
+/dist/
+/build/
 *.egg-info/
+*.whl
 
 # Archives (the code zip made by the packing script; a zip that belongs to the library: comment this line out)
 *.zip

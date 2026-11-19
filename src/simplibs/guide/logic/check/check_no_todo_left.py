@@ -6,7 +6,7 @@ from .Finding import Finding
 def check_no_todo_left(
     texts: dict[str, str],
 ) -> list[Finding]:
-    """Check that no a `TODO(simplibs)` is left in any text file.
+    """Check that no `TODO(simplibs)` is left in any text file.
 
     Args:
         texts: The path and the text of every text file of the folder.

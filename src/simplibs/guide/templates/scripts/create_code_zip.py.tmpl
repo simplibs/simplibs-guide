@@ -8,9 +8,10 @@ from pathlib import Path
 # What a zip leaves out. It is the list of `.gitignore` (the one file every library has), written out here so that the
 # script is one file with no other file to read. A test of simplibs-guide keeps the two lists equal; `.git` is the one
 # addition: git keeps it, and a zip handed over must not carry the history.
-EXCLUDED_FOLDERS = frozenset({".git", ".venv", "venv", "__DOC__", "__NEW__", "__pycache__", "dist", "build", ".idea", ".pytest_cache", "htmlcov"})
+EXCLUDED_FOLDERS = frozenset({".git", ".venv", "venv", "__DOC__", "__NEW__", "__pycache__", ".idea", ".pytest_cache", "htmlcov"})
+EXCLUDED_ROOT_FOLDERS = frozenset({"dist", "build"})    # only in the root of the packed folder, like `/dist/` and `/build/` in `.gitignore`: a library may have a package of that name
 EXCLUDED_FOLDER_PATTERNS = ("*.egg-info",)
-EXCLUDED_FILE_PATTERNS = ("*.pyc", "*.pyo", "*.pyd", "*.zip", ".coverage", ".coverage.*", ".DS_Store", "Thumbs.db", ".env")
+EXCLUDED_FILE_PATTERNS = ("*.pyc", "*.pyo", "*.pyd", "*.zip", "*.whl", ".coverage", ".coverage.*", ".DS_Store", "Thumbs.db", ".env")
 EXCLUDED_ROOT_FILE_PATTERNS = ("_create_files*",)    # only in the root of the packed folder, like `/_create_files*` in `.gitignore`
 
 
@@ -22,8 +23,8 @@ def default_folder() -> Path:
     return here
 
 
-def is_excluded_folder(name: str) -> bool:
-    return name in EXCLUDED_FOLDERS or any(fnmatch.fnmatchcase(name, pattern) for pattern in EXCLUDED_FOLDER_PATTERNS)
+def is_excluded_folder(name: str, in_root: bool) -> bool:
+    return name in EXCLUDED_FOLDERS or (in_root and name in EXCLUDED_ROOT_FOLDERS) or any(fnmatch.fnmatchcase(name, pattern) for pattern in EXCLUDED_FOLDER_PATTERNS)
 
 
 def is_excluded_file(relative: Path) -> bool:
@@ -35,7 +36,7 @@ def collect(folder: Path) -> list[Path]:
     """The files to pack, relative to the folder, in a fixed order."""
     files: list[Path] = []
     for current, subfolders, names in os.walk(folder):
-        subfolders[:] = sorted(name for name in subfolders if not is_excluded_folder(name))
+        subfolders[:] = sorted(name for name in subfolders if not is_excluded_folder(name, Path(current) == folder))
         for name in sorted(names):
             relative = (Path(current) / name).relative_to(folder)
             if not is_excluded_file(relative):

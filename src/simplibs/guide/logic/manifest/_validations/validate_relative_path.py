@@ -1,4 +1,4 @@
-from pathlib import PurePosixPath
+from pathlib import PurePosixPath, PureWindowsPath
 # Inners
 from .raise_manifest_entry_error import raise_manifest_entry_error
 
@@ -16,17 +16,17 @@ def validate_relative_path(
         value: The value of the key.
 
     Raises:
-        GuideError: If the value is not a text, is empty, is absolute, has a backslash or leaves the folder with `..`.
+        GuideError: If the value is not a text, is empty, is absolute, has a drive, has a backslash or leaves the folder with `..`.
     """
 
     # 1. A text that is not empty
     if not isinstance(value, str) or not value:
         raise_manifest_entry_error(entry_label, f"`{key}` is missing or is not a text", f"`{key}` is a path written with `/`")
 
-    # 2. Relative, with `/`, and inside the folder
+    # 2. Relative, with `/`, without a drive, and inside the folder
     path = PurePosixPath(value)
-    if path.is_absolute() or "\\" in value or ".." in path.parts:
-        raise_manifest_entry_error(entry_label, f"`{key}` is not a relative path inside its folder", f"`{key}` is a relative path written with `/`, without `..`")
+    if path.is_absolute() or PureWindowsPath(value).drive or "\\" in value or ".." in path.parts:
+        raise_manifest_entry_error(entry_label, f"`{key}` is not a relative path inside its folder", f"`{key}` is a relative path written with `/`, without `..` or a drive like `C:`")
 
 
 _DESIGN_NOTES = """
@@ -35,4 +35,8 @@ _DESIGN_NOTES = """
 ## Purpose
 The targets are written into a library folder and the sources are read from the templates. A path that is absolute
 or climbs out with `..` would write or read somewhere else, so it is stopped at the manifest.
+
+## The Drive
+`PurePosixPath` takes `C:/x` and `C:x` for relative paths, though on Windows they leave the folder. The drive is what
+`PureWindowsPath` reads before the first slash, so a path that has one is refused too.
 """

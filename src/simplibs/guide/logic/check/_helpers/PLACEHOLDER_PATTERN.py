@@ -7,3 +7,16 @@ PLACEHOLDER_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"[A-Za-z][A-Za-z0-9 _.\-]*>"
 )
 """A `<PLACEHOLDER>`: a word or words in angle brackets, without a slash, an attribute or a known HTML tag. A link in angle brackets (`<https://…>`) has characters that this pattern does not allow."""
+
+
+_DESIGN_NOTES = """
+# PLACEHOLDER_PATTERN — a Word in Angle Brackets
+
+## Purpose
+The templates mark the places the author fills with `<a word or words>`. The pattern takes angle brackets around
+words, and refuses a slash, an attribute and the HTML tags that a README really uses (`<br>`, `<details>`, …).
+
+## The Price
+A tag that is not on the list is taken for a placeholder. The finding then asks the author to look; the tool has no
+way to be told that something is meant.
+"""
