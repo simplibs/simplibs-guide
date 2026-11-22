@@ -1,0 +1,24 @@
+from .ArchiveReport import ArchiveReport
+from .archive_folder import archive_folder
+
+
+_DESIGN_NOTES = """
+# Archive Sub-Package
+
+## Purpose
+Packs a folder into a zip, without what git leaves out: the same work as the script `__DOC__/_tools/_create_code_zip.py`, so that it can also be
+asked for on the command line, `simplibs-guide zip <folder>`. It reads the folder and writes the one zip; it changes nothing else.
+
+## Internal Components Registry
+
+| Component         | Type     | Description                                                                   |
+| :---------------- | :------- | :---------------------------------------------------------------------------- |
+| `ArchiveReport`   | Type     | What was done: the folder, the zip, the packed paths, whether it was written. |
+| `archive_folder`  | Function | Collects the files of a folder and writes them into a zip, or only lists them. |
+| `_helpers`        | Folder   | The lists of what is left out and the walk through the folder; not exported.  |
+| `_validations`    | Folder   | The checks of the folder and of the zip and the errors they raise; not exported. |
+
+## Layering & Design
+- The lists of what is left out are the lists of the script template `scripts/create_code_zip.py.tmpl`, written out again here, because the
+  script is one file with no import and this folder is code of the library. A test keeps the two equal; when one list changes, the other changes with it.
+"""

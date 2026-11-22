@@ -15,7 +15,7 @@ def plan_scaffold(
     """Build the plan of a new library: its folders and the content of its files.
 
     Args:
-        folder_name: The name of the library folder, `simplibs-<n>`.
+        folder_name: The name of the library folder, `simplibs-<name>`.
         year: The year for the token `YEAR`.
         templates_root: The folder with `MANIFEST.toml` and the templates; `None` for those of the installed package.
 

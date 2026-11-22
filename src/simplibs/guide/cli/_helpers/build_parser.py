@@ -1,7 +1,9 @@
 import argparse
 # Inners
 from .run_check_command import run_check_command
+from .run_create_files_command import run_create_files_command
 from .run_new_command import run_new_command
+from .run_zip_command import run_zip_command
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -41,6 +43,36 @@ def build_parser() -> argparse.ArgumentParser:
     )
     check.add_argument("folder", nargs="?", default=".", help="the folder of the library (default: the current folder)")
     check.set_defaults(handler=run_check_command)
+
+    # 4. `zip`: a folder packed into a zip, without what git leaves out
+    zip_command = commands.add_parser(
+        "zip",
+        help="pack a folder into a zip, without what git leaves out",
+        description=(
+            "Pack a folder into a zip, without what git leaves out. The paths in the zip start in the folder itself. "
+            "The zip is named after the folder and put in the current folder, unless --output says another one."
+        ),
+    )
+    zip_command.add_argument("folder", nargs="?", default=".", help="the folder to pack (default: the current folder)")
+    zip_command.add_argument("-o", "--output", help="the zip to write (default: <folder name>.zip in the current folder)")
+    zip_command.add_argument("--dry-run", action="store_true", help="only list the files; write nothing")
+    zip_command.set_defaults(handler=run_zip_command)
+
+    # 5. `create-files`: the files of a batch, made in a folder
+    create_files_command = commands.add_parser(
+        "create-files",
+        help="make the files of a batch: one text, the files split by lines `# >>> path`",
+        description=(
+            "Make the files of a batch: one text in which every file starts with a line `# >>> relative/path`. "
+            "Files that exist are written again; --dry-run shows which. Without a batch the file "
+            "_create_files_batch.txt in the folder is used."
+        ),
+    )
+    create_files_command.add_argument("batch", nargs="?", help="the batch file (default: _create_files_batch.txt in the folder)")
+    create_files_command.add_argument("-C", "--folder", default=".", help="the folder the files are made in (default: the current folder)")
+    create_files_command.add_argument("--only", action="append", metavar="FOLDER", help="allow only paths that start with this folder; repeat for more")
+    create_files_command.add_argument("--dry-run", action="store_true", help="only list what would be created or overwritten; write nothing")
+    create_files_command.set_defaults(handler=run_create_files_command)
 
     return parser
 

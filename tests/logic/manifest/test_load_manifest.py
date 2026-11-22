@@ -107,6 +107,10 @@ def test_without_a_root_the_templates_of_the_installed_package_are_read() -> Non
     assert load_manifest() == load_manifest(find_templates_root())
 
 
+def test_the_manifest_of_the_package_lists_the_five_tokens_of_the_system() -> None:
+    assert sorted(load_manifest()["tokens"]) == sorted(["NAME", "IMPORT", "UPPER", "YEAR", "ABOUT"])
+
+
 def test_a_missing_manifest_is_refused(make_templates: Callable[..., Path]) -> None:
     root = make_templates()
 

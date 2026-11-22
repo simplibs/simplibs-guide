@@ -63,6 +63,8 @@ def test_an_html_tag_and_what_is_not_a_word_in_brackets_is_not_a_placeholder(tex
 KNOWN_TAGS = [
     "br", "hr", "p", "b", "i", "u", "em", "strong", "code", "pre", "kbd", "sub", "sup",
     "details", "summary", "div", "span", "center", "img", "table", "tr", "td", "th",
+    "thead", "tbody", "tfoot", "ul", "ol", "li", "dl", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6",
+    "small", "del", "ins", "blockquote",
 ]
 
 
@@ -76,3 +78,8 @@ def test_every_known_html_tag_is_left_alone_with_and_without_something_after_it(
 @pytest.mark.parametrize("tag", KNOWN_TAGS)
 def test_a_word_that_only_begins_like_a_known_tag_is_a_placeholder(tag: str) -> None:
     assert PLACEHOLDER_PATTERN.search(f"<{tag}x>") is not None
+
+
+@pytest.mark.parametrize("word", ["a", "s", "q", "source", "caption", "cite", "mark", "figure"])
+def test_a_tag_that_is_also_a_word_for_a_placeholder_is_not_on_the_list(word: str) -> None:
+    assert PLACEHOLDER_PATTERN.search(f"<{word}>") is not None

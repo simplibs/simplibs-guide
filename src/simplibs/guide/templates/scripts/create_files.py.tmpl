@@ -42,7 +42,8 @@ def plan(text: str) -> list[tuple[Path, str]]:
 
 def create_files(batch: str, dry_run: bool) -> None:
     root = Path(__file__).resolve().parent
-    planned = plan((root / batch).read_text(encoding="utf-8"))
+    # `utf-8-sig` drops the BOM that some editors write at the start; with it the first marker would not stand at the start of a line
+    planned = plan((root / batch).read_text(encoding="utf-8-sig"))
 
     for relative_path, content in planned:
         destination = root / relative_path

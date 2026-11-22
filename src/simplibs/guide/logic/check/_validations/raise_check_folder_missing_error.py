@@ -21,7 +21,7 @@ def raise_check_folder_missing_error(
         error_name="GUIDE_CHECK_FOLDER_MISSING_ERROR",
         what="The folder to check does not exist or is not a folder.",
         value=str(folder),
-        expected="the folder of a library, `simplibs-<n>`",
+        expected="the folder of a library, `simplibs-<name>`",
         how_to_fix=(
             "Give the path of the folder of the library: `simplibs-guide check <folder>`.",
             "Or run the command inside that folder, without an argument.",

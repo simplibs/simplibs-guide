@@ -2,9 +2,12 @@
 .venv/
 venv/
 
-# Internal documentation
+# Internal documentation and scratch folders (never committed)
 __DOC__/
 __NEW__/
+
+# The unpacking script and its batch (working files in the root, never committed)
+/_create_files*
 
 # Python cache
 **/__pycache__/
@@ -12,10 +15,14 @@ __NEW__/
 *.pyo
 *.pyd
 
-# Build artifacts
-dist/
-build/
+# Build artifacts (`dist/` and `build/` only in the root: a library may have a package of that name)
+/dist/
+/build/
 *.egg-info/
+*.whl
+
+# Archives (the code zip made by the packing script; a zip that belongs to the library: comment this line out)
+*.zip
 
 # PyCharm
 .idea/
@@ -25,6 +32,7 @@ build/
 
 # Coverage
 .coverage
+.coverage.*
 htmlcov/
 
 # OS specific
