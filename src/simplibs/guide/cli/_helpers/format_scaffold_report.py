@@ -28,8 +28,10 @@ def format_scaffold_report(
     for label, key in zip(labels, ("folders", "created", "overwritten", "skipped")):
         lines.extend(f"  {label:<20}{path}" for path in report[key])
 
-    # 3. The counts
-    counts = f"{len(report['created'])} files created, {len(report['overwritten'])} overwritten, {len(report['skipped'])} skipped"
+    # 3. The counts ("1 file created", "2 files created")
+    made = len(report["created"])
+    files = "1 file" if made == 1 else f"{made} files"
+    counts = f"{files} created, {len(report['overwritten'])} overwritten, {len(report['skipped'])} skipped"
     lines.append(("Dry run, nothing was written: " if dry_run else "Done: ") + counts + ".")
 
     return lines

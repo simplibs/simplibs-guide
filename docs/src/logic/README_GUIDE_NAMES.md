@@ -14,7 +14,7 @@ derive_name_tokens("simplibs-extractor-html")
 # -> {'NAME': 'extractor-html', 'IMPORT': 'extractor_html', 'UPPER': 'EXTRACTOR_HTML'}
 ```
 
-The result is the set of tokens that the [scaffold](@@A:scaffold@@) pours into the templates (`NAME`, `IMPORT` and
+The result is the set of tokens that the [scaffold](README_GUIDE_SCAFFOLD.md) pours into the templates (`NAME`, `IMPORT` and
 `UPPER`, each written between two `@@` signs in a template).
 
 ## A note on where the name comes from
@@ -38,7 +38,7 @@ This package only applies them and does not repeat the reasons.
 * [Why it is built this way](#why-it-is-built-this-way)
 * [Errors of this package](#errors-of-this-package)
 
-[⬅️ Back to main README](../../../README.md#@@A:names@@)
+[⬅️ Back to main README](../../../README.md#-logicnames--the-shapes-of-a-name)
 
 ---
 
@@ -54,9 +54,9 @@ Turns the name of a library folder into the three shapes of its name.
   hyphens turned into underscores, and that in upper case.
 
 **Raises:**
-* `GuideError` (`GUIDE_MISSING_PREFIX_ERROR`): The value is not a text, or does not start with `simplibs-`.
-* `GuideError` (`GUIDE_INVALID_NAME_ERROR`): The part after the prefix breaks the rules of the name.
-* `GuideError` (`GUIDE_KEYWORD_NAME_ERROR`): The import name is a Python keyword.
+* `GuideError` (`GUIDE_NAMES_MISSING_PREFIX_ERROR`): The value is not a text, or does not start with `simplibs-`.
+* `GuideError` (`GUIDE_NAMES_INVALID_NAME_ERROR`): The part after the prefix breaks the rules of the name.
+* `GuideError` (`GUIDE_NAMES_KEYWORD_NAME_ERROR`): The import name is a Python keyword.
 
 **Example usage:**
 ```python
@@ -138,16 +138,16 @@ The two constants it uses:
 
 ### Errors of this package
 
-Every error is a [`GuideError`](@@A:errors@@); the name starts with `GUIDE_`.
+Every error is a [`GuideError`](../README_GUIDE_EXCEPTIONS.md); the name starts with `GUIDE_`.
 
 | Error name | Raised by | When |
 |---|---|---|
-| `GUIDE_MISSING_PREFIX_ERROR` | `derive_name_tokens` | the value is not a text, or does not start with `simplibs-` |
-| `GUIDE_INVALID_NAME_ERROR` | `derive_name_tokens` | the part after the prefix is empty or breaks the rules of the name |
-| `GUIDE_KEYWORD_NAME_ERROR` | `derive_name_tokens` | the import name is a Python keyword |
+| `GUIDE_NAMES_MISSING_PREFIX_ERROR` | `derive_name_tokens` | the value is not a text, or does not start with `simplibs-` |
+| `GUIDE_NAMES_INVALID_NAME_ERROR` | `derive_name_tokens` | the part after the prefix is empty or breaks the rules of the name |
+| `GUIDE_NAMES_KEYWORD_NAME_ERROR` | `derive_name_tokens` | the import name is a Python keyword |
 
 [▲ Back to top](#-table-of-contents)
 
 ---
 
-[⬅️ Back to main README](../../../README.md#@@A:names@@)
+[⬅️ Back to main README](../../../README.md#-logicnames--the-shapes-of-a-name)

@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from simplibs.guide.errors import GuideError
+from simplibs.guide.exceptions import GuideError
 from simplibs.guide.logic.scaffold import scaffold_library
 
 
@@ -103,7 +103,7 @@ def test_a_name_that_is_not_valid_stops_before_anything_is_made(tmp_path: Path, 
     with pytest.raises(GuideError) as caught:
         scaffold_library(folder, year=2026, templates_root=small_templates)
 
-    assert caught.value.error_name == "GUIDE_MISSING_PREFIX_ERROR"
+    assert caught.value.error_name == "GUIDE_NAMES_MISSING_PREFIX_ERROR"
     assert not folder.exists()
 
 
@@ -114,7 +114,7 @@ def test_a_folder_of_the_library_that_is_a_file_is_refused(tmp_path: Path, small
     with pytest.raises(GuideError) as caught:
         scaffold_library(folder, year=2026, templates_root=small_templates)
 
-    assert caught.value.error_name == "GUIDE_TARGET_CONFLICT_ERROR"
+    assert caught.value.error_name == "GUIDE_SCAFFOLD_TARGET_CONFLICT_ERROR"
 
 
 def test_everything_after_the_folder_is_keyword_only(tmp_path: Path, small_templates: Path) -> None:

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from simplibs.guide.cli import run_cli
-from simplibs.guide.errors import GuideError
+from simplibs.guide.exceptions import GuideError
 
 
 run_cli_module = importlib.import_module("simplibs.guide.cli.run_cli")
@@ -137,6 +137,26 @@ def test_ctrl_c_is_cancelled_with_the_code_130(monkeypatch: pytest.MonkeyPatch, 
     assert captured.err == "Cancelled.\n"
 
 
+def test_a_pipe_closed_by_the_reader_is_the_code_1_and_the_output_is_silenced(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    handlers_raising(monkeypatch, BrokenPipeError())
+    silenced: list[bool] = []
+    monkeypatch.setattr(run_cli_module, "silence_closed_stdout", lambda: silenced.append(True))
+
+    assert run_cli(["check"]) == 1
+
+    captured = capsys.readouterr()
+    assert (captured.out, captured.err) == ("", "")
+    assert silenced == [True]
+
+
+def test_a_closed_pipe_is_survived_when_the_output_cannot_be_redirected(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    # The captured output has no file number, so the real silencing finds nothing to redirect and the output of the test run stays what it is.
+    handlers_raising(monkeypatch, BrokenPipeError())
+
+    assert run_cli(["check"]) == 1
+    assert capsys.readouterr().err == ""
+
+
 def test_any_other_error_is_not_hidden(monkeypatch: pytest.MonkeyPatch) -> None:
     handlers_raising(monkeypatch, RuntimeError("a bug"))
 
@@ -175,5 +195,5 @@ def test_with_the_real_new_a_bad_name_is_a_card_the_code_1_and_nothing_is_made(t
 
     assert run_cli(["new", str(folder), "--yes"]) == 1
 
-    assert capsys.readouterr().err.startswith("GUIDE_MISSING_PREFIX_ERROR: ")
+    assert capsys.readouterr().err.startswith("GUIDE_NAMES_MISSING_PREFIX_ERROR: ")
     assert not folder.exists()

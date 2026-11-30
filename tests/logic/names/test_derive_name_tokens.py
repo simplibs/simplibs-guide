@@ -1,6 +1,6 @@
 import pytest
 
-from simplibs.guide.errors import GuideError
+from simplibs.guide.exceptions import GuideError
 from simplibs.guide.logic.names import derive_name_tokens
 
 
@@ -91,7 +91,7 @@ def test_a_folder_without_the_prefix_is_refused(folder: object) -> None:
     with pytest.raises(GuideError) as caught:
         derive_name_tokens(folder)  # type: ignore[arg-type]
 
-    assert caught.value.error_name == "GUIDE_MISSING_PREFIX_ERROR"
+    assert caught.value.error_name == "GUIDE_NAMES_MISSING_PREFIX_ERROR"
 
 
 @pytest.mark.parametrize("folder", INVALID_NAME)
@@ -99,7 +99,7 @@ def test_a_name_that_breaks_the_rules_of_the_name_is_refused(folder: str) -> Non
     with pytest.raises(GuideError) as caught:
         derive_name_tokens(folder)
 
-    assert caught.value.error_name == "GUIDE_INVALID_NAME_ERROR"
+    assert caught.value.error_name == "GUIDE_NAMES_INVALID_NAME_ERROR"
 
 
 @pytest.mark.parametrize("folder", KEYWORD_NAME)
@@ -107,11 +107,11 @@ def test_a_name_that_is_a_python_keyword_is_refused(folder: str) -> None:
     with pytest.raises(GuideError) as caught:
         derive_name_tokens(folder)
 
-    assert caught.value.error_name == "GUIDE_KEYWORD_NAME_ERROR"
+    assert caught.value.error_name == "GUIDE_NAMES_KEYWORD_NAME_ERROR"
 
 
 def test_a_name_that_breaks_the_prefix_and_the_shape_is_reported_for_the_prefix() -> None:
     with pytest.raises(GuideError) as caught:
         derive_name_tokens("Simplibs-A_B")
 
-    assert caught.value.error_name == "GUIDE_MISSING_PREFIX_ERROR"
+    assert caught.value.error_name == "GUIDE_NAMES_MISSING_PREFIX_ERROR"

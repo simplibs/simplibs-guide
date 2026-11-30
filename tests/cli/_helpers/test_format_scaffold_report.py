@@ -60,10 +60,22 @@ def test_the_folders_are_not_in_the_counts() -> None:
     assert format_scaffold_report(report, dry_run=False)[-1] == "Done: 0 files created, 0 overwritten, 0 skipped."
 
 
-def test_one_file_is_counted_with_the_same_word_as_many() -> None:
+def test_one_file_is_counted_as_one_file() -> None:
     report: ScaffoldReport = {**EMPTY, "created": ["a"]}
 
-    assert format_scaffold_report(report, dry_run=False)[-1] == "Done: 1 files created, 0 overwritten, 0 skipped."
+    assert format_scaffold_report(report, dry_run=False)[-1] == "Done: 1 file created, 0 overwritten, 0 skipped."
+
+
+def test_one_file_is_counted_as_one_file_in_a_preview_too() -> None:
+    report: ScaffoldReport = {**EMPTY, "created": ["a"]}
+
+    assert format_scaffold_report(report, dry_run=True)[-1] == "Dry run, nothing was written: 1 file created, 0 overwritten, 0 skipped."
+
+
+def test_several_files_are_counted_in_the_plural() -> None:
+    report: ScaffoldReport = {**EMPTY, "created": ["a", "b"], "overwritten": ["c"]}
+
+    assert format_scaffold_report(report, dry_run=False)[-1] == "Done: 2 files created, 1 overwritten, 0 skipped."
 
 
 def test_dry_run_is_keyword_only() -> None:

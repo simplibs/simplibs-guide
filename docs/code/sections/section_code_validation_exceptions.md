@@ -294,7 +294,7 @@ Usually `UPPER_SNAKE_CASE`, such as `PARAM_NOT_TYPE_ERROR`. The name is a code, 
 unchanged in `to_dict()` and `to_json()`, it goes into the `key=value` line of the `LOG` mode as one token, and
 it is easy to find with a search. If a reader prefers spaces, the display may show `_` as a space.
 
-A prefix with the name of the library is free; the guide does not ask for one. Keyword arguments of the call
+A name carries the prefix of its library (`UPPER` of [chapter 2 of the structure guide](../../structure/README_GUIDE_STRUCTURE.md#2-names-one-name-three-shapes), or a shorter one that the library chooses once), then the domain of the code that raises it, then what happened, and ends with `_ERROR`: `GUIDE_NAMES_INVALID_NAME_ERROR`. Keyword arguments of the call
 have no spaces around `=` (`error_name="..."`), as in PEP 8.
 
 *When not:* a name that has to match an outside code (a standard, a status) may keep the form of that code.

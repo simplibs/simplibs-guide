@@ -1,0 +1,228 @@
+import argparse
+import ast
+import fnmatch
+import io
+import os
+import re
+import tokenize
+from pathlib import Path
+
+
+# What is left out: the lists of the zip script, which are the list of `.gitignore` written out here so that the script is one file with no other
+# file to read. A test of simplibs-guide keeps all of them equal; `.git` is the one addition: git keeps it, and a batch handed over must not carry the history.
+EXCLUDED_FOLDERS = frozenset({".git", ".venv", "venv", "_old", "__pycache__", ".idea", ".pytest_cache", ".mypy_cache", ".ruff_cache", "htmlcov", "node_modules"})
+EXCLUDED_ROOT_FOLDERS = frozenset({"dist", "build", "__DOC__"})    # only in the root of the packed folder, like `/dist/`, `/build/` and `/__DOC__/` in `.gitignore`: a library may have a package of that name
+EXCLUDED_FOLDER_PATTERNS = ("*.egg-info",)
+EXCLUDED_FILE_PATTERNS = ("*.pyc", "*.pyo", "*.pyd", "*.zip", "*.whl", ".coverage", ".coverage.*", ".DS_Store", "Thumbs.db", ".env")
+EXCLUDED_ROOT_FILES = frozenset({"_create_files.py", "_create_files_test.txt", "_create_code_zip.py", "_fix_line_endings.py", "_create_batch.py", "_create_bare_batch.py"})    # only in the root of the packed folder, by the whole name, like `/_create_files.py` and the others in `.gitignore`: the tools of `__DOC__/_tools/` when they are copied into the root
+EXCLUDED_ROOT_FILE_PATTERNS = ("*_batch.txt",)    # only in the root of the packed folder, like `/*_batch.txt` in `.gitignore`: the batches the tools make, named after the folder
+
+# The line that starts a file in a batch (the same as in simplibs-guide). A file that has such a line would be split wrongly, so it is left out.
+MARKER = re.compile(r"^# >>> (.+?)[ \t]*$", re.MULTILINE)
+NOT_TEXT_REASON = "not UTF-8 text"
+NOT_PYTHON_REASON = "not valid Python"
+MARKER_LINE_REASON = "has a line that starts with `# >>> `"
+
+
+def default_folder() -> Path:
+    """The folder this script packs: the one it lies in, or the library when it lies in `__DOC__/_tools/`."""
+    here = Path(__file__).resolve().parent
+    if here.name == "_tools" and here.parent.name == "__DOC__":
+        return here.parent.parent
+    return here
+
+
+def is_excluded_folder(name: str, in_root: bool) -> bool:
+    return name in EXCLUDED_FOLDERS or (in_root and name in EXCLUDED_ROOT_FOLDERS) or any(fnmatch.fnmatchcase(name, pattern) for pattern in EXCLUDED_FOLDER_PATTERNS)
+
+
+def is_excluded_file(relative: Path) -> bool:
+    in_root = len(relative.parts) == 1
+    if in_root and relative.name in EXCLUDED_ROOT_FILES:
+        return True
+    patterns = EXCLUDED_FILE_PATTERNS + (EXCLUDED_ROOT_FILE_PATTERNS if in_root else ())
+    return any(fnmatch.fnmatchcase(relative.name, pattern) for pattern in patterns)
+
+
+def collect(folder: Path) -> list[Path]:
+    """The files to pack, relative to the folder, in a fixed order."""
+    files: list[Path] = []
+    for current, subfolders, names in os.walk(folder):
+        subfolders[:] = sorted(name for name in subfolders if not is_excluded_folder(name, Path(current) == folder))
+        for name in sorted(names):
+            relative = (Path(current) / name).relative_to(folder)
+            if not is_excluded_file(relative):
+                files.append(relative)
+    return files
+
+
+def read_text(path: Path) -> str | None:
+    """The text of a file with LF as the line end, or `None` when it is binary, not UTF-8 or cannot be read."""
+    try:
+        data = path.read_bytes()
+        if b"\0" in data:
+            return None
+        return data.decode("utf-8").replace("\r\n", "\n")
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def make_block(name: str, text: str) -> str:
+    """The marker line, one empty line, and the code; only the marker line when nothing is left."""
+    content = text.strip("\n")
+    return f"# >>> {name}\n\n{content}\n" if content else f"# >>> {name}\n"
+
+
+def find_comment_lines(text: str) -> set[int]:
+    """The lines that hold nothing but a comment (the tokenizer says what a comment is, so a `#` inside a string is not one)."""
+    lines = text.split("\n")
+    rows: set[int] = set()
+    for token in tokenize.generate_tokens(io.StringIO(text).readline):
+        if token.type == tokenize.COMMENT:
+            row, column = token.start
+            if not lines[row - 1][:column].strip():
+                rows.add(row)
+    return rows
+
+
+def find_python_docstrings(tree: ast.Module) -> list[tuple[ast.Expr, bool]]:
+    """The docstrings of a module, its classes and its functions, each with whether it is the only statement of a class or function."""
+    found: list[tuple[ast.Expr, bool]] = []
+    for owner in ast.walk(tree):
+        if not isinstance(owner, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) or not owner.body:
+            continue
+        first = owner.body[0]
+        if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
+            found.append((first, len(owner.body) == 1 and not isinstance(owner, ast.Module)))
+    return found
+
+
+def find_string_lines(tree: ast.Module) -> set[int]:
+    """The lines inside a string that runs over several lines: an empty line there belongs to the string and stays."""
+    rows: set[int] = set()
+    for node in ast.walk(tree):
+        is_string = isinstance(node, ast.JoinedStr) or (isinstance(node, ast.Constant) and isinstance(node.value, (str, bytes)))
+        if is_string and node.end_lineno is not None and node.end_lineno > node.lineno:
+            rows.update(range(node.lineno + 1, node.end_lineno + 1))
+    return rows
+
+
+def layout_python_code(rows: list[tuple[int, str]], protected: set[int], tree: ast.Module) -> list[str]:
+    """No empty line, except one after the imports and one before each function or class of the top level (never at the start)."""
+
+    def start(node: ast.stmt) -> int:
+        return min([node.lineno, *(decorator.lineno for decorator in getattr(node, "decorator_list", []))])
+
+    kept = {row for row, _ in rows}
+    nodes = [node for node in tree.body if start(node) in kept]
+    breaks: set[int] = set()
+    imports = 0
+    while imports < len(nodes) and isinstance(nodes[imports], (ast.Import, ast.ImportFrom)):
+        imports += 1
+    if 0 < imports < len(nodes):
+        breaks.add(start(nodes[imports]))
+    for position, node in enumerate(nodes):
+        if position > 0 and isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            breaks.add(start(node))
+
+    laid_out: list[str] = []
+    for row, line in rows:
+        if not line.strip() and row not in protected:
+            continue
+        if row in breaks and laid_out:
+            laid_out.append("")
+        laid_out.append(line)
+    return laid_out
+
+
+def strip_python_source(text: str) -> str:
+    """The code without its comment lines, docstrings and the block `_DESIGN_NOTES`; raises `ValueError` for text that is not Python."""
+    text = text.removeprefix("\ufeff")    # a BOM at the start is not code to read
+    try:
+        tree = ast.parse(text)
+        comment_rows = find_comment_lines(text)
+    except (SyntaxError, tokenize.TokenError) as error:
+        raise ValueError(str(error)) from error
+
+    lines = text.split("\n")
+    dropped: set[int] = set(comment_rows)
+    replaced: dict[int, str] = {}
+
+    # A docstring goes; where it was the only statement, or shares its line with code, `...` stands in its place
+    for expression, only_statement in find_python_docstrings(tree):
+        first, last = expression.lineno, expression.end_lineno or expression.lineno
+        before = lines[first - 1].encode("utf-8")[: expression.col_offset].decode("utf-8")
+        after = lines[last - 1].encode("utf-8")[expression.end_col_offset or 0 :].decode("utf-8")
+        dropped.update(range(first, last + 1))
+        # Code before it, or code after it on its line (behind a `;`): the line stays and the dots stand in its place; a comment after it is no code
+        shares_line = bool(before.strip()) or (bool(after.strip()) and not after.lstrip().startswith("#"))
+        if shares_line or only_statement:
+            replaced[first] = f"{before}...{after}"
+            dropped.discard(first)
+
+    # The block `_DESIGN_NOTES = """..."""` goes whole
+    for node in tree.body:
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+        if any(isinstance(target, ast.Name) and target.id == "_DESIGN_NOTES" for target in targets):
+            dropped.update(range(node.lineno, (node.end_lineno or node.lineno) + 1))
+
+    rows = [(row, replaced.get(row, line)) for row, line in enumerate(lines, 1) if row not in dropped]
+    return "\n".join(layout_python_code(rows, find_string_lines(tree), tree))
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Pack the `.py` files of a folder into one batch, each stripped of its comment lines, docstrings and `_DESIGN_NOTES`: every file under a line `# >>> relative/path`, without what git leaves out. A file that has a line starting with the marker is left out and listed. The text is for reading (for example by an AI), not for making files from; files that cannot be parsed are left out and listed.")
+    parser.add_argument("folder", nargs="?", type=Path, help="the folder to pack (default: the folder of this script, or the library when the script lies in __DOC__/_tools)")
+    parser.add_argument("-o", "--output", type=Path, help="the batch to write (default: <folder name>_bare_batch.txt next to this script)")
+    parser.add_argument("--dry-run", action="store_true", help="list the files, write nothing")
+    arguments = parser.parse_args()
+
+    folder = (arguments.folder or default_folder()).resolve()
+    if not folder.is_dir():
+        parser.error(f"not a folder: {folder}")
+    output = (arguments.output or Path(__file__).resolve().parent / f"{folder.name}_bare_batch.txt").resolve()
+    if output.is_dir():
+        parser.error(f"the batch must be a file, not a folder: {output}")
+
+    blocks: list[str] = []
+    packed: list[str] = []
+    left_out: list[str] = []
+    for path in collect(folder):
+        if (folder / path).resolve() == output:
+            continue
+        if path.suffix != ".py":
+            continue
+        name = path.as_posix()
+        text = read_text(folder / path)
+        if text is None:
+            left_out.append(f"Left out: {name} ({NOT_TEXT_REASON})")
+            continue
+        try:
+            text = strip_python_source(text)
+        except ValueError:
+            left_out.append(f"Left out: {name} ({NOT_PYTHON_REASON})")
+            continue
+        if MARKER.search(text):
+            left_out.append(f"Left out: {name} ({MARKER_LINE_REASON})")
+            continue
+        packed.append(name)
+        blocks.append(make_block(name, text))
+    tail = f", {len(left_out)} left out" if left_out else ""
+
+    if arguments.dry_run:
+        print("\n".join([*packed, *left_out, "", f"Dry run: {len(packed)} file{'' if len(packed) == 1 else 's'} would be packed into {output}{tail}"]))
+        return 0
+
+    if not blocks:
+        parser.error("no file is left to pack: check the folder (what git leaves out is never packed)")
+    try:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_bytes("\n".join(blocks).encode("utf-8"))
+    except OSError as error:
+        parser.error(f"cannot write the batch: {error}")
+    print("\n".join([*left_out, f"Packed {len(packed)} file{'' if len(packed) == 1 else 's'} ({(output.stat().st_size + 1023) // 1024} KB) into {output}{tail}"]))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

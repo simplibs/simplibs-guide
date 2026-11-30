@@ -26,8 +26,9 @@ def format_batch_report(
 
     # 3. The closing line
     count = len(report["files"])
+    files = "1 file" if count == 1 else f"{count} files"
     lines.append("")
-    lines.append(f"Dry run, nothing written: {count} files planned." if dry_run else f"Finished: {count} files processed.")
+    lines.append(f"Dry run, nothing written: {files} planned." if dry_run else f"Finished: {files} processed.")
 
     return lines
 

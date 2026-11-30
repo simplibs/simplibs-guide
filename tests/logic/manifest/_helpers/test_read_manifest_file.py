@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from simplibs.guide.errors import GuideError
+from simplibs.guide.exceptions import GuideError
 from simplibs.guide.logic.manifest._helpers import read_manifest_file
 
 

@@ -1,6 +1,6 @@
 # 🏗️ Guide: The Structure of a Library
 
-Status: 🟡 **in use**: all nine chapters are written; the tools follow. Written from the repositories of `extractor`, `extractor-python`, `cli`, `logger`, `text` and `file`, and from the templates in [`templates/`](templates/).
+Status: 🟡 **in use**: all nine chapters are written; the first tools exist (the command `simplibs-guide`, [chapter 6](#the-commands-of-simplibs-guide)), the rest is in chapter 9. Written from the repositories of `extractor`, `extractor-python`, `cli`, `logger`, `text` and `file`, and from the templates in [`templates/`](templates/).
 
 What a simplibs library has **around its code**: the files in the root of the repository, how they are named, which of them are copied, which are filled in and which
 appear by themselves. The code is in the [code guide](../code/README_GUIDE_CODE.md), the tests in the [tests guide](../tests/README_GUIDE_TESTS.md), the helper READMEs in
@@ -70,16 +70,16 @@ simplibs-extractor-python/
 └── README.md                      ◄── the front page (filled in)
 ```
 
-*Why a short list:* a reader who opens the repository sees the whole library at a glance, and a reader who finds a thirteenth item knows it does not belong there.
+*Why a short list:* a reader who opens the repository sees the whole library at a glance, and a reader who finds an eleventh item knows it does not belong there.
 
-**Rule:** at upload nothing else is **in the repository**. The working files are kept out of git: the script that unpacks a batch and the batch itself lie in the root under names that every `.gitignore` leaves out, and the rest (notes, old versions, the tools) lives in `__DOC__/` ([chapter 6](#6-outside-the-repository)).
+**Rule:** at upload nothing else is **in the repository**. The working files are kept out of git: the tools of the author lie in `__DOC__/_tools/`, and a copy that the author puts in the root for a session has a name that every `.gitignore` leaves out; the rest (notes, old versions) lives in `__DOC__/` ([chapter 6](#6-outside-the-repository)).
 
 ### Every item in one table
 
 | Item | What it is | Who makes it | In the repository? |
 |---|---|---|---|
 | `.github/workflows/tests.yml` | the CI test run | copied from the template | ✅ |
-| `docs/` | helper READMEs | the author, by the [helper README guide](../readme/README_GUIDE_HELPER_READMES.md) | ✅ |
+| `docs/` | helper READMEs; the generator makes the folder, and git keeps it from the first README on | the author, by the [helper README guide](../readme/README_GUIDE_HELPER_READMES.md) | ✅ |
 | `src/simplibs/<IMPORT>/` | the code | the author, by the [code guide](../code/README_GUIDE_CODE.md) | ✅ |
 | `tests/` | the tests | the author, by the [tests guide](../tests/README_GUIDE_TESTS.md) | ✅ |
 | `.gitattributes`, `.gitignore`, `LICENSE` | git settings, the licence | copied or derived from the template | ✅ |
@@ -87,9 +87,9 @@ simplibs-extractor-python/
 | `.git/` | the history of the repository | `git init` | ❌ (it is the repository) |
 | `.venv/`, `.idea/` | the virtual environment, the editor settings | PyCharm or you | ❌ |
 | `dist/`, `build/`, `*.egg-info/` | what a build leaves | `python -m build`, setuptools | ❌ |
-| `.coverage`, `htmlcov/`, `.pytest_cache/`, `__pycache__/` | what a test run leaves | `pytest`, Python | ❌ |
-| `__DOC__/`, `__NEW__/` | the author's drawers | the author | ❌ |
-| `_create_files.py`, `_create_files_batch.txt` | the unpacking script and its batch, the working files in the root | copied by the generator | ❌ |
+| `.coverage`, `htmlcov/`, `.pytest_cache/`, `.mypy_cache/`, `.ruff_cache/`, `__pycache__/` | what a test run or a tool leaves | `pytest`, Python, `mypy`, `ruff` | ❌ |
+| `__DOC__/` | the author's drawer | the author | ❌ |
+| `__DOC__/_tools/` | the six tools of the author, scripts and a batch template, in the drawer; a copy in the root has a name that `.gitignore` leaves out | copied by the generator | ❌ |
 
 The rows without a ✅ are in [chapter 5](#5-what-appears-by-itself) and [chapter 6](#6-outside-the-repository).
 
@@ -110,6 +110,8 @@ A library has **one name**, and the name is written in three shapes. The author 
 *Why two spellings of one name:* a hyphen cannot be part of a Python name, so `import simplibs.extractor-python` is a syntax error; the import needs an underscore.
 The distribution (what is installed) keeps the hyphens, because that is how packages are named on PyPI. PyPI treats `-`, `_` and `.` as the same character, so no one is
 harmed when someone types the underscore. A fourth shape, `simplibs_extractor_python.egg-info`, is made by setuptools and nobody writes it.
+
+*In the guides:* `<NAME>`, `<IMPORT>` and `<UPPER>` always mean these three shapes (`simplibs-<NAME>`, `simplibs.<IMPORT>`); no other spelling of a placeholder for the name is used.
 
 ### The rules of the name
 
@@ -172,7 +174,9 @@ description = "TODO(simplibs): one sentence that says what the reader gets; PyPI
 description = "Small, safe steps that turn one text into another: remove, keep, replace and decorate parts of it."                            # filled in
 ```
 
-### Until the generator exists: by hand
+### What the generator does, and what stays by hand
+
+`simplibs-guide new` does the steps 1 and 2 for the whole skeleton ([the commands](#the-commands-of-simplibs-guide)); the steps 3 to 5 are the author's. The same steps by hand:
 
 1. Copy the files of [`MANIFEST.toml`](../../src/simplibs/guide/templates/MANIFEST.toml) to the new repository and cut `.tmpl` off the name.
 2. Replace the tokens (`@@NAME@@`, `@@IMPORT@@`, `@@YEAR@@`, and in the README `@@UPPER@@` and `@@ABOUT@@`) with the name, the import name, the year, the upper-case name and the content of `ABOUT_SIMPLIBS.md`.
@@ -201,13 +205,16 @@ Every file has the same card: **its kind** ([chapter 3](#3-five-kinds-of-file)),
 | Lines | What they keep out | Why |
 |---|---|---|
 | `.venv/`, `venv/` | the virtual environment | every machine makes its own, and it is large |
-| `__DOC__/`, `__NEW__/` | the author's drawers | working files and drafts never belong to the library ([chapter 6](#6-outside-the-repository)); `__NEW__/` is a concept that is no longer used |
-| `/_create_files*` | the unpacking script and its batch, in the root | working files that the generator puts in the root ([chapter 6](#6-outside-the-repository)); the slash keeps the line to the root |
+| `/__DOC__/` | the author's drawer, in the root only | working files and drafts never belong to the library ([chapter 6](#6-outside-the-repository)); the slash keeps the line to the root, because a library may have a package of that name |
+| `_old/` | a backup of a folder while working, at any depth | the older backups lie inside it; never committed ([chapter 6](#6-outside-the-repository)) |
+| `/_create_files.py`, `/_create_files_test.txt`, `/_create_code_zip.py`, `/_fix_line_endings.py`, `/_create_batch.py`, `/_create_bare_batch.py` | the tools of `__DOC__/_tools/`, when the author copies one into the root | each by its **whole name**, so that a file of the library that only starts like one of them is not left out ([chapter 6](#6-outside-the-repository)) |
+| `/*_batch.txt` | the batches that the tools make, in the root | `<folder name>_batch.txt`, `<folder name>_bare_batch.txt` and `_create_files_batch.txt` hold the whole code; the root only |
 | `**/__pycache__/`, `*.pyc`, `*.pyo`, `*.pyd` | compiled Python | it depends on the machine and the version, and Python makes it again |
-| `dist/`, `build/`, `*.egg-info/` | what a build leaves | it is made from the repository, so it is not part of it |
+| `/dist/`, `/build/`, `*.egg-info/`, `*.whl` | what a build leaves | it is made from the repository, so it is not part of it; the slash keeps `dist` and `build` to the root, because a library may have a package of that name |
 | `*.zip` | the code zip made by the packing script | it is a copy of the code, and a copy committed beside the code goes out of date |
 | `.idea/` | the settings of PyCharm | they belong to one person |
 | `.pytest_cache/` | the cache of pytest | the next run makes it again |
+| `.mypy_cache/`, `.ruff_cache/`, `node_modules/` | the caches of the type checker and the linter, and the packages of a Node tool | the next run or install makes them again |
 | `.coverage`, `.coverage.*`, `htmlcov/` | the results of a coverage run | `.coverage` is the file of the last run, `.coverage.*` what parallel runs leave |
 | `.DS_Store`, `Thumbs.db` | what macOS and Windows put into folders | it is not the library's |
 | `.env` | local settings | it may hold secrets |
@@ -215,7 +222,7 @@ Every file has the same card: **its kind** ([chapter 3](#3-five-kinds-of-file)),
 Two things worth knowing:
 
 * **A new ignore line does not remove a file git already tracks.** A `.coverage` that was committed once stays in the repository until `git rm --cached .coverage` removes it from the tracking.
-* **A line can be turned off on purpose.** A library that really contains a zip file comments the `*.zip` line out (or adds `!that-file.zip` under it), with the reason in a comment next to it.
+* **A line can be turned off on purpose, but not in this file.** The `.gitignore` is a copy, so a changed one is reported by `check` as `file-differs`. A library that really contains a zip file puts a `.gitignore` of its own into the folder of that zip, with the line `!*.zip` and the reason in a comment; it wins over the line of the root for that folder only. `simplibs-guide` does so in `docs/zips/` ([the sets](../zips/README_ZIPS.md)).
 
 [▲ Back to top](#-table-of-contents)
 
@@ -241,6 +248,7 @@ The `.gitattributes` file travels with the repository and wins over the setting 
 Worth knowing:
 
 * **It works from the commit on.** The files already in a repository keep their endings until `git add --renormalize .` is run and the result is committed; the `.gitignore` and `LICENSE` of the older libraries still have CRLF. Do it as a commit of its own (`chore: normalize line endings`), because it touches every changed file and would drown a real change.
+* **It does not rewrite the working folder.** Git converts the line endings when a file is committed and when it is written out (a checkout, a clone); the files that already lie on your disk keep their endings until then. A file made by an editor on Windows may still have CRLF on the disk while the repository holds LF, and that is how it is meant to be. The script `_fix_line_endings.py` ([the working files](#the-working-files)) turns CRLF into LF in a folder, when you want the disk to agree.
 * **A file that must keep CRLF** (a Windows `.bat` or `.cmd`) gets its own line, `*.bat text eol=crlf`. No library has one now.
 
 [▲ Back to top](#-table-of-contents)
@@ -497,13 +505,14 @@ What it checks and how it is written is in the [tests guide](../tests/README_GUI
 
 **What it is:** the helper READMEs: one detailed reference per area of the library, which the main README links.
 
-**The rule:** `docs/` is **not part of the skeleton.** It appears with the first helper README, and git does not keep an empty folder anyway. *Why:* the helper READMEs describe code, so they are written from the code; an empty frame would only be something to delete.
+**The rule:** `docs/` **is part of the skeleton**: the generator makes the folder, and the first helper README is its first file, because git does not keep an empty folder. *Why in the skeleton:* the helper READMEs live there from the first day, so every library has the folder in the same place. *Why no placeholder file in it:* the helper READMEs describe code and are written from the code; a frame would only be something to delete.
 
-* The names use `UPPER`: `README_EXTRACTOR_PYTHON_<DOMAIN>.md` ([chapter 2](#2-names-one-name-three-shapes)).
-* The folders of `docs/` follow the domains of the code: the files of a sub-package lie in a sub-folder of the same name (`docs/logic/` for `logic/`).
+* The names use `UPPER`: `README_EXTRACTOR_PYTHON_<DOMAIN>.md` ([chapter 2](#2-names-one-name-three-shapes)). In this library `UPPER` is `GUIDE`, so a helper README is `README_GUIDE_<DOMAIN>.md`, the same shape as a guide; the folder tells the two apart.
+* The folders of `docs/` follow the domains of the code: the files of a sub-package lie in a sub-folder of the same name (`docs/logic/` for `logic/`). The one exception is the library of the guides, where `docs/` also holds the guides: its helper READMEs lie in `docs/src/` and `docs/src/logic/`, and their link back to the main README has one `../` more ([the helper guide](../readme/README_GUIDE_HELPER_READMES.md#the-mirror-principle)).
 * Every link from the main README to a helper README is a full internet address ([main README guide](../readme/README_GUIDE_MAIN_README.md#1-every-link-is-a-full-internet-address)).
 
 [▲ Back to top](#-table-of-contents)
+
 ---
 
 ## 5. What appears by itself
@@ -519,6 +528,8 @@ Some things lie in the folder of a library, or in the repository tree, that **no
 | `.idea/` | PyCharm | yes; the editor writes it again | the settings of one person |
 | `__pycache__/`, `*.pyc` | Python, on every import | yes | compiled for one machine and one version |
 | `.pytest_cache/` | pytest, on every run | yes | the next run makes it again |
+| `.mypy_cache/`, `.ruff_cache/` | the type checker and the linter, on every run | yes | the next run makes them again |
+| `node_modules/` | a Node tool, at its install (a library that builds its documentation with one) | yes; the install makes it again | made from the lock file, so it is not part of the repository |
 | `.coverage` | `pytest --cov`, at the end of a run | yes | the data of the last run |
 | `.coverage.*` | parallel coverage runs | yes | the same |
 | `htmlcov/` | only when someone asks for an HTML report (`--cov-report=html`); the CI of the template does not | yes | a report, not a source |
@@ -531,6 +542,7 @@ Some things lie in the folder of a library, or in the repository tree, that **no
 **If you see one of them in `git status`,** the `.gitignore` is missing or incomplete, or the file was committed once and is still tracked. An ignore line does not remove a tracked file; `git rm --cached <file>` does.
 
 [▲ Back to top](#-table-of-contents)
+
 ---
 
 ## 6. Outside the repository
@@ -542,8 +554,10 @@ The author keeps things **beside the code** that do not belong to the library: n
 `__DOC__/` is the author's drawer for everything that is kept near the code and is not part of it. It is on the first lines of every `.gitignore`, so git never sees it.
 
 * **What goes in:** the material a library was written from, old versions of code, the working files of the next section, anything that is not to be deleted.
-* **What the guide does not say:** what is in it, and how it is sorted. It is private, and nothing in the guide or in a tool depends on it (the generator only makes the folder `__DOC__/_tools/` for the author's tools).
-* **`__NEW__/`** is a second drawer, for new things; the author no longer uses it. It stays in `.gitignore` as a concept: a folder that is never committed, for whatever comes next.
+* **What the guide does not say:** what is in it, and how it is sorted. It is private, and nothing in the guide or in a command depends on it; the one thing the generator puts there is the folder `__DOC__/_tools/` with the six tools of the author ([the working files](#the-working-files)).
+* **Only the one in the root.** `__DOC__/` means the folder in the root of the library: the line in `.gitignore` is `/__DOC__/`, and the packing and the checks leave out that one only. A folder of the same name deeper in the tree is a part of the library, as a package `build` would be.
+* **`_old/`, a copy while working.** The author keeps the copy of a folder or a file there while it is rewritten, and older copies lie inside it. The name is **exact** and counts at any depth: git, the packing, the checks and pytest leave it out (the generated `test_architecture.py` and the generated pytest section skip it). A forgotten `_old2` is not left out on purpose: the checks find it, loudly, instead of leaving it out in silence.
+* **Only `__DOC__/` is a drawer.** An older `.gitignore` may still have the line `__NEW__/`, from a second drawer that is no longer used; the current copy of the template does not, and a library gets it when it is next touched.
 
 *Why a drawer and not a delete:* a thing that is not needed now may be needed later, and a place that git ignores costs nothing. A root that is empty of it is what [chapter 1](#1-the-repository-at-a-glance) asks for.
 
@@ -551,20 +565,52 @@ The author keeps things **beside the code** that do not belong to the library: n
 
 | File | What it is | While it is used | At upload |
 |---|---|---|---|
-| `_create_files_batch.txt` | many files in one text, split by lines `# >>> path` | in the root, next to the script that unpacks it | stays in the root (left out by `.gitignore`); may go to `__DOC__/` |
-| `_create_files.py` | creates the files of a batch | in the root | the same |
+| `_create_files_batch.txt` | many files in one text, split by lines `# >>> path`; the template holds a trial entry that makes `_create_files_test.txt` | in `__DOC__/_tools/`, next to the script that unpacks it | stays there |
+| `_create_files.py` (or `simplibs-guide create-files`) | creates the files of a batch | `__DOC__/_tools/` | the same |
 | an apply script (`apply_<topic>_<N>.py`) | one correction of existing files | in the root; it runs once | `__DOC__/` |
-| `_create_code_zip.py` | packs a folder into a zip without what git leaves out, to be handed over | `__DOC__/_tools/`, or a copy in the folder it packs | `__DOC__/_tools/` |
+| `_create_code_zip.py` (or `simplibs-guide zip`) | packs a folder into a zip without what git leaves out, to be handed over | `__DOC__/_tools/`, or a copy in the folder it packs | `__DOC__/_tools/` |
+| `_create_batch.py` (or `simplibs-guide create-batch`) | packs the text files of a folder into one batch, the reverse of `_create_files.py` | `__DOC__/_tools/`, or a copy in the folder it packs | `__DOC__/_tools/` |
+| `_create_bare_batch.py` (or `simplibs-guide create-bare-batch`) | packs only the Python code of a folder, without comments, docstrings and design notes, to be **read**, never to make files from | `__DOC__/_tools/`, or a copy in the folder it packs | `__DOC__/_tools/` |
+| `_fix_line_endings.py` | turns CRLF into LF in every text file of a folder; only `\r\n` changes | `__DOC__/_tools/`, or a copy in the folder it fixes | `__DOC__/_tools/` |
 
 *Why they are working files and not part of the library:* they serve **the writing**, not the reader; a user of the library has no use for them, and a copy kept in every repository would drift apart.
 
-The generator makes the two files of the root and the folders `__DOC__/` and `__DOC__/_tools/` for a new library. The `.gitignore` has the line `/_create_files*` for the two files, so a file that stays behind is not committed by mistake. *Why in the root:* the batch and the script are used in every session, so they lie where they are at hand; when they are in the way they go to `__DOC__/` and nothing else changes. What lies in `__DOC__/_tools/` (at first the packing script) is the author's, and the guide says only that the folder exists.
+The generator makes the folders `__DOC__/` and `__DOC__/_tools/` for a new library and puts the six tools of the table into the second one (all but the apply script, which is written for one correction). **None of them lies in the root.** The `.gitignore` names each tool by its whole name and leaves out `/*_batch.txt`, so a copy that the author puts in the root for a session, or a batch that a tool writes there, is not committed by mistake. *Why not in the root:* the [repository table](#1-the-repository-at-a-glance) asks for a root of ten items, and the tools have a folder of their own. What else lies in `__DOC__/_tools/` is the author's, and the guide says only that the six are there.
+
+### Two kinds of tools
+
+A job of the author can be done in two ways, and the two are kept apart on purpose.
+
+* **A command** (`simplibs-guide <command>`) lives completely in `src/` of `simplibs-guide` and never touches `__DOC__`: for a command that folder does not exist. It is there after `pip install`, in any folder, and it works on the folder it is given.
+* **A script of `__DOC__/_tools/`** is a complete copy of the same logic in **one file** that needs only the standard library: copy it anywhere, open it, run it, delete it. When it lies in `__DOC__/_tools/`, the folder it works on is the library two folders up; anywhere else it is the folder where the script lies. What a script writes lies **next to the script**.
+
+The code is the same job in two places, written out twice on purpose, and a command and its script make the same result, byte for byte.
+
+*Why two:* a script needs no installation and no command to type, so there is nothing to mistype and the least to keep in mind: open the file, run it, find the result beside it. That suits a person who does not want to use a terminal. The command is for the moment when there is a terminal and the library is installed, and for the instructions to an assistant.
+
+A library can also keep **a script of its own** beside what it makes, outside `__DOC__`. `simplibs-guide` does so in `docs/zips/`: `_create_guide_sets.py` makes the sets for the three threads ([the sets](../zips/README_ZIPS.md)). It is committed, it is one file with only the standard library, and what it makes lies next to it. It is not a tool of the generator: `simplibs-guide new` does not copy it into another library.
+
+### The commands of `simplibs-guide`
+
+The tools of this chapter and of chapter 8 are also commands of `simplibs-guide`, all but `_fix_line_endings.py` (the reference is in [the helper README of the commands](../src/README_GUIDE_CLI.md)):
+
+| Command | What it does |
+|---|---|
+| [`new`](../src/README_GUIDE_CLI.md#new) | makes the skeleton of a new library from `MANIFEST.toml` ([chapter 3](#3-five-kinds-of-file)): copies, derives the tokens, leaves the files to fill in; a file that exists is skipped unless `--force` is given, and `--dry-run` shows what would happen |
+| [`check`](../src/README_GUIDE_CLI.md#check) | checks the folder against the lists of [chapter 8](#8-checklists): the files exist, the copies are identical, no token or `TODO(simplibs)` is left, the versions agree |
+| [`zip`](../src/README_GUIDE_CLI.md#zip) | packs the folder into a zip without what git leaves out, for a hand-over (the job of `_create_code_zip.py`) |
+| [`create-files`](../src/README_GUIDE_CLI.md#create-files) | unpacks a batch (lines `# >>> path`) into files in a folder (the job of `_create_files.py`); the batch is always named |
+| [`create-batch`](../src/README_GUIDE_CLI.md#create-batch) | packs the text files of a folder into one batch, the reverse of `create-files` (the job of `_create_batch.py`) |
+| [`create-bare-batch`](../src/README_GUIDE_CLI.md#create-bare-batch) | packs the Python code of a folder without comments, docstrings and design notes, to be read (the job of `_create_bare_batch.py`) |
+
+A zip goes **from the author to the assistant**, as a hand-over; the assistant does not return one ([what a reply delivers](../collaboration/README_GUIDE_COLLABORATION.md#what-a-reply-delivers)).
 
 ### What never goes into the folder at all
 
 **Secrets:** access tokens, recovery codes, passwords. They do not belong in a project folder, not even in `__DOC__/`. *Why:* the folder is packed and handed over (a zip, a backup, a conversation with an assistant), and an ignored folder is still inside it. They belong in a password manager.
 
 [▲ Back to top](#-table-of-contents)
+
 ---
 
 ## 7. The same fact in several places
@@ -596,6 +642,7 @@ A fact about a library is often written **in more than one file**: the Python ve
 * **Derived and checked are two different safeguards.** The generator **derives** what follows from the name or the date (the name in its shapes, the year), so it cannot be typed wrongly. What the author decides (the versions, the dependencies, the error names) can only be **checked**, because two places written by two thoughts can differ. A tool for that (`check_project`) is planned ([chapter 8](#8-checklists)); until it exists, this table is the checklist.
 
 [▲ Back to top](#-table-of-contents)
+
 ---
 
 ## 8. Checklists
@@ -605,7 +652,7 @@ Two lists, for two moments: **when the skeleton of a new library is ready** and 
 ### The skeleton is ready
 
 - [ ] The name follows the [rules of the name](#the-rules-of-the-name): `NAME` in lowercase letters, digits and single hyphens, `IMPORT` is not a Python keyword.
-- [ ] The items of the [repository table](#1-the-repository-at-a-glance) exist (all but `docs/`, which appears with the first helper README, [4.10](#410-docs)), and nothing else lies in the root except the two working files `_create_files.py` and `_create_files_batch.txt`.
+- [ ] The items of the [repository table](#1-the-repository-at-a-glance) exist (`docs/` too: the generator makes the folder, and git keeps it from the first helper README on, [4.10](#410-docs)), and nothing else lies in the root (the tools are in `__DOC__/_tools/`, [chapter 6](#6-outside-the-repository)).
 - [ ] `.gitignore`, `.gitattributes` and `tests.yml` are **identical to their templates** (kind *copy*).
 - [ ] No token `@@…@@` is left anywhere; the year in `LICENSE` is set.
 - [ ] `src/simplibs/` has **no** `__init__.py`; `py.typed` is **empty** and lies next to the library's `__init__.py` ([4.8](#48-srcsimplibsimport)).
@@ -627,23 +674,40 @@ The steps of the upload itself are in the [release guide](README_GUIDE_RELEASE.m
 
 ### What will check it
 
-| Check | What it verifies | Until it exists |
+| Check | What it verifies | State |
 |---|---|---|
-| the skeleton against `MANIFEST.toml` | the files exist, the copies are identical, no token is left | compare by eye and search for `@@` |
-| the search for `TODO(simplibs)` | that nothing is unfinished | the search above |
-| `check_project` 🟡 | the rows of the table in [chapter 7](#7-the-same-fact-in-several-places): `pyproject.toml` × README × CHANGELOG × code | go through the table row by row |
-| the README search 🟡 | no `<!--` and no `<PLACEHOLDER>` is left | read the README once |
+| the skeleton against `MANIFEST.toml` | the files exist, the copies are identical, no token is left | ✅ `check` |
+| the search for `TODO(simplibs)` | that nothing is unfinished | ✅ `check` |
+| `check_project` 🟡 | the rows of the table in [chapter 7](#7-the-same-fact-in-several-places): `pyproject.toml` × README × CHANGELOG × code | ✅ the version, the Python versions and the year of `LICENSE`; the rest by going through the table row by row |
+| the README search | no `<!--` and no `<PLACEHOLDER>` is left | ✅ `check` |
+| the links and anchors of the guides and the READMEs | every relative link leads to a file and, with `#`, to a heading | ✅ `check` (`link-broken`) |
 
-The first version of the command `check` of `simplibs-guide` covers the first, second and fourth row, and from the third the agreement of the package version, the Python version and the year of `LICENSE`; the rest of `check_project` comes later. Tools marked 🟡 are planned; they are written after this guide, so that they check what the guide says and not the other way round.
+The command `check` of `simplibs-guide` runs the rows marked ✅ ([the reference](../src/logic/README_GUIDE_CHECK.md)) and also checks that `src/simplibs/` has no `__init__.py`; the rest of `check_project` comes later. Tools marked 🟡 are planned; they are written after this guide, so that they check what the guide says and not the other way round.
+
+**A deviation you meant** is written in `pyproject.toml`, with a reason, so that `check` does not report it again:
+
+```toml
+[[tool.simplibs-guide.check.ignore]]
+path = "docs/**"
+reason = "the guides write the tokens and the TODO marker on purpose, to describe them"
+```
+
+* `path` is a pattern relative to the library folder, written with `/` (`*` for a part of a name, `**` for any folders). `reason` is required.
+* `checks` is optional: the names of the checks that leave those files out (`token-left`, `todo-left`, `comment-left`, `placeholder-left`, `link-broken`). Without it a rule means the four searches for something left, and the links of its files are still checked.
+* Only a check of a text can be left out. A missing file and a changed copy are always reported.
+* A rule that matches no file is a finding (`ignore-unused`), so that a rule does not outlive its files.
+
+[The reference](../src/logic/README_GUIDE_CHECK.md#the-rules-of-the-author) has the details.
 
 [▲ Back to top](#-table-of-contents)
+
 ---
 
 ## 9. Open questions
 
 Seen, **not yet decided**:
 
-* **The tools beyond the first ones.** The commands `new` (the generator) and `check`, the unpacking script and the packing script are decided. Still open: a command that renews the tools of an older library, a way to mark a deviation you meant so that `check` does not report it again, and the rest of `check_project`.
+* **The tools beyond the first ones.** The commands `new` (the generator) and `check`, the unpacking script and the packing script are decided. Still open: a command that renews the tools of an older library, and the rest of `check_project`. A way to mark a deviation you meant is built ([chapter 8](#what-will-check-it)).
 * **The public names** (the row marked 🟡 in [chapter 7](#7-the-same-fact-in-several-places)). Whether the README and the helper READMEs must list exactly what `__all__` holds is not written as a rule anywhere.
 * **Checking the README.** A finished README has no `TODO(simplibs)`, because its placeholders are `<…>`; how a tool recognizes an unfinished one ([4.7](#47-readmemd)) is open.
 * **The upload.** The steps of the release, the choice between the manual `twine` upload and an upload from GitHub Actions without a token (*Trusted Publishing*), and the optional step `twine check dist/*`, which the author knowingly skips, are in the release guide.
@@ -652,4 +716,5 @@ Seen, **not yet decided**:
 * **Libraries to bring in line,** seen when this guide was written: `text` has no classifier `Typing :: Typed`; the classifiers of `cli`, `extractor` and `text` stop at Python 3.13 while the matrix of the template has 3.14; their `pyproject.toml` has no `fail_under`; the `.gitignore` and `LICENSE` of the older libraries have CRLF endings and there is no `.gitattributes`; the `CHANGELOG` of `file` has the older sections and wrapped lines, that of `cli` has a template comment left in it, and that of `logger` has one line twice and an empty bullet. Each is corrected when its library is next touched.
 
 [▲ Back to top](#-table-of-contents)
+
 ---

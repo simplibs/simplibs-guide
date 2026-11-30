@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from simplibs.guide.errors import GuideError
+from simplibs.guide.exceptions import GuideError
 from simplibs.guide.logic.manifest._validations.validate_template_entry import validate_template_entry
 
 
@@ -110,7 +110,7 @@ def test_a_source_that_does_not_exist_is_refused_with_its_own_error(make_templat
     with pytest.raises(GuideError) as caught:
         validate_template_entry({"source": "files/missing.tmpl", "target": "a", "kind": "copy"}, make_templates(None, FILES))
 
-    assert caught.value.error_name == "GUIDE_TEMPLATE_MISSING_ERROR"
+    assert caught.value.error_name == "GUIDE_MANIFEST_TEMPLATE_MISSING_ERROR"
     assert caught.value.value == "files/missing.tmpl"
 
 
@@ -121,7 +121,7 @@ def test_a_folder_in_the_place_of_a_source_counts_as_missing(make_templates: Cal
     with pytest.raises(GuideError) as caught:
         validate_template_entry({"source": "files/folder.tmpl", "target": "a", "kind": "copy"}, root)
 
-    assert caught.value.error_name == "GUIDE_TEMPLATE_MISSING_ERROR"
+    assert caught.value.error_name == "GUIDE_MANIFEST_TEMPLATE_MISSING_ERROR"
 
 
 def test_the_entry_is_not_changed(make_templates: Callable[..., Path]) -> None:

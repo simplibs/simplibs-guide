@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import NoReturn
 # Outers
-from ....errors import GuideError
+from ....exceptions import GuideError
 
 
 def raise_about_missing_error(
@@ -18,7 +18,7 @@ def raise_about_missing_error(
 
     # 1. Raise the error with the way out
     raise GuideError(
-        error_name="GUIDE_ABOUT_MISSING_ERROR",
+        error_name="GUIDE_SCAFFOLD_ABOUT_MISSING_ERROR",
         what="The template of the token ABOUT does not exist.",
         value=str(path),
         expected="`files/ABOUT_SIMPLIBS.md.tmpl` in the folder `templates/` of the package",

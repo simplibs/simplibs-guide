@@ -89,6 +89,7 @@ src/simplibs/path/                       docs/
 *Where things live:* the domains tied closely to the earlier libraries (`actions/`, `annotations/`, `rules/`, `presets/`) are in the
 root of `docs/`; the library's **own** logic is in `docs/logic/`, as it is in the code. A library with no second level
 (`logger`: `handlers/`, `levels/`, `formatting/` …) keeps every README in the root of `docs/`.
+The library of the guides is the one exception: its `docs/` also holds the guides, so the helper READMEs of its code lie one level lower, in `docs/src/` (and `docs/src/logic/` for `logic/`).
 
 *A sub-folder of a domain* (`logic/templates/` beside the other folders of `logic/`) is the first situation of the table below: it has
 its own README, `README_<LIB>_TEMPLATES.md`, and the README stands in the folder of its parent (`docs/logic/`), not in a folder of its
@@ -209,7 +210,7 @@ A folder with a scanner or a parser may carry one note **Known limits**: what th
 **The link back, twice.** Under the contents, and again at the very end of the file. *Why both:* the reader who has finished a long page should not
 have to scroll up to the table of contents just to return to the main README. The anchor is made from the
 heading of that domain in the main README, which is why those headings should stay stable ([main guide, rule 4](README_GUIDE_MAIN_README.md#4-the-headings-of-the-sections-are-stable)).
-In a folder one level down, the path is `../../README.md#…`.
+The path follows the depth of the file: `../README.md#…` in the root of `docs/`, `../../README.md#…` one folder down, and one more `../` for every further level (in the library of the guides the root of the helper READMEs is `docs/src/`, so there the path begins with `../../`).
 
 **Errors of this package.** If the folder raises errors of its own: the usual table `Error name | Card | Wraps | Raised by | When`, with
 the name prefix of the library. If it raises none: one sentence (`It raises no cards of its own: whatever the function raises surfaces unchanged`).
@@ -292,8 +293,8 @@ The element decides the shape. The variants in use, with a snippet of each in [`
 | **Annotation** | a type for signatures | `Definition`, `Accepts`, `Rejects`, an example, **Why …** |
 | **Rule** | a thin class over a function (a *Rule*) | Parameters, the example, a note; no *Returns*. The `describe()` text is there when the rule has one; a rule built from other rules has a line `Built from:` instead |
 | **Action** | a function wrapped as a pipeline step | `` Wraps `function` ``, *Constructor options*, *Main input* → *Returns*, an example |
-| **Profile** | a ready-made profile of an add-on (a key, what it takes, what its steps do) | a table *at a glance* of all the profiles at the top of the page; for each profile a card in the shape of a *Constant* with a command-line example; profiles that differ in one thing share a table per family; the page ends with *A profile of your own* |
 | **Table** | a family of fixed definitions (presets, codes, constants, a registry of classes) | no cards: a table per group and a short example; the table *is* the page; at the end a *Quick reference — all N* with the count of each group |
+| **Profile** | a ready-made profile of an add-on (a key, what it takes, what its steps do) | a table *at a glance* of all the profiles at the top of the page; for each profile a card in the shape of a *Constant* with a command-line example; profiles that differ in one thing share a table per family; the page ends with *A profile of your own* |
 
 *Why so many:* a card that demands a Parameters list from a constant, or an example from an alias, invents filler. Better to let each element
 have the card that fits it, and keep the **order** the same: description, then what goes in and out, then an example, then the code.
@@ -435,8 +436,8 @@ is right the first time, because each page is written once, from what already ex
 | The About block of the main README | the template |
 
 An example that uses a library which is not installed where the README is written is run **later, with the real library, before
-the upload** — a stand-in only proves that the example is written consistently. `check_docs.py` covers the links; the other
-checks are planned as checks of `simplibs-guide`. Until they exist, the author of the README does them with a script of their own and
+the upload** — a stand-in only proves that the example is written consistently. The links are the first that `simplibs-guide check` follows (the check `link-broken`), and the other
+checks are planned. Until they exist, the author of the README does them with a script of their own and
 lists the result ([the brief](templates/DOCS_BRIEF.md.tmpl), *What comes back*).
 
 ---
@@ -500,4 +501,4 @@ Things seen but **not decided**:
 * **The lighter card for rules** is used in practice but its exact parts (`Parameters`, `describe()`, `Notes`) are not fixed.
 * **Whether `protocols/` or a small `tools/` folder get a README** or are covered by their neighbours is a case-by-case choice not yet written down.
 * **The collapsed *Under the hood*** is rendered on GitHub; whether anything else reads these files is not checked.
-* **A check tool** for the helper READMEs (links back, contents against cards, names against the code) is not written; `check_docs.py` covers the links.
+* **A check tool** for the helper READMEs (links back, contents against cards, names against the code) is not written; `simplibs-guide check` covers the links (`link-broken`).

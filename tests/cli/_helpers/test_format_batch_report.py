@@ -29,8 +29,9 @@ def test_a_preview_says_what_would_be_created_and_what_would_be_overwritten() ->
     ]
 
 
-def test_a_batch_of_one_file_is_counted_as_one() -> None:
-    assert format_batch_report(_report(["a.txt"]), dry_run=False)[-1] == "Finished: 1 files processed."
+def test_a_batch_of_one_file_is_counted_as_one_file() -> None:
+    assert format_batch_report(_report(["a.txt"]), dry_run=False)[-1] == "Finished: 1 file processed."
+    assert format_batch_report(_report(["a.txt"], written=False), dry_run=True)[-1] == "Dry run, nothing written: 1 file planned."
 
 
 def test_no_file_is_only_the_closing_line() -> None:

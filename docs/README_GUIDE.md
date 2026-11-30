@@ -2,7 +2,7 @@
 
 Status: 🟡 **in use**. The entrance to the guides; the details are in the guides themselves. The status at the top of a guide is ✅ settled or 🟡 in use (tested on new libraries, small additions expected).
 
-`simplibs-guide` is the library of level **00**: the texts of the guides, the templates and (later) the tools for making the libraries of `simplibs`. It holds no library code that other libraries import.
+`simplibs-guide` is the library of level **00**: the texts of the guides, the templates and the tools (the command `simplibs-guide`) for making the libraries of `simplibs`. It holds no library code that other libraries import.
 Everything in it is a way that has worked, **not a law**: where a guide says *usually*, it means it, and where it names an exception (*when not*), the exception is as much a part of the advice as the rule.
 
 ---
@@ -28,6 +28,7 @@ Everything in it is a way that has worked, **not a law**: where a guide says *us
 | **Structure** | which files a library has, how they are named and filled in | [`structure/README_GUIDE_STRUCTURE.md`](structure/README_GUIDE_STRUCTURE.md) |
 | **Release** | how a library gets to GitHub and PyPI | [`structure/README_GUIDE_RELEASE.md`](structure/README_GUIDE_RELEASE.md) |
 | **Workflow and collaboration** | how files are handed over and changed, how the author and an AI assistant work together | [`collaboration/README_GUIDE_WORKFLOW.md`](collaboration/README_GUIDE_WORKFLOW.md), [`collaboration/README_GUIDE_COLLABORATION.md`](collaboration/README_GUIDE_COLLABORATION.md) |
+| **Index** | where to find a rule: one sentence and a link per rule | [`README_GUIDE_INDEX.md`](README_GUIDE_INDEX.md) |
 
 [▲ Back to top](#-table-of-contents)
 
@@ -61,9 +62,9 @@ A new library is made in **three threads, one after another**. A thread that hol
 **Reviewing an older library** is the case where the whole guide is handed over.
 
 Every thread opens with a [first message](collaboration/templates/FIRST_MESSAGE.md.tmpl) and ends with a [hand-over](collaboration/templates/HANDOVER.md.tmpl) for the next one.
-Attach the guide **fresh** in every thread, not an older copy, and attach only what the thread needs: a large file is read at the cost of the thread.
+Attach the guide **fresh** in every thread, not an older copy, and attach only what the thread needs: a large file is read at the cost of the thread. The three sets in [`zips/`](zips/README_ZIPS.md) are made for this: one for each thread, each with only the part of the guide that the thread needs.
 
-*When not:* a very small library can go through in fewer threads, if the author keeps the pieces apart.
+*When not:* a very small library can go through in one thread, if the author keeps the pieces apart.
 
 [▲ Back to top](#-table-of-contents)
 
@@ -74,14 +75,19 @@ Attach the guide **fresh** in every thread, not an older copy, and attach only w
 ```
 docs/
 ├── README_GUIDE.md                 this file
+├── README_GUIDE_INDEX.md           the index: one sentence and a link per rule
 ├── code/                           the code guide: sections/, templates/
 ├── tests/                          the tests guides: sections/, templates/
 ├── readme/                         the README guides: templates/, examples/
 ├── structure/                      the structure and release guides, templates/scripts/ (the apply script)
-└── collaboration/                  workflow and collaboration, templates/
+├── collaboration/                  workflow and collaboration, templates/
+├── zips/                           the three sets for the three threads (zips), their README and the script that makes them
+└── src/                            the helper READMEs of the code of this library, a mirror of src/simplibs/guide/
 ```
 
 Each area keeps the same three kinds of folder: `sections/` (parts of a long guide), `templates/` (files to copy and fill in) and `examples/` (real files as they look). `src/simplibs/guide/templates/MANIFEST.toml` says which template becomes which file of a new library (the templates that the commands read live there, in the wheel; the templates that only the guide reads stay in `templates/` of their area).
+
+`docs/` has two roles in this library. In every other library it holds only the helper READMEs of the code, mirroring `src/simplibs/<IMPORT>/` ([4.10 of the structure guide](structure/README_GUIDE_STRUCTURE.md#410-docs)); here it also holds the guides, so the helper READMEs of the code of `simplibs-guide` lie one level lower, in `docs/src/`, and their link back to the main README has one `../` more. The names `README_GUIDE_<AREA>` (a guide) and `README_GUIDE_<DOMAIN>` (a helper README of this library) have the same shape; the folder tells them apart.
 
 [▲ Back to top](#-table-of-contents)
 
@@ -92,6 +98,7 @@ Each area keeps the same three kinds of folder: `sections/` (parts of a long gui
 * **A person who reads the guides:** the structure guide (chapter 1, the repository at a glance), then the code guide (chapter 1, the ideas), then the area that is needed.
 * **An AI assistant that works on a library:** the first message and the brief of the thread, then the guide parts of the table above.
 * **Someone who wants only the shape of a README:** the main README guide and one of the examples in `readme/examples/`.
+* **Someone who looks for one rule:** the [index](README_GUIDE_INDEX.md), which has one sentence and a link per rule.
 
 [▲ Back to top](#-table-of-contents)
 
@@ -99,7 +106,7 @@ Each area keeps the same three kinds of folder: `sections/` (parts of a long gui
 
 ## Open questions
 
-* **The tools** (`check_docs.py` for the links and anchors, a generator of a new library from `MANIFEST.toml`) are planned in `src/simplibs/guide/`; none exists yet. The checks of the READMEs that go beyond the links (counts, examples, the *Under the hood* blocks) are described in [the helper guide](readme/README_GUIDE_HELPER_READMES.md#order-of-writing-and-the-checks) and are planned as checks of `simplibs-guide`. The templates of the skeleton and `MANIFEST.toml`, which the generator reads, already live in `src/simplibs/guide/templates/`.
-* **The numbers** that some guides still quote (how many libraries, how many files) are a snapshot of the libraries at one moment, not a rule.
+* **The tools.** The command `simplibs-guide` makes a library from `MANIFEST.toml` (`new`), checks it (`check`), packs it (`zip`) and unpacks a batch (`create-files`); see [the commands in the structure guide](structure/README_GUIDE_STRUCTURE.md#the-commands-of-simplibs-guide). The check `link-broken` of `simplibs-guide check` follows the links and anchors of the guides and the READMEs. Planned: the checks of the READMEs that go beyond the links (counts, examples, the *Under the hood* blocks), described in [the helper guide](readme/README_GUIDE_HELPER_READMES.md#order-of-writing-and-the-checks). The templates of the skeleton and `MANIFEST.toml` live in `src/simplibs/guide/templates/`.
+* **The numbers** that some guides still quote (how many libraries, how many files) are a snapshot of the libraries at one moment (21 November 2026), not a rule.
 
 [▲ Back to top](#-table-of-contents)

@@ -14,9 +14,9 @@ The root imports the public names from them directly (`simplibs.guide.logic.scaf
 | `scaffold` | Folder | Plans and writes the files of a new library from the templates.                      |
 | `check`    | Folder | Lists what is not ready for the upload in a library folder.                          |
 | `archive`  | Folder | Packs a folder into a zip, without what git leaves out.                              |
-| `batch`    | Folder | Makes the files of a batch: many files in one text, split by marker lines.           |
+| `batch`    | Folder | Makes the files of a batch (many files in one text, split by marker lines), and packs a folder into one, whole or as bare code for an AI. |
 
 ## Layering & Design
-- `names`, `manifest`, `archive` and `batch` stand on their own; `scaffold` uses the first two; `check` uses `scaffold` to know what the skeleton should hold.
+- `names`, `manifest` and `archive` stand on their own; `batch` uses the walk of `archive` (its public `collect_archive_files`) to pack files; `scaffold` uses the first two; `check` uses `scaffold` to know what the skeleton should hold.
 - A domain never imports the `_helpers` or `_validations` of another one.
 """

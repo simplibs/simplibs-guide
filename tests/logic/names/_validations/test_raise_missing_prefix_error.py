@@ -2,14 +2,14 @@ from collections.abc import Callable
 
 import pytest
 
-from simplibs.guide.errors import GuideError
+from simplibs.guide.exceptions import GuideError
 from simplibs.guide.logic.names._validations.raise_missing_prefix_error import raise_missing_prefix_error
 
 
 def test_the_card_of_the_error(assert_card: Callable[..., None]) -> None:
     assert_card(
         lambda: raise_missing_prefix_error("extractor"),
-        error_name="GUIDE_MISSING_PREFIX_ERROR",
+        error_name="GUIDE_NAMES_MISSING_PREFIX_ERROR",
         what="The name of the library folder does not start with `simplibs-`.",
         value="extractor",
         expected="`simplibs-<name>`, for example `simplibs-extractor-html`",

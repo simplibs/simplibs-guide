@@ -1,3 +1,4 @@
+import os
 import zipfile
 from pathlib import Path
 
@@ -39,7 +40,7 @@ def test_leaves_out_what_git_leaves_out(tmp_path: Path) -> None:
             "old.whl",
             "docs/readme.md",
             "__DOC__/_tools/t.py",
-            "__NEW__/n.txt",
+            ".mypy_cache/m.bin",
             ".git/HEAD",
             ".venv/lib/z.py",
             "demo.egg-info/PKG-INFO",
@@ -47,14 +48,18 @@ def test_leaves_out_what_git_leaves_out(tmp_path: Path) -> None:
             ".env",
             ".coverage",
             "pkg/Thumbs.db",
-            "_create_files1.txt",
-            "sub/_create_files2.txt",
+            "_create_files.py",
+            "library_batch.txt",
+            "_old/a.py",
+            "src/_old/b.py",
+            "sub/_create_files.py",
+            "sub/library_batch.txt",
         ],
     )
 
     report = archive_folder(folder, output=tmp_path / "out.zip")
 
-    assert report["files"] == ["keep.txt", "docs/readme.md", "src/a.py", "sub/_create_files2.txt"]
+    assert report["files"] == ["keep.txt", "docs/readme.md", "src/a.py", "sub/_create_files.py", "sub/library_batch.txt"]
 
 
 def test_the_order_of_the_files_is_fixed(tmp_path: Path) -> None:
@@ -100,8 +105,26 @@ def test_the_report_says_what_was_written(tmp_path: Path) -> None:
         "output": str(output.resolve()),
         "files": ["a.txt"],
         "written": True,
-        "size_kb": 0,
+        "size_kb": 1,
     }
+
+
+def test_a_zip_that_was_written_is_never_0_kb(tmp_path: Path) -> None:
+    folder = tmp_path / "library"
+    _make_files(folder, ["a.txt"])
+
+    assert archive_folder(folder, output=tmp_path / "out.zip")["size_kb"] == 1
+
+
+def test_the_size_is_rounded_up_to_the_next_kilobyte(tmp_path: Path) -> None:
+    folder = tmp_path / "library"
+    folder.mkdir()
+    (folder / "a.bin").write_bytes(os.urandom(3000))
+    output = tmp_path / "out.zip"
+
+    size_kb = archive_folder(folder, output=output)["size_kb"]
+
+    assert (size_kb - 1) * 1024 < output.stat().st_size <= size_kb * 1024
 
 
 def test_the_zip_is_named_after_the_folder_and_put_in_the_current_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

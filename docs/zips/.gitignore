@@ -1,0 +1,2 @@
+# The three sets of the guide are part of the library: the .gitignore of the root leaves out every zip, and this is the exception
+!*.zip

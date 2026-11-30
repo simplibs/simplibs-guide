@@ -1,6 +1,6 @@
 import pytest
 
-from simplibs.guide.errors import GuideError
+from simplibs.guide.exceptions import GuideError
 from simplibs.guide.logic.manifest._validations.validate_folder_entry import validate_folder_entry
 
 

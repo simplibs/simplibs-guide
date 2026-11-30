@@ -6,7 +6,7 @@ from simplibs.guide.logic.scaffold._validations import raise_unknown_token_error
 def test_the_card_of_the_error(assert_card: Callable[..., None]) -> None:
     assert_card(
         lambda: raise_unknown_token_error("NAMEE", "the template 'files/a.tmpl'", ["IMPORT", "NAME"]),
-        error_name="GUIDE_UNKNOWN_TOKEN_ERROR",
+        error_name="GUIDE_SCAFFOLD_UNKNOWN_TOKEN_ERROR",
         what="A template uses a token that does not exist, in the template 'files/a.tmpl'.",
         value="@@NAMEE@@",
         expected="one of @@IMPORT@@, @@NAME@@",
@@ -20,7 +20,7 @@ def test_the_card_of_the_error(assert_card: Callable[..., None]) -> None:
 def test_the_known_tokens_are_listed_in_the_order_they_are_given(assert_card: Callable[..., None]) -> None:
     assert_card(
         lambda: raise_unknown_token_error("X", "the target 'x'", ["B", "A", "C"]),
-        error_name="GUIDE_UNKNOWN_TOKEN_ERROR",
+        error_name="GUIDE_SCAFFOLD_UNKNOWN_TOKEN_ERROR",
         what="A template uses a token that does not exist, in the target 'x'.",
         value="@@X@@",
         expected="one of @@B@@, @@A@@, @@C@@",

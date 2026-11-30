@@ -60,6 +60,7 @@ dev = [
 testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "-v -rs"                                # -rs lists every skipped test with its reason
+norecursedirs = ["_old"]                          # a backup folder `_old` is not collected (only `tests` is searched, so the defaults of pytest are not needed)
 
 [tool.coverage.run]
 branch = true

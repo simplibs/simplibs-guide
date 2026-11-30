@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from simplibs.guide.errors import GuideError
+from simplibs.guide.exceptions import GuideError
 from simplibs.guide.logic.scaffold._helpers import build_file_content
 
 
@@ -76,7 +76,7 @@ def test_a_token_that_does_not_exist_is_refused_and_the_template_is_named(make_t
     with pytest.raises(GuideError) as caught:
         build_file_content({"source": "files/a.tmpl", "target": "a", "kind": kind}, root, TOKENS)
 
-    assert caught.value.error_name == "GUIDE_UNKNOWN_TOKEN_ERROR"
+    assert caught.value.error_name == "GUIDE_SCAFFOLD_UNKNOWN_TOKEN_ERROR"
     assert caught.value.what == "A template uses a token that does not exist, in the template 'files/a.tmpl'."
 
 

@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from simplibs.guide.errors import GuideError
+from simplibs.guide.exceptions import GuideError
 from simplibs.guide.logic.scaffold import ScaffoldPlan
 from simplibs.guide.logic.scaffold._validations import validate_no_target_conflicts
 
@@ -48,7 +48,7 @@ def test_the_folder_of_the_library_that_is_a_file_is_refused(tmp_path: Path) -> 
     with pytest.raises(GuideError) as caught:
         validate_no_target_conflicts(root, PLAN)
 
-    assert caught.value.error_name == "GUIDE_TARGET_CONFLICT_ERROR"
+    assert caught.value.error_name == "GUIDE_SCAFFOLD_TARGET_CONFLICT_ERROR"
     assert caught.value.value == str(root)
     assert "it is a file, but a folder is needed" in caught.value.what
 

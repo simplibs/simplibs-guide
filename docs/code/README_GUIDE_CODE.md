@@ -222,6 +222,7 @@ text/
 | `annotations/`           | Validated types built with `Annotated`, one per file.                   |
 | `presets/`, `constants/` | Ready values.                                                           |
 | `testing/`               | Assertion tools for testing code built on the library.                  |
+| `exceptions/`            | The library's own exception classes, one per file (`GuideError` in `simplibs-guide`). |
 | `_helpers/`              | Internal helpers of one domain.                                         |
 | `_validations/`          | Internal `raise_…` functions of one domain.                             |
 | `_common/`               | Internal bricks shared by several domains of the library.               |
@@ -1178,7 +1179,7 @@ that is the reason for the form:
 * if a reader prefers spaces, the display may show `_` as a space (a banner can do it); the stored name
   stays the code, and the way back from a text with spaces to a code is not safe.
 
-A prefix with the name of the library is free: some names carry it and the guide does not ask for it.
+A name carries the **prefix of its library** (`UPPER` of [chapter 2 of the structure guide](../structure/README_GUIDE_STRUCTURE.md#2-names-one-name-three-shapes), or a shorter one that the library chooses once), then **the domain** of the code that raises it, then what happened, and ends with `_ERROR`: `GUIDE_NAMES_INVALID_NAME_ERROR`. The shorter examples of this guide leave the prefix out.
 In the call, keyword arguments are written without spaces around `=` (`error_name="..."`), as PEP 8 has it.
 A signature that has both an annotation and a default value keeps its spaces (`encoding: str = "utf-8"`).
 
@@ -1607,7 +1608,7 @@ Here the structure is fixed, because the notes serve as the table of contents of
 
 | Part                              | Content                                                                                                   |
 |:----------------------------------|:----------------------------------------------------------------------------------------------------------|
-| title                             | `# <Name> Sub-Package` (the root: `# simplibs-<name> — Package Root`)                                     |
+| title                             | `# <Name> Sub-Package` (the root: `# simplibs-<NAME> — Package Root`)                                     |
 | `## Purpose`                      | what the folder is for                                                                                    |
 | `## Internal Components Registry` | a table: **Component, Type, Description**, with **everything** inside, files and folders, exported or not |
 | optional                          | `## Layering & Design`, or what the root exports and deliberately does not                                |
@@ -1906,7 +1907,7 @@ Paths are written from the root of the library (`library/path`).
 
 ## Open questions
 
-Things seen but not decided, to be settled when the chapters that need them are written.
+Things seen but not decided.
 
 * **Promoting a brick** from `_helpers/` to `_common/`: today a matter of feel. Possibly "when a
   second user appears"; to be confirmed with the author.

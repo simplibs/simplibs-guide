@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from simplibs.guide.cli._helpers import run_check_command
-from simplibs.guide.errors import GuideError
+from simplibs.guide.exceptions import GuideError
 from simplibs.guide.logic.check import Finding
 from simplibs.guide.logic.check.MANUAL_CHECKS import MANUAL_CHECKS
 from simplibs.guide.logic.scaffold import scaffold_library

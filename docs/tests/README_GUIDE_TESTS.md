@@ -47,10 +47,10 @@ A suite written from this guide is delivered as marker batches and verified on t
 |---|---|---|
 | **README_GUIDE_TESTS.md** (this file) | purpose, layout, principles, conventions, tool choice, coverage, checklist | ✅ |
 | [README_GUIDE_TESTS_EXCEPTION_FUNCTION](README_GUIDE_TESTS_EXCEPTION_FUNCTION.md) | `assert_exception_function`, the most used tool: raisers and every function that refuses, several and keyword arguments | ✅ |
-| [section_testing_tools](sections/section_testing_tools.md) | the catalog of the other testing tools: when to reach for each, one example, a link to the library's README | ✅ |
-| [section_testing_recipes](sections/section_testing_recipes.md) | what to cover per kind of code, environment and global state, threads and async, definition folders and their summary checks, the public API test, the architecture test | ✅ |
-| [section_testing_setup](sections/section_testing_setup.md) | `pyproject.toml` (pytest, coverage, `py.typed`), `conftest.py`, `tests.yml`, badges | ✅ |
-| [README_GUIDE_WORKFLOW](../collaboration/README_GUIDE_WORKFLOW.md) | how tests and code are handed over and changed: marker batches, `create_files`, apply scripts | ✅ |
+| [section_testing_tools](sections/section_testing_tools.md) | the catalog of the other testing tools: when to reach for each, one example, a link to the library's README | 🟡 |
+| [section_testing_recipes](sections/section_testing_recipes.md) | what to cover per kind of code, environment and global state, threads and async, definition folders and their summary checks, the public API test, the architecture test | 🟡 |
+| [section_testing_setup](sections/section_testing_setup.md) | `pyproject.toml` (pytest, coverage, `py.typed`), `conftest.py`, `tests.yml`, badges | 🟡 |
+| [README_GUIDE_WORKFLOW](../collaboration/README_GUIDE_WORKFLOW.md) | how tests and code are handed over and changed: marker batches, `create_files`, apply scripts | 🟡 |
 | [TESTS_BRIEF.md.tmpl](templates/TESTS_BRIEF.md.tmpl) | what the author hands over for a new library, and what comes back | ✅ |
 | [templates/](templates/) | `conftest` (a menu of blocks) and the brief; `test_public_api`, `test_architecture`, `tests.yml` and the `pyproject` test block are among the templates of the skeleton in [src/simplibs/guide/templates/files/](../../src/simplibs/guide/templates/files/), `create_files` in its [scripts/](../../src/simplibs/guide/templates/scripts/) and `apply` in [structure/templates/scripts/](../structure/templates/scripts/) | ✅ |
 
@@ -58,7 +58,7 @@ A suite written from this guide is delivered as marker batches and verified on t
 
 ## The layout of `tests/`
 
-The tests **mirror `src/simplibs/<name>/`**, folder for folder.
+The tests **mirror `src/simplibs/<IMPORT>/`**, folder for folder.
 
 ```
 tests/
@@ -173,12 +173,14 @@ into this guide: the README of the library that ships the tool is the only sourc
 | **Code that calls a raiser** | plain `pytest.raises` + `error_name` (C4) | [Testing errors](#the-conventions) |
 | **`Rule` subclass** | `assert_rule_contract` | [section_testing_tools](sections/section_testing_tools.md) |
 | **`Action`**, sync or async; an action alias | `assert_action`, `assert_action_alias` | [section_testing_tools](sections/section_testing_tools.md) |
-| **Exception class** | `assert_exception_class` | [section_testing_tools](sections/section_testing_tools.md) |
+| **Exception class** | `assert_exception_class`, `exceptions_bulk_test` | [section_testing_tools](sections/section_testing_tools.md) |
 | **Validated type** | `assert_type_contract` | [section_testing_tools](sections/section_testing_tools.md) |
+| **A serializable type** (a value must survive the trip out and back) | `assert_round_trip` | [section_testing_tools](sections/section_testing_tools.md#assert_round_trip) |
 | **`validate_*` wrapper** | `assert_validate_wrapper` | [section_testing_tools](sections/section_testing_tools.md) |
 | **Regex term** | `assert_pattern` | [section_testing_tools](sections/section_testing_tools.md) |
 | **Extractor profile** | `assert_profile` | [section_testing_tools](sections/section_testing_tools.md) |
 | **`SimpleConstant` / `SimpleObject`, mixin, a batch of them** | `assert_simple_object`, `assert_simple_mixin`, `bulk_test` | [section_testing_tools](sections/section_testing_tools.md) |
+| **One failing phase of a contract**, or a case the facade cannot express | the blades and atomic asserts | [section_testing_tools](sections/section_testing_tools.md#blades-and-atomic-asserts) |
 | **Rule instance built from rule classes and operators** | plain `pytest`: a behavior table, no contract tool | [section_testing_recipes](sections/section_testing_recipes.md#what-to-cover-per-kind-of-code) |
 | **Code that warns** | plain `pytest` (`pytest.warns`) | [Warnings](sections/section_testing_recipes.md#warnings) |
 | **Registration into another library's registries** | plain `pytest` with an isolating fixture | [Environment and global state](sections/section_testing_recipes.md#environment-and-global-state) |

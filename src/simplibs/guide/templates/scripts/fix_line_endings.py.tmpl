@@ -1,0 +1,96 @@
+import argparse
+import os
+from pathlib import Path
+
+
+# What is not looked at. The folders are those that `.gitignore` and the packing script leave out, and they are not a part of the
+# repository; `dist`, `build` and `__DOC__` only in the root, because a library may have a package of that name.
+SKIPPED_FOLDERS = frozenset({".git", ".venv", "venv", "_old", "__pycache__", ".idea", ".pytest_cache", ".mypy_cache", ".ruff_cache", "htmlcov", "node_modules"})
+SKIPPED_ROOT_FOLDERS = frozenset({"dist", "build", "__DOC__"})
+SKIPPED_FOLDER_SUFFIX = ".egg-info"
+
+CRLF = b"\r\n"
+
+
+def default_folder() -> Path:
+    """The folder this script works in: the one it lies in, or the library when it lies in `__DOC__/_tools/`."""
+    here = Path(__file__).resolve().parent
+    if here.name == "_tools" and here.parent.name == "__DOC__":
+        return here.parent.parent
+    return here
+
+
+def is_text(data: bytes) -> bool:
+    """A file is text when it has no NUL byte and is valid UTF-8; an image, a zip or a database is not."""
+    if b"\x00" in data:
+        return False
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
+def walk(folder: Path) -> list[Path]:
+    """Every file of the folder, in a fixed order, without the folders that are not a part of the repository."""
+    files: list[Path] = []
+    for current, subfolders, names in os.walk(folder):
+        in_root = Path(current) == folder
+        subfolders[:] = sorted(
+            name for name in subfolders
+            if name not in SKIPPED_FOLDERS
+            and not name.endswith(SKIPPED_FOLDER_SUFFIX)
+            and not (in_root and name in SKIPPED_ROOT_FOLDERS)
+        )
+        files.extend(Path(current) / name for name in sorted(names))
+    return files
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Turn the line ends CRLF into LF in every text file of a folder. Only `\\r\\n` changes; nothing else in a file does.")
+    parser.add_argument("folder", nargs="?", type=Path, help="the folder to fix (default: the folder of this script, or the library when the script lies in __DOC__/_tools)")
+    parser.add_argument("--dry-run", action="store_true", help="list the files that would change, write nothing")
+    arguments = parser.parse_args(argv)
+
+    folder = (arguments.folder or default_folder()).resolve()
+    if not folder.is_dir():
+        parser.error(f"not a folder: {folder}")
+
+    changed: list[tuple[Path, int, bytes]] = []
+    lone = []            # files that keep a `\r` which is not a part of `\r\n` (an old Mac line end, or a damaged file)
+    binary = 0
+    unchanged = 0
+
+    for path in walk(folder):
+        try:
+            data = path.read_bytes()
+        except OSError as error:
+            parser.error(f"cannot read {path}: {error}")
+        if not is_text(data):
+            binary += 1
+            continue
+        count = data.count(CRLF)
+        fixed = data.replace(CRLF, b"\n")
+        if b"\r" in fixed:
+            lone.append(path.relative_to(folder).as_posix())
+        if count:
+            changed.append((path, count, fixed))
+        else:
+            unchanged += 1
+
+    verb = "Would fix" if arguments.dry_run else "Fixed"
+    for path, count, fixed in changed:
+        if not arguments.dry_run:
+            path.write_bytes(fixed)
+        print(f"{verb}: {path.relative_to(folder).as_posix()} ({count} line end{'' if count == 1 else 's'})")
+
+    for name in lone:
+        print(f"Warning: {name} still holds a lone carriage return, which is left as it is")
+
+    summary = f"{len(changed)} file{'' if len(changed) == 1 else 's'} {'would change' if arguments.dry_run else 'changed'}, {unchanged} already LF, {binary} not text and left alone"
+    print(("\nDry run, nothing written: " if arguments.dry_run else "\n") + summary + f" in {folder}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

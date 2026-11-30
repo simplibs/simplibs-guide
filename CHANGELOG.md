@@ -1,0 +1,102 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/),
+and this project adheres to [Semantic Versioning](https://semver.org/).
+
+---
+
+## [0.1.0] - 2026-11-25
+
+### ✨ Added
+
+#### names
+
+* `derive_name_tokens(folder_name)` — turns the name of a library folder (`simplibs-text-case`) into the three shapes of its name: `NAME`, `IMPORT` and `UPPER`
+
+#### scaffold
+
+* `plan_scaffold(folder_name, year, templates_root=None)` — builds the plan of a new library: its folders and the content of its files
+* `scaffold_library(folder, *, force=False, dry_run=False, year=None, templates_root=None)` — makes the files of a new library in a folder; a file that exists is skipped unless `force` is given
+* `write_scaffold(root, plan, *, force=False, dry_run=False)` — writes a plan into a folder; nothing is written when a path of the plan clashes with the disk
+* `ScaffoldPlan`, `ScaffoldReport` — the types of the plan and of the report (the folders and files that were created, overwritten or skipped)
+
+#### check
+
+* `check_library(folder, *, templates_root=None)` — runs the eleven checks on the folder of a library and returns the findings; nothing is changed
+* `Finding` — one thing that is not ready: its `id`, its `check`, its `path` and a `message`
+* The checks: `missing-file`, `file-differs`, `namespace-init`, `token-left`, `todo-left`, `comment-left`, `placeholder-left`, `version-differs`, `python-differs`, `license-year-differs`, `link-broken`
+* Rules `[[tool.simplibs-guide.check.ignore]]` in `pyproject.toml` — leave files out of the checks of a text, each with a `reason` and, if needed, `checks`; a rule that matches no file is a finding (`ignore-unused`)
+
+#### archive
+
+* `archive_folder(folder, *, output=None, dry_run=False)` — packs a folder into a zip without what git leaves out, or only lists what would be packed
+* `ArchiveReport` — the type of the report: the folder, the zip, the files, whether it was written and its size in KB, rounded up
+* `collect_archive_files(folder)` — the walk of the zip: the files that a zip would hold, relative to the folder and in a fixed order; the package `logic/archive` exports it (the root does not), and `create_batch` packs with it too, so the lists of what is left out stay in one place
+* What a zip leaves out: `_old/` at any depth, and, in the root only, `__DOC__/`, `dist/`, `build/`, the six tools by their whole names and the files that fit `*_batch.txt`
+
+#### batch
+
+* `plan_batch(text, *, allowed_roots=())` — cuts a batch (one text, every file starts with a line `# >>> relative/path`) into the files it holds; a wrong path stops everything
+* `write_batch(root, plan, *, dry_run=False)` — writes the files of a plan into a folder
+* `create_files(folder, batch, *, dry_run=False, allowed_roots=())` — reads a batch file and makes its files in a folder; the batch is always named, and a relative name is taken from where the caller stands
+* `BatchReport` — the type of the report: the folder, the files, which of them were overwritten, and whether they were written
+* `create_batch(folder, *, output=None, dry_run=False, max_depth=None)` — packs the text files of a folder into one batch, the reverse of `create_files`; the batch goes to the current folder, as `simplibs-text_batch.txt` for the folder `simplibs-text`, a file that is not text or has a line `# >>> ` is left out and named with its reason
+* `create_bare_batch(folder, *, output=None, dry_run=False, max_depth=None)` — packs only the Python code of a folder into one batch, without comment lines, docstrings and design notes, to be read and never to make files from; `simplibs-text_bare_batch.txt` for the folder `simplibs-text`
+* `BatchBuildReport` — the type of their report: the folder, the batch, the packed files, the files that were left out with the reason, whether it was written and its size in KB
+
+#### cli
+
+* `simplibs-guide new [folder] [--yes] [--dry-run] [--force]` — makes the files of a new library; the name of the folder is the name of the library
+* `simplibs-guide check [folder]` — lists what is not ready for the upload; the exit code is `1` when something is found
+* `simplibs-guide zip [folder] [--output OUTPUT] [--dry-run]` — packs a folder into a zip without what git leaves out
+* `simplibs-guide create-files BATCH [--folder FOLDER] [--only FOLDER] [--dry-run]` — makes the files of a batch; the batch is always named
+* `simplibs-guide create-batch [folder] [--output OUTPUT] [--max-depth N] [--dry-run]` — packs the text files of a folder into one batch
+* `simplibs-guide create-bare-batch [folder] [--output OUTPUT] [--max-depth N] [--dry-run]` — packs only the Python code of a folder into one batch, without comments, docstrings and design notes, to be read
+* `python -m simplibs.guide` — the same command as `simplibs-guide`; a closed pipe ends it with the exit code `1` and without a traceback
+
+#### templates
+
+* `MANIFEST.toml` — the list of the files of the skeleton of a library with the kind of each (`copy`, `tokens`, `fill`, `empty`), which the generator and the check both read
+* The templates of the skeleton — `pyproject.toml`, `README.md`, `CHANGELOG.md`, `LICENSE`, `.gitignore`, `.gitattributes`, `tests.yml`, `__init__.py` and the two tests that every library has
+* The six tools that every library carries in `__DOC__/_tools/`: the scripts `_create_files.py`, `_create_code_zip.py`, `_create_batch.py`, `_create_bare_batch.py` and `_fix_line_endings.py`, and the batch template `_create_files_batch.txt` with a trial entry; each script is one file with only the standard library, and a script and its command make the same result
+* The `.gitignore` leaves out `/__DOC__/` (the folder in the root only), `_old/` (a copy while working, at any depth), the six tools by their whole names and `/*_batch.txt`; the library `simplibs-guide` keeps its three zips with a `.gitignore` of its own in `docs/zips/`
+* The block `ABOUT_SIMPLIBS.md` for the end of the main README
+
+#### Exceptions
+
+* The library defines one error of its own, `GuideError`, a plain error with the parts `error_name`, `what`, `value`, `expected` and `how_to_fix`; it stands before `simplibs-exception` and does not use it
+* Error names: `GUIDE_ARCHIVE_FOLDER_MISSING_ERROR`, `GUIDE_ARCHIVE_OUTPUT_IS_FOLDER_ERROR`, `GUIDE_BATCH_MISSING_ERROR`, `GUIDE_BATCH_UNREADABLE_ERROR`, `GUIDE_BATCH_EMPTY_ERROR`, `GUIDE_BATCH_PATH_INVALID_ERROR`, `GUIDE_BATCH_ROOT_NOT_ALLOWED_ERROR`, `GUIDE_BATCH_DUPLICATE_PATH_ERROR`, `GUIDE_BATCH_WRITE_FAILED_ERROR`, `GUIDE_BATCH_FOLDER_MISSING_ERROR`, `GUIDE_BATCH_OUTPUT_IS_FOLDER_ERROR`, `GUIDE_BATCH_MAX_DEPTH_INVALID_ERROR`, `GUIDE_BATCH_NOTHING_TO_PACK_ERROR`, `GUIDE_CHECK_FOLDER_MISSING_ERROR`, `GUIDE_CHECK_IGNORE_INVALID_ERROR`, `GUIDE_MANIFEST_MISSING_ERROR`, `GUIDE_MANIFEST_UNREADABLE_ERROR`, `GUIDE_MANIFEST_ENTRY_ERROR`, `GUIDE_MANIFEST_TEMPLATE_MISSING_ERROR`, `GUIDE_NAMES_MISSING_PREFIX_ERROR`, `GUIDE_NAMES_INVALID_NAME_ERROR`, `GUIDE_NAMES_KEYWORD_NAME_ERROR`, `GUIDE_SCAFFOLD_UNKNOWN_TOKEN_ERROR`, `GUIDE_SCAFFOLD_ABOUT_MISSING_ERROR`, `GUIDE_SCAFFOLD_TARGET_CONFLICT_ERROR`, `GUIDE_SCAFFOLD_WRITE_FAILED_ERROR`
+
+#### Typing
+
+* `py.typed` marker — the package ships its type information (declared in `package-data`, so it is part of the built wheel)
+
+#### Documentation
+
+* Main `README.md` with a quick start in four levels, the package structure, a quick reference and the table of error names
+* Detailed references in `docs/src/`: `README_GUIDE_CLI` (the command), `README_GUIDE_EXCEPTIONS` (the error), `README_GUIDE_SCAFFOLD` (the generator), `README_GUIDE_CHECK` (the checks and the rules), `README_GUIDE_ARCHIVE` (the zip), `README_GUIDE_BATCH` (the batch) and `README_GUIDE_NAMES` (the shapes of a name)
+* The guides of the system in `docs/`: the code, the tests, the READMEs, the structure of a library, the release, the workflow and the collaboration, with an index (`README_GUIDE.md`, `README_GUIDE_INDEX.md`)
+* The three sets of the guide in `docs/zips/` — `guide-set-code.zip`, `guide-set-tests.zip` and `guide-set-docs.zip`, one for each thread of a library, with `START_HERE.md` in each, the script `_create_guide_sets.py` that makes them (`--check` says whether they are stale) and `README_ZIPS.md`
+
+#### Tests & CI
+
+* Test suite with 100 % coverage
+* GitHub Actions workflow (`.github/workflows/tests.yml`) running the test suite with coverage on Linux, Windows and macOS with Python 3.11, 3.12, 3.13 and 3.14, and a `tests` badge in the README
+* `dev` extra: `pytest>=9.0` and `pytest-cov>=5.0`
+
+#### Dependencies
+
+* None — the library has no runtime dependency (`dependencies = []`)
+
+---
+
+## Legend
+
+* 🔄 **Changed** — modifications to existing functionality
+* ✨ **Added** — new features and components
+* 🐛 **Fixed** — bug fixes
+* 📋 **Improved** — enhancements to existing features
+* ⚠️ **Deprecated** — deprecated functionality (not used yet in this project)
+* 🗑️ **Removed** — removed functionality (not used yet in this project)

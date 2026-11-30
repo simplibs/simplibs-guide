@@ -1,6 +1,6 @@
 from typing import NoReturn
 # Outers
-from ....errors import GuideError
+from ....exceptions import GuideError
 
 
 def raise_batch_write_failed_error(

@@ -69,11 +69,28 @@ def test_a_folder_in_the_place_of_a_file_is_not_reported_here(tmp_path: Path) ->
     assert check_files_match_template(tmp_path, {".gitignore": b"a"}, {".gitignore": "copy"}) == []
 
 
-@pytest.mark.parametrize("target", ["_create_files.py", "_create_files_batch.txt", "__DOC__/_tools/_create_code_zip.py"])
+@pytest.mark.parametrize(
+    "target",
+    [
+        "_create_files.py", "_create_files_batch.txt", "_create_files_test.txt", "_create_code_zip.py", "_fix_line_endings.py", "_create_batch.py", "_create_bare_batch.py",
+        "library_batch.txt", "library_bare_batch.txt",
+        "__DOC__/_tools/_create_files.py", "__DOC__/_tools/_create_files_batch.txt", "__DOC__/_tools/_create_code_zip.py",
+        "__DOC__/_tools/_fix_line_endings.py", "__DOC__/_tools/_create_batch.py", "__DOC__/_tools/_create_bare_batch.py",
+    ],
+)
 def test_a_working_file_may_differ_from_its_template(tmp_path: Path, target: str) -> None:
     write(tmp_path, target, b"my version")
 
     assert check_files_match_template(tmp_path, {target: b"template"}, {target: "copy"}) == []
+
+
+@pytest.mark.parametrize("target", ["src/_create_files.py", "docs/library_batch.txt", "_create_files_2.txt", "_create_files.py.bak"])
+def test_a_file_that_only_looks_like_a_working_file_must_match_its_template(tmp_path: Path, target: str) -> None:
+    write(tmp_path, target, b"my version")
+
+    findings = check_files_match_template(tmp_path, {target: b"template"}, {target: "copy"})
+
+    assert [finding["path"] for finding in findings] == [target]
 
 
 def test_every_file_that_differs_has_its_own_finding_in_the_order_of_the_skeleton(tmp_path: Path) -> None:

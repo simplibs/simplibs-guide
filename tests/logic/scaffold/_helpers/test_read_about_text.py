@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from simplibs.guide.errors import GuideError
+from simplibs.guide.exceptions import GuideError
 from simplibs.guide.logic.manifest import find_templates_root
 from simplibs.guide.logic.scaffold._helpers import read_about_text
 
@@ -33,7 +33,7 @@ def test_a_missing_template_is_refused_with_its_own_error(make_templates: Callab
     with pytest.raises(GuideError) as caught:
         read_about_text(root)
 
-    assert caught.value.error_name == "GUIDE_ABOUT_MISSING_ERROR"
+    assert caught.value.error_name == "GUIDE_SCAFFOLD_ABOUT_MISSING_ERROR"
     assert caught.value.value == str(root / "files" / "ABOUT_SIMPLIBS.md.tmpl")
 
 
@@ -44,7 +44,7 @@ def test_a_folder_in_the_place_of_the_template_counts_as_missing(make_templates:
     with pytest.raises(GuideError) as caught:
         read_about_text(root)
 
-    assert caught.value.error_name == "GUIDE_ABOUT_MISSING_ERROR"
+    assert caught.value.error_name == "GUIDE_SCAFFOLD_ABOUT_MISSING_ERROR"
 
 
 def test_the_text_of_the_installed_package_is_read_when_the_root_is_the_real_one() -> None:

@@ -1,6 +1,6 @@
-# ⌨️ `guide/cli` — The Four Commands
+# ⌨️ `guide/cli` — The Six Commands
 
-**The command line of the library: `new`, `check`, `zip` and `create-files`.**
+**The command line of the library: `new`, `check`, `zip`, `create-files`, `create-batch` and `create-bare-batch`.**
 
 The `cli` package is the command `simplibs-guide`. Each command reads its arguments, calls the package `logic/` and
 prints; none holds logic of its own. The package exports one function, `run_cli`, which parses the arguments, runs
@@ -11,6 +11,8 @@ $ simplibs-guide new simplibs-text --yes
 $ simplibs-guide check simplibs-text
 $ simplibs-guide zip simplibs-text
 $ simplibs-guide create-files batch.txt -C simplibs-text
+$ simplibs-guide create-batch simplibs-text
+$ simplibs-guide create-bare-batch simplibs-text
 ```
 
 The same commands run as `python -m simplibs.guide <command>`, for an environment where the script folder is not on
@@ -22,6 +24,8 @@ the path.
 | [`check`](#check) | lists what is not ready for the upload | no | no | [check](logic/README_GUIDE_CHECK.md) |
 | [`zip`](#zip) | packs a folder into a zip | no | one new zip | [archive](logic/README_GUIDE_ARCHIVE.md) |
 | [`create-files`](#create-files) | makes the files of a batch | no | yes | [batch](logic/README_GUIDE_BATCH.md) |
+| [`create-batch`](#create-batch) | packs the text files of a folder into one batch | no | one new batch | [batch](logic/README_GUIDE_BATCH.md) |
+| [`create-bare-batch`](#create-bare-batch) | packs only the Python code of a folder, without its words, to be read | no | one new batch | [batch](logic/README_GUIDE_BATCH.md) |
 
 ## A note on the exit codes
 
@@ -31,23 +35,28 @@ and a test can call a command without a process.
 | Code | When |
 |---|---|
 | `0` | the command did its work (`check`: found nothing) |
-| `1` | a `GuideError` (printed to the error output with its advice); a question answered with no; `check` found something |
-| `2` | a wrong usage: no command, an unknown option (from `argparse`) |
+| `1` | a `GuideError` (printed to the error output with its advice); a question answered with no; `check` found something; the output was closed by its reader |
+| `2` | a wrong usage: no command, a missing argument (such as the batch of `create-files`), an unknown option (from `argparse`) |
 | `130` | Ctrl+C: `Cancelled.` is printed |
 
 `--help` ends with `0`.
 
+**A closed output.** A reader that stops reading (`simplibs-guide check | head`) closes the pipe, and the next line
+that is printed raises `BrokenPipeError`. That is no failure of the command, so it gets no traceback: the output is
+pointed at the null device and the code is `1`.
+
 ## A note on the one question
 
 Only `new` asks, and the default is **no**: an empty line, a typo or a script without a terminal does not start the
-writing. `--yes` is the way for a script. The other commands do not ask: `zip` writes one new file, and a batch is
-written by the author for this very folder (`--dry-run` shows what it would do).
+writing. `--yes` is the way for a script. The other commands do not ask: `zip`, `create-batch` and `create-bare-batch` write one new file, and a batch that
+`create-files` unpacks is written by the author for this very folder (`--dry-run` shows what it would do).
 
 ## A note on the text
 
 The text of the commands is plain ASCII, so that it prints the same in every console, also on Windows. The words of
-`zip` and `create-files` are the words of the scripts `_create_code_zip.py` and `_create_files.py` of a library, so a
-person who knows one knows the other.
+`zip`, `create-files`, `create-batch` and `create-bare-batch` are the words of the scripts `_create_code_zip.py`,
+`_create_files.py`, `_create_batch.py` and `_create_bare_batch.py` of a library, so a person who knows one knows the other,
+and a command and its script make the same batch.
 
 ---
 
@@ -58,10 +67,12 @@ person who knows one knows the other.
 * [`check`](#check)
 * [`zip`](#zip)
 * [`create-files`](#create-files)
+* [`create-batch`](#create-batch)
+* [`create-bare-batch`](#create-bare-batch)
 * [How the arguments and the lines are made](#how-the-arguments-and-the-lines-are-made)
 * [Errors of this package](#errors-of-this-package)
 
-[⬅️ Back to main README](../../README.md#@@A:cli@@)
+[⬅️ Back to main README](../../README.md#-cli--the-command-simplibs-guide)
 
 ---
 
@@ -108,6 +119,9 @@ try:
 except GuideError as error:
     print(error, file=sys.stderr)
     return 1
+except BrokenPipeError:
+    silence_closed_stdout()
+    return 1
 except KeyboardInterrupt:
     print("Cancelled.", file=sys.stderr)
     return 130
@@ -150,8 +164,8 @@ Library folder: /work/simplibs-text
   would create        .gitattributes
   would create        LICENSE
   ...
-  would create        __DOC__/_tools/_create_code_zip.py
-Dry run, nothing was written: 14 files created, 0 overwritten, 0 skipped.
+  would create        __DOC__/_tools/_create_bare_batch.py
+Dry run, nothing was written: 17 files created, 0 overwritten, 0 skipped.
 ```
 
 The same without `--dry-run` asks `Make the files of the library here? [y/N]`. After the work it prints what to do
@@ -167,7 +181,7 @@ Library folder: /work/simplibs-text
 Make the files of the library here? [y/N] Nothing was written. Use --yes to skip the question.
 ```
 
-> 💡 With `--dry-run` the last line still says `14 files created`: the counts use the same words for the preview
+> 💡 With `--dry-run` the last line still says `17 files created`: the counts use the same words for the preview
 > and for the real run.
 
 <details>
@@ -223,6 +237,9 @@ simplibs-guide check [folder]
 
 **Exit code:** `0` when nothing was found, `1` when there are findings (so that a script can stop on them) and for an
 error such as a folder that does not exist.
+
+The author can leave files out of the four searches for something left by rules in `pyproject.toml`, each with a
+reason; see [the rules of the author](logic/README_GUIDE_CHECK.md#the-rules-of-the-author).
 
 ```text
 $ simplibs-guide check simplibs-text
@@ -328,18 +345,18 @@ Makes the files of a batch: one text in which every file starts with a marker li
 again; `--dry-run` shows which.
 
 ```text
-simplibs-guide create-files [batch] [-C FOLDER] [--only FOLDER] [--dry-run]
+simplibs-guide create-files <batch> [-C FOLDER] [--only FOLDER] [--dry-run]
 ```
 
 | Argument | Meaning |
 |---|---|
-| `batch` | the batch file; default: `_create_files_batch.txt` in the folder |
-| `-C`, `--folder` | the folder the files are made in; default: the current folder |
+| `batch` | the batch file; it is required, and a relative path is taken from the current folder, not from `-C` |
+| `-C`, `--folder` | the folder the files are made in; default: the current folder. It moves the files, not the batch |
 | `--only` | allow only paths that start with this folder; repeat for more |
 | `--dry-run` | only list what would be created or overwritten; write nothing |
 
 **Exit code:** `0` when the files were made (or listed); `1` for an error such as a wrong path in the batch, and then
-no file is written.
+no file is written; `2` when the batch is not given.
 
 ```text
 $ simplibs-guide create-files batch.txt -C out --dry-run
@@ -361,13 +378,127 @@ The format of a batch is in [the batch package](logic/README_GUIDE_BATCH.md#the-
 <summary>🔍 Under the hood</summary>
 
 ```python
-# 1. The paths of the arguments; no batch means the default one in the folder
+# 1. The paths of the arguments, both from where the command is run: `-C` moves the files, not the batch
 folder = Path(arguments.folder).resolve()
-batch = Path(arguments.batch).resolve() if arguments.batch else None
+batch = Path(arguments.batch).resolve()
 
 # 2. Make the files, or only list them, and print the report
 report = create_files(folder, batch, dry_run=arguments.dry_run, allowed_roots=tuple(arguments.only or ()))
 print(*format_batch_report(report, dry_run=arguments.dry_run), sep="\n")
+
+return 0
+```
+
+</details>
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+### `create-batch`
+
+Packs the text files of a folder into one batch: every file under a marker line, without what git leaves out. It is the reverse of
+`create-files`.
+
+```text
+simplibs-guide create-batch [folder] [-o OUTPUT] [--max-depth N] [--dry-run]
+```
+
+| Argument | Meaning |
+|---|---|
+| `folder` | the folder to pack; default: the current folder |
+| `-o`, `--output` | the batch to write; default: `<folder name>_batch.txt` in the **current** folder |
+| `--max-depth` | pack only files at most `N` folders deep (`0`: the files of the folder itself); default: any depth |
+| `--dry-run` | only list the files; write nothing |
+
+**Exit code:** `0` when the batch was written (or the files were listed); `1` for an error such as a folder that does not exist, a
+depth below zero, a path of the batch that is a folder, or nothing left to pack.
+
+```text
+$ simplibs-guide create-batch simplibs-text --dry-run
+README.md
+src/simplibs/text/__init__.py
+src/simplibs/text/shout.py
+tests/test_a.py
+Left out: logo.png (not UTF-8 text)
+
+Dry run: 4 files would be packed into /work/simplibs-text_batch.txt, 1 left out
+
+$ simplibs-guide create-batch simplibs-text
+Left out: logo.png (not UTF-8 text)
+Packed 4 files (1 KB) into /work/simplibs-text_batch.txt, 1 left out
+
+$ simplibs-guide create-batch simplibs-text --max-depth 0 --dry-run
+README.md
+Left out: logo.png (not UTF-8 text)
+
+Dry run: 1 files would be packed into /work/simplibs-text_batch.txt, 1 left out
+```
+
+A batch of the same name is written again, without a question. A file that is left out is always named with its reason, and the
+last line is always the summary ([the note on what is left out](logic/README_GUIDE_BATCH.md#a-note-on-what-is-left-out-and-that-it-is-said)).
+
+> 💡 The closing line says `1 files`: the words do not change with the count, as in the summary of `new`.
+
+<details>
+<summary>🔍 Under the hood</summary>
+
+```python
+# 1. The paths of the arguments; no `--output` means the default place of the batch
+folder = Path(arguments.folder).resolve()
+output = Path(arguments.output).resolve() if arguments.output else None
+
+# 2. Pack, or only list, and print the report
+report = create_batch(folder, output=output, dry_run=arguments.dry_run, max_depth=arguments.max_depth)
+print(*format_batch_build_report(report, dry_run=arguments.dry_run), sep="\n")
+
+return 0
+```
+
+</details>
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+### `create-bare-batch`
+
+Packs the Python code of a folder into one batch, without comment lines, docstrings and the block `_DESIGN_NOTES`. The text is for
+**reading**, for example by an assistant, and not for making files from: use `create-batch` for that.
+
+```text
+simplibs-guide create-bare-batch [folder] [-o OUTPUT] [--max-depth N] [--dry-run]
+```
+
+The arguments are those of [`create-batch`](#create-batch); only the default of `--output` differs: `<folder name>_bare_batch.txt`
+in the **current** folder. Only the `.py` files are packed. The exit codes are the same.
+
+```text
+$ simplibs-guide create-bare-batch simplibs-text --dry-run
+src/simplibs/text/__init__.py
+src/simplibs/text/shout.py
+tests/test_a.py
+
+Dry run: 3 files would be packed into /work/simplibs-text_bare_batch.txt
+
+$ simplibs-guide create-bare-batch simplibs-text
+Packed 3 files (1 KB) into /work/simplibs-text_bare_batch.txt
+```
+
+What is removed and what stays is in [the note on the bare batch](logic/README_GUIDE_BATCH.md#a-note-on-the-bare-batch). A `.py` file
+that cannot be parsed is left out and named, as in `create-batch`.
+
+<details>
+<summary>🔍 Under the hood</summary>
+
+```python
+# 1. The paths of the arguments; no `--output` means the default place of the batch
+folder = Path(arguments.folder).resolve()
+output = Path(arguments.output).resolve() if arguments.output else None
+
+# 2. Pack, or only list, and print the report
+report = create_bare_batch(folder, output=output, dry_run=arguments.dry_run, max_depth=arguments.max_depth)
+print(*format_batch_build_report(report, dry_run=arguments.dry_run), sep="\n")
 
 return 0
 ```
@@ -390,6 +521,8 @@ The small parts behind the commands. They are not exported.
 | `format_findings` | the lines of `check`: the count, then the id and the message of every finding, the id first so it can be copied |
 | `format_archive_report` | the lines of `zip` |
 | `format_batch_report` | the lines of `create-files`: one per file, in the order of the batch |
+| `format_batch_build_report` | the lines of `create-batch` and `create-bare-batch`: the files that were left out with the reason, then the closing line with the count (and the size, when written) |
+| `silence_closed_stdout` | points the output at the null device after the reader of a pipe has closed it |
 
 A new command is one `add_parser` block in `build_parser`, one `handler` and the function that runs it.
 
@@ -448,15 +581,47 @@ create_files_command = commands.add_parser(
     help="make the files of a batch: one text, the files split by lines `# >>> path`",
     description=(
         "Make the files of a batch: one text in which every file starts with a line `# >>> relative/path`. "
-        "Files that exist are written again; --dry-run shows which. Without a batch the file "
-        "_create_files_batch.txt in the folder is used."
+        "The files are made in the current folder, and a relative path of the batch is taken from there too. "
+        "Files that exist are written again; --dry-run shows which."
     ),
 )
-create_files_command.add_argument("batch", nargs="?", help="the batch file (default: _create_files_batch.txt in the folder)")
-create_files_command.add_argument("-C", "--folder", default=".", help="the folder the files are made in (default: the current folder)")
+create_files_command.add_argument("batch", help="the batch file")
+create_files_command.add_argument("-C", "--folder", default=".", help="the folder the files are made in (default: the current folder); the batch is still taken from the current folder")
 create_files_command.add_argument("--only", action="append", metavar="FOLDER", help="allow only paths that start with this folder; repeat for more")
 create_files_command.add_argument("--dry-run", action="store_true", help="only list what would be created or overwritten; write nothing")
 create_files_command.set_defaults(handler=run_create_files_command)
+
+# 6. `create-batch`: the text files of a folder, packed into one batch (the reverse of `create-files`)
+create_batch_command = commands.add_parser(
+    "create-batch",
+    help="pack the text files of a folder into one batch: the reverse of `create-files`",
+    description=(
+        "Pack the text files of a folder into one batch: every file under a line `# >>> relative/path`, without what git leaves out. "
+        "Files that are not UTF-8 text, or that have a line starting with the marker, are left out and listed. "
+        "The batch is named <folder name>_batch.txt and put in the current folder, unless --output says another one."
+    ),
+)
+create_batch_command.add_argument("folder", nargs="?", default=".", help="the folder to pack (default: the current folder)")
+create_batch_command.add_argument("-o", "--output", help="the batch to write (default: <folder name>_batch.txt in the current folder)")
+create_batch_command.add_argument("--max-depth", type=int, metavar="N", help="pack only files at most N folders deep (0: the files of the folder itself; default: any depth)")
+create_batch_command.add_argument("--dry-run", action="store_true", help="only list the files; write nothing")
+create_batch_command.set_defaults(handler=run_create_batch_command)
+
+# 7. `create-bare-batch`: the Python code of a folder without its words, in one batch (lossy, to read)
+create_bare_batch_command = commands.add_parser(
+    "create-bare-batch",
+    help="pack the Python code of a folder into one batch, without comments, docstrings and design notes",
+    description=(
+        "Pack the .py files of a folder into one batch, each under a line `# >>> relative/path`, without comment lines, docstrings and the block _DESIGN_NOTES. "
+        "The text is for reading (for example by an AI), not for making files from. Files that cannot be parsed are left out and listed. "
+        "The batch is named <folder name>_bare_batch.txt and put in the current folder, unless --output says another one."
+    ),
+)
+create_bare_batch_command.add_argument("folder", nargs="?", default=".", help="the folder to pack (default: the current folder)")
+create_bare_batch_command.add_argument("-o", "--output", help="the batch to write (default: <folder name>_bare_batch.txt in the current folder)")
+create_bare_batch_command.add_argument("--max-depth", type=int, metavar="N", help="pack only files at most N folders deep (0: the files of the folder itself; default: any depth)")
+create_bare_batch_command.add_argument("--dry-run", action="store_true", help="only list the files; write nothing")
+create_bare_batch_command.set_defaults(handler=run_create_bare_batch_command)
 
 return parser
 ```
@@ -480,7 +645,7 @@ return answer.strip().lower() in {"y", "yes"}
 </details>
 
 <details>
-<summary>🔍 Under the hood: the four functions that print</summary>
+<summary>🔍 Under the hood: the five functions that print</summary>
 
 `format_scaffold_report`:
 
@@ -496,8 +661,10 @@ lines = []
 for label, key in zip(labels, ("folders", "created", "overwritten", "skipped")):
     lines.extend(f"  {label:<20}{path}" for path in report[key])
 
-# 3. The counts
-counts = f"{len(report['created'])} files created, {len(report['overwritten'])} overwritten, {len(report['skipped'])} skipped"
+# 3. The counts ("1 file created", "2 files created")
+made = len(report["created"])
+files = "1 file" if made == 1 else f"{made} files"
+counts = f"{files} created, {len(report['overwritten'])} overwritten, {len(report['skipped'])} skipped"
 lines.append(("Dry run, nothing was written: " if dry_run else "Done: ") + counts + ".")
 
 return lines
@@ -522,12 +689,14 @@ return lines
 `format_archive_report`:
 
 ```python
-# 1. A preview lists the paths and says where the zip would be written
+# 1. The count in words ("1 file", "2 files"); a preview lists the paths and says where the zip would be written
+count = len(report["files"])
+files = "1 file" if count == 1 else f"{count} files"
 if dry_run:
-    return [*report["files"], "", f"Dry run: {len(report['files'])} files would be packed into {report['output']}"]
+    return [*report["files"], "", f"Dry run: {files} would be packed into {report['output']}"]
 
 # 2. The real run is one line
-return [f"Packed {len(report['files'])} files ({report['size_kb']} KB) into {report['output']}"]
+return [f"Packed {files} ({report['size_kb']} KB) into {report['output']}"]
 ```
 
 `format_batch_report`:
@@ -542,10 +711,40 @@ lines = [f"{overwritten if path in existing else created}: {path}" for path in r
 
 # 3. The closing line
 count = len(report["files"])
+files = "1 file" if count == 1 else f"{count} files"
 lines.append("")
-lines.append(f"Dry run, nothing written: {count} files planned." if dry_run else f"Finished: {count} files processed.")
+lines.append(f"Dry run, nothing written: {files} planned." if dry_run else f"Finished: {files} processed.")
 
 return lines
+```
+
+`format_batch_build_report`:
+
+```python
+# 1. The files that were left out, one line each with the reason, and the count for the closing line
+left_out = [f"Left out: {path} ({reason})" for path, reason in report["skipped"].items()]
+count = len(report["files"])
+files = "1 file" if count == 1 else f"{count} files"
+tail = f", {len(left_out)} left out" if left_out else ""
+
+# 2. A preview lists the paths and says where the batch would be written
+if dry_run:
+    return [*report["files"], *left_out, "", f"Dry run: {files} would be packed into {report['output']}{tail}"]
+
+# 3. The real run: what was left out, then one line with the count and the size
+return [*left_out, f"Packed {files} ({report['size_kb']} KB) into {report['output']}{tail}"]
+```
+
+`silence_closed_stdout`:
+
+```python
+# 1. Without this Python writes `Exception ignored ... BrokenPipeError` once more, when it flushes the closed pipe at exit
+with contextlib.suppress(OSError, ValueError):
+    null = os.open(os.devnull, os.O_WRONLY)
+    try:
+        os.dup2(null, sys.stdout.fileno())
+    finally:
+        os.close(null)
 ```
 
 </details>
@@ -565,14 +764,14 @@ GUIDE_BATCH_MISSING_ERROR: The batch file does not exist.
   value:      '/work/nobatch.txt'
   expected:   a text file whose files start with lines `# >>> relative/path`
   how to fix:
-    - Check the name and the folder; without a name the command looks for `_create_files_batch.txt` in the folder.
+    - Check the name of the batch and the folder you run the command from: a relative name is taken from there.
     - Give the batch as the argument: `simplibs-guide create-files <batch>`.
 ```
 
-All the errors a command can print are in [the table of all errors](README_GUIDE_ERRORS.md#all-the-errors-of-the-library).
+All the errors a command can print are in [the table of all errors](README_GUIDE_EXCEPTIONS.md#all-the-errors-of-the-library).
 
 [▲ Back to top](#-table-of-contents)
 
 ---
 
-[⬅️ Back to main README](../../README.md#@@A:cli@@)
+[⬅️ Back to main README](../../README.md#-cli--the-command-simplibs-guide)

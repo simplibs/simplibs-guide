@@ -1,6 +1,6 @@
 import pytest
 
-from simplibs.guide.errors import GuideError
+from simplibs.guide.exceptions import GuideError
 from simplibs.guide.logic.manifest._validations.validate_relative_path import validate_relative_path
 
 

@@ -8,11 +8,12 @@ from pathlib import Path
 # What a zip leaves out. It is the list of `.gitignore` (the one file every library has), written out here so that the
 # script is one file with no other file to read. A test of simplibs-guide keeps the two lists equal; `.git` is the one
 # addition: git keeps it, and a zip handed over must not carry the history.
-EXCLUDED_FOLDERS = frozenset({".git", ".venv", "venv", "__DOC__", "__NEW__", "__pycache__", ".idea", ".pytest_cache", "htmlcov"})
-EXCLUDED_ROOT_FOLDERS = frozenset({"dist", "build"})    # only in the root of the packed folder, like `/dist/` and `/build/` in `.gitignore`: a library may have a package of that name
+EXCLUDED_FOLDERS = frozenset({".git", ".venv", "venv", "_old", "__pycache__", ".idea", ".pytest_cache", ".mypy_cache", ".ruff_cache", "htmlcov", "node_modules"})
+EXCLUDED_ROOT_FOLDERS = frozenset({"dist", "build", "__DOC__"})    # only in the root of the packed folder, like `/dist/`, `/build/` and `/__DOC__/` in `.gitignore`: a library may have a package of that name
 EXCLUDED_FOLDER_PATTERNS = ("*.egg-info",)
 EXCLUDED_FILE_PATTERNS = ("*.pyc", "*.pyo", "*.pyd", "*.zip", "*.whl", ".coverage", ".coverage.*", ".DS_Store", "Thumbs.db", ".env")
-EXCLUDED_ROOT_FILE_PATTERNS = ("_create_files*",)    # only in the root of the packed folder, like `/_create_files*` in `.gitignore`
+EXCLUDED_ROOT_FILES = frozenset({"_create_files.py", "_create_files_test.txt", "_create_code_zip.py", "_fix_line_endings.py", "_create_batch.py", "_create_bare_batch.py"})    # only in the root of the packed folder, by the whole name, like `/_create_files.py` and the others in `.gitignore`: the tools of `__DOC__/_tools/` when they are copied into the root
+EXCLUDED_ROOT_FILE_PATTERNS = ("*_batch.txt",)    # only in the root of the packed folder, like `/*_batch.txt` in `.gitignore`: the batches the tools make, named after the folder
 
 
 def default_folder() -> Path:
@@ -28,7 +29,10 @@ def is_excluded_folder(name: str, in_root: bool) -> bool:
 
 
 def is_excluded_file(relative: Path) -> bool:
-    patterns = EXCLUDED_FILE_PATTERNS + (EXCLUDED_ROOT_FILE_PATTERNS if len(relative.parts) == 1 else ())
+    in_root = len(relative.parts) == 1
+    if in_root and relative.name in EXCLUDED_ROOT_FILES:
+        return True
+    patterns = EXCLUDED_FILE_PATTERNS + (EXCLUDED_ROOT_FILE_PATTERNS if in_root else ())
     return any(fnmatch.fnmatchcase(relative.name, pattern) for pattern in patterns)
 
 
@@ -59,13 +63,13 @@ def main() -> int:
     files = [path for path in collect(folder) if (folder / path).resolve() != output]
     if arguments.dry_run:
         print("\n".join(path.as_posix() for path in files))
-        print(f"\nDry run: {len(files)} files would be packed into {output}")
+        print(f"\nDry run: {len(files)} file{'' if len(files) == 1 else 's'} would be packed into {output}")
         return 0
 
     with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
         for path in files:
             archive.write(folder / path, path.as_posix())
-    print(f"Packed {len(files)} files ({output.stat().st_size // 1024} KB) into {output}")
+    print(f"Packed {len(files)} file{'' if len(files) == 1 else 's'} ({(output.stat().st_size + 1023) // 1024} KB) into {output}")
     return 0
 
 

@@ -3,8 +3,8 @@
 **A library folder in, a list of what is not ready out. It only reads and reports.**
 
 The `check` package looks at the folder of a library and lists what stands between it and the upload: a file of the
-skeleton that is missing or changed, something the templates left for the author, and a fact that two files say
-differently. It never changes a file. The command [`simplibs-guide check`](@@A:cli@@) runs it and prints the list.
+skeleton that is missing or changed, something the templates left for the author, a fact that two files say
+differently, and a link that leads nowhere. It never changes a file. The command [`simplibs-guide check`](../README_GUIDE_CLI.md) runs it and prints the list.
 The package holds one function, the type of its answer and the list of what no tool can check.
 
 ```python
@@ -20,8 +20,8 @@ Every block of examples below starts from a library made just before by
 
 ## A note on what a check is
 
-One check is **one function** that returns a list of findings. `check_library` runs all ten in a fixed order and
-joins the lists, so the findings come in the order of the checks and, inside a check, of the paths. An empty list
+One check is **one function** that returns a list of findings. `check_library` runs all eleven in a fixed order,
+joins the lists and adds the findings of the rules that matched nothing, so the findings come in the order of the checks and, inside a check, of the paths. An empty list
 means that no check found anything.
 
 ## A note on the id of a finding
@@ -37,10 +37,12 @@ every check, with or without findings. A point leaves that list when a check sta
 
 ## A note on known limits
 
-* **No exceptions.** What the author decides to leave stays in the list. A way to mark a deviation that was meant is
-  an [open question](../../structure/README_GUIDE_STRUCTURE.md#9-open-questions) of the structure guide.
-* **The searches for a token and for the `TODO` marker read every text file,** also a guide, a template or a test
-  that writes them on purpose. A library that explains them (this one) therefore always has findings of these two.
+* **An exception is a rule with a reason.** What the author leaves out of the checks of a text (the four searches for something left, and the links) is
+  written in `pyproject.toml`, each rule with its `reason`; [the rules of the author](#the-rules-of-the-author) say
+  how. A deviation of the skeleton itself (a missing file, a file that differs from its template) cannot be left out.
+* **The searches for a token and for the `TODO` marker read every text file that no rule leaves out,** also a guide,
+  a template or a test that writes them on purpose. A library that explains them (this one) therefore has rules for
+  those folders.
 * **A pattern, not a parser.** The Python versions are read by six small patterns, and a place written in a shape the
   pattern does not know is simply not compared. A tag that is not on the list of known HTML tags is taken for a
   placeholder; the finding then asks the author to look.
@@ -52,11 +54,12 @@ every check, with or without findings. A point leaves that list when a check sta
 * [`check_library`](#check_library)
 * [`Finding`](#finding)
 * [`MANUAL_CHECKS`](#manual_checks)
-* [The ten checks](#the-ten-checks)
+* [The eleven checks](#the-eleven-checks)
+* [The rules of the author](#the-rules-of-the-author)
 * [What the checks read](#what-the-checks-read)
 * [Errors of this package](#errors-of-this-package)
 
-[⬅️ Back to main README](../../../README.md#@@A:check@@)
+[⬅️ Back to main README](../../../README.md#-logiccheck--list-what-is-not-ready)
 
 ---
 
@@ -76,9 +79,11 @@ Runs every check on the folder of a library.
 
 **Raises:**
 * `GuideError` (`GUIDE_CHECK_FOLDER_MISSING_ERROR`): The folder does not exist or is not a folder.
+* `GuideError` (`GUIDE_CHECK_IGNORE_INVALID_ERROR`): The rules of `[tool.simplibs-guide.check]` in `pyproject.toml`
+  are not valid ([below](#the-rules-of-the-author)).
 * `GuideError`: The name of the folder is not valid, or the templates are broken (the errors of
   [`derive_name_tokens`](README_GUIDE_NAMES.md#errors-of-this-package) and of the manifest, in
-  [the table of all errors](@@A:errors@@)).
+  [the table of all errors](../README_GUIDE_EXCEPTIONS.md#all-the-errors-of-the-library)).
 
 **Example usage:**
 ```python
@@ -107,21 +112,27 @@ validate_library_folder_exists(root)
 plan = plan_scaffold(root.name, date.today().year, templates_root)
 kinds = dict(zip(plan["files"], (entry["kind"] for entry in load_manifest(templates_root)["templates"])))
 
-# 3. The text files of the folder, read once for all the checks
+# 3. The files of the folder, and the text of those that are text, read once for all the checks
+files = iter_repository_files(root)
 texts = read_repository_texts(root)
 
-# 4. The checks, each one function
+# 4. The files that the author left out of a check, each rule with its reason and the checks it names (`pyproject.toml`)
+rules = read_ignore_rules(texts)
+
+# 5. The checks, each one function; those that search a text get the texts that the rules left them
 return [
     *check_files_exist(root, plan["files"]),
     *check_files_match_template(root, plan["files"], kinds),
     *check_namespace_has_no_init(root),
-    *check_no_tokens_left(texts),
-    *check_no_todo_left(texts),
-    *check_no_comments_left(texts),
-    *check_no_placeholders_left(texts),
+    *check_no_tokens_left(apply_ignore_rules(texts, rules, "token-left")),
+    *check_no_todo_left(apply_ignore_rules(texts, rules, "todo-left")),
+    *check_no_comments_left(apply_ignore_rules(texts, rules, "comment-left")),
+    *check_no_placeholders_left(apply_ignore_rules(texts, rules, "placeholder-left")),
     *check_version_agrees(texts),
     *check_python_agrees(texts),
     *check_license_year_agrees(texts),
+    *check_links_resolve(apply_ignore_rules(texts, rules, "link-broken"), texts, files),
+    *find_unused_ignore_rules(texts, rules),
 ]
 ```
 
@@ -206,7 +217,7 @@ MANUAL_CHECKS: Final[tuple[str, ...]] = (
 
 ---
 
-### The ten checks
+### The eleven checks
 
 In the order `check_library` runs them. The functions are not exported; the table says what each one finds, so that
 a finding can be traced to its rule.
@@ -216,13 +227,24 @@ a finding can be traced to its rule.
 | `missing-file` | a file of the skeleton that is not there | the manifest (via the plan) | the paths; the working files are not required |
 | `file-differs` | a `copy` or `empty` file that is not identical to its template | the template, byte for byte | the files of the kinds `copy` and `empty` |
 | `namespace-init` | `src/simplibs/__init__.py` exists | nothing: it must not exist | the path |
-| `token-left` | a token (capital letters between two `@@`) left in a file | nothing | **every** text file |
-| `todo-left` | the marker `TODO` followed by `(simplibs)` left in a file | nothing | **every** text file |
-| `comment-left` | `<!--` left in the README or the CHANGELOG | nothing | those two files |
-| `placeholder-left` | a `<PLACEHOLDER>` left in the README or the CHANGELOG | nothing | those two files |
+| `token-left` | a token (capital letters between two `@@`) left in a file | nothing | **every** text file that no rule leaves out |
+| `todo-left` | the marker `TODO` followed by `(simplibs)` left in a file | nothing | **every** text file that no rule leaves out |
+| `comment-left` | `<!--` left in the README or the CHANGELOG | nothing | those two files, unless a rule leaves them out |
+| `placeholder-left` | a `<PLACEHOLDER>` left in the README or the CHANGELOG | nothing | those two files, unless a rule leaves them out |
 | `version-differs` | `version` in `pyproject.toml` is not the newest release of the CHANGELOG | the first heading `## [x.y.z]` | `pyproject.toml`, `CHANGELOG.md` |
 | `python-differs` | the Python versions disagree | `requires-python` (the floor) | `pyproject.toml`, `tests.yml`, `README.md` |
 | `license-year-differs` | the year of `LICENSE` is not the year of the newest release | the date of the first heading of the CHANGELOG | `LICENSE`, `CHANGELOG.md` |
+| `link-broken` | a Markdown link that leads to no file, no folder or no heading | the files and the headings of the folder | every `.md` file that no rule leaves out of this check; the targets in **all** the files |
+
+**What a link may point to.** A file, a folder that has a file below it, or a heading of a Markdown file (the anchor that
+GitHub gives it, `#-table-of-contents` for `🧭 Table of Contents`). An address outside the library (`https:`, `mailto:`), an empty
+target and the anchor of a file that is not Markdown are not checked. What stands in a code block or a code span is not a link.
+A target that still holds a placeholder of the skeleton (`@@A:cli@@`) is simply broken: that finds the places that wait for the
+main README. The message names the reason: `the file does not exist`, `it leaves the library folder` or `the heading does not
+exist in that file`.
+
+**A finding that no check makes.** `ignore-unused` comes from [the rules of the author](#the-rules-of-the-author),
+not from one of the eleven functions, and it is the last in the list.
 
 **One finding per file.** The searches for something left (`token-left`, `todo-left`, `comment-left`,
 `placeholder-left`) make one finding for each file that holds it, with the count and the first line. The list stays
@@ -242,6 +264,9 @@ Path("simplibs-text/.gitignore").write_text("changed")
 Path("simplibs-text/src/simplibs/__init__.py").write_text("")
 [finding["id"] for finding in check_library(Path("simplibs-text")) if finding["check"] == "namespace-init"]
 # -> ['namespace-init:src/simplibs/__init__.py']
+Path("simplibs-text/docs/guide.md").write_text("see [the plan](plan.md#steps)\n")
+[(finding["id"], finding["message"]) for finding in check_library(Path("simplibs-text")) if finding["check"] == "link-broken"]
+# -> [('link-broken:docs/guide.md', "1 x broken link, the first on line 1: 'plan.md#steps' (the file does not exist)")]
 ```
 
 #### What the patterns look for
@@ -413,6 +438,90 @@ return [make_finding("python-differs", path, "; ".join(messages)) for path, mess
 
 </details>
 
+<details>
+<summary>🔍 Under the hood: the links</summary>
+
+`check_links_resolve`:
+
+```python
+# 1. What a link may point to: a file, a folder that has a file below it, or the folder itself
+file_set = set(files)
+folders = {""} | {"/".join(path.split("/")[:depth]) for path in file_set for depth in range(1, path.count("/") + 1)}
+anchors: dict[str, set[str]] = {}
+
+findings = []
+for path, text in searched.items():
+    if not path.endswith(".md"):
+        continue
+
+    broken: list[tuple[int, str, str]] = []
+    for line, target in read_markdown_links(text):
+        resolved = resolve_link(path, target)
+        if resolved is None:
+            continue
+        destination, anchor = resolved
+
+        # 2. The place must exist, and stay in the library
+        reason = None
+        if destination == ".." or destination.startswith("../"):
+            reason = "it leaves the library folder"
+        elif destination not in file_set and destination not in folders:
+            reason = "the file does not exist"
+
+        # 3. The heading must exist in a Markdown file that was read; the anchors of a file are read once
+        elif anchor and destination in all_texts and destination.endswith(".md"):
+            if destination not in anchors:
+                anchors[destination] = read_heading_anchors(all_texts[destination])
+            if anchor not in anchors[destination]:
+                reason = "the heading does not exist in that file"
+
+        if reason is not None:
+            broken.append((line, target, reason))
+
+    # 4. One finding per file keeps the list short; it says how many there are and where to start
+    if broken:
+        line, target, reason = broken[0]
+        findings.append(make_finding("link-broken", path, f"{len(broken)} x broken link, the first on line {line}: {target!r} ({reason})"))
+
+return findings
+```
+
+`resolve_link`, which reads a target like a browser on the repository page:
+
+```python
+# 1. An empty target and an address with a scheme are not looked up
+if not target or target.startswith("//") or re.match(r"[A-Za-z][A-Za-z0-9+.\-]*:", target):
+    return None
+
+# 2. The anchor and a query go off; a target that holds only an anchor points to the same file
+address, _, anchor = target.partition("#")
+address = unquote(address.partition("?")[0])
+if not address:
+    return source, unquote(anchor)
+
+# 3. A leading slash starts at the library folder; any other target starts at the folder of the file
+joined = address.lstrip("/") if address.startswith("/") else posixpath.join(posixpath.dirname(source), address)
+path = posixpath.normpath(joined)
+return ("" if path == "." else path), unquote(anchor)
+```
+
+`slugify_heading`, the anchor that GitHub gives a heading:
+
+```python
+# 1. A link keeps its text and loses its address
+text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", heading.strip())
+
+# 2. A code span keeps its text (`<IMPORT>` in it is a word); an HTML tag outside a code span is not shown
+parts = re.split(r"(`[^`]*`)", text)
+text = "".join(part.strip("`") if index % 2 else re.sub(r"</?[A-Za-z][^>]*>", "", part) for index, part in enumerate(parts))
+
+# 3. Nothing is stripped after the removal, so an emoji in front leaves a hyphen: `🧭 Table of Contents` is `-table-of-contents`
+text = re.sub(r"[^\w\- ]", "", text.replace("*", "").lower())
+return text.replace(" ", "-")
+```
+
+</details>
+
 **Example usage of the three checks of facts:**
 ```python
 Path("simplibs-text/CHANGELOG.md").write_text("## [0.2.0] - 2027-01-31\n")
@@ -424,24 +533,143 @@ Path("simplibs-text/CHANGELOG.md").write_text("## [0.2.0] - 2027-01-31\n")
 
 ---
 
+### The rules of the author
+
+A deviation that was meant is not an exception written into the code but a **rule with a reason**. The author writes it in
+the `pyproject.toml` of the library, so that no new file appears in the skeleton and the next reader sees why.
+
+```toml
+[[tool.simplibs-guide.check.ignore]]
+path = "docs/**"
+reason = "the guides write the tokens and the TODO marker of the skeleton on purpose, to describe them"
+
+[[tool.simplibs-guide.check.ignore]]
+path = "docs/readme/examples/**"
+checks = ["link-broken"]
+reason = "the examples are READMEs of other libraries, so their links point into those libraries"
+```
+
+| Key | Meaning |
+|---|---|
+| `path` | A pattern relative to the library folder, written with `/`. `*` stands for a part of a name, `?` for one character and `**` for any folders: `docs/**` is every file below `docs/`, `**/*.md` every Markdown file. |
+| `reason` | Why the files may keep what the checks would report. Required: a text that is not empty. |
+| `checks` | Optional. The checks that leave the files out: any of `token-left`, `todo-left`, `comment-left`, `placeholder-left` and `link-broken`. Without it, the first four. |
+
+**What a rule leaves out.** A rule without `checks` leaves its files out of the four searches for something left
+(`token-left`, `todo-left`, `comment-left`, `placeholder-left`); the links of those files are still checked. A rule
+that names `link-broken` leaves its files out of the check of the links and of nothing else; to leave them out of a search
+too, the rule names it as well (`checks = ["todo-left", "link-broken"]`). Only a check of a text can be named. A file that
+is missing or that differs from its template is still reported: that is a deviation of the skeleton and not of a text,
+and the three checks of facts read the files they need as before.
+
+**The target of a link may lie in a file that a rule leaves out.** The headings of such a file are still read, so a link to
+it is checked.
+
+**A rule that matches no file is a finding.** `ignore-unused` has the path `pyproject.toml#<pattern>`, so that two
+unused rules have two ids, and it asks to delete the rule: a rule that outlived its files would only hide the next
+file of that name. A rule is used when it matches any file of the folder, whatever check it names.
+
+**A wrong rule stops the check.** A rule that is read wrong could leave out a file that should be searched, so a
+mistake ends in `GUIDE_CHECK_IGNORE_INVALID_ERROR` ([below](#errors-of-this-package)) and not in a guess. The mistakes
+are: `ignore` is not an array of tables; a table has a key other than `path`, `reason` and `checks` (a typo such as `reasn`
+does not pass as a rule without a reason); a `path` or a `reason` is not a text or is empty; a `path` is absolute, has a
+backslash or has a `..`; `checks` is not a list of at least one name from the table above.
+
+**Example usage:**
+```python
+pyproject = Path("simplibs-text/pyproject.toml")
+pyproject.write_text(pyproject.read_text() + '\n[[tool.simplibs-guide.check.ignore]]\npath = "CHANGELOG.md"\nreason = "not written yet"\n')
+[finding["id"] for finding in check_library(Path("simplibs-text")) if finding["id"] == "todo-left:CHANGELOG.md"]
+# -> []
+pyproject.write_text(pyproject.read_text() + '\n[[tool.simplibs-guide.check.ignore]]\npath = "docs/**"\nreason = "no docs yet"\n')
+[finding["id"] for finding in check_library(Path("simplibs-text")) if finding["check"] == "ignore-unused"]
+# -> ['ignore-unused:pyproject.toml#docs/**']
+```
+
+A rule that names `link-broken` leaves a page out of the check of the links and not out of the searches:
+
+```python
+Path("simplibs-text/docs/guide.md").write_text("[a](nope.md) TODO(simplibs)\n")
+[finding["id"] for finding in check_library(Path("simplibs-text")) if finding["path"] == "docs/guide.md"]
+# -> ['todo-left:docs/guide.md', 'link-broken:docs/guide.md']
+rule = '\n[[tool.simplibs-guide.check.ignore]]\npath = "docs/**"\nchecks = ["link-broken"]\nreason = "meant"\n'
+pyproject.write_text(pyproject.read_text() + rule)
+[finding["id"] for finding in check_library(Path("simplibs-text")) if finding["path"] == "docs/guide.md"]
+# -> ['todo-left:docs/guide.md']
+```
+
+<details>
+<summary>🔍 Under the hood</summary>
+
+`apply_ignore_rules`:
+
+```python
+# 1. Only the rules that name this check count; a rule without `checks` names the four searches for something left
+patterns = [rule["path"] for rule in rules if check in rule.get("checks", DEFAULT_IGNORED_CHECKS)]
+
+# 2. A file stays when no pattern matches it
+return {path: text for path, text in texts.items() if not any(matches_glob(path, pattern) for pattern in patterns)}
+```
+
+`find_unused_ignore_rules`:
+
+```python
+# 1. A rule that matches nothing is a leftover; it would only hide the next file of that name
+return [
+    make_finding("ignore-unused", f"pyproject.toml#{rule['path']}", f"the rule {rule['path']!r} of `[tool.simplibs-guide.check]` matches no file; delete it")
+    for rule in rules
+    if not any(matches_glob(path, rule["path"]) for path in texts)
+]
+```
+
+`matches_glob`, which is why neither `fnmatch` (its `*` crosses a `/`) nor `Path.match` (no `**` before Python 3.13) is used:
+
+```python
+# 1. A pattern is built segment by segment, so that `*` never crosses a `/`
+segments = pattern.split("/")
+last = len(segments) - 1
+expression = ""
+for index, segment in enumerate(segments):
+    if segment == "**":
+        expression += ".+" if index == last else "(?:[^/]+/)*"
+        continue
+    expression += "".join("[^/]*" if char == "*" else "[^/]" if char == "?" else re.escape(char) for char in segment)
+    if index != last:
+        expression += "/"
+
+# 2. The whole path must fit
+return re.fullmatch(expression, path) is not None
+```
+
+</details>
+
+> 💡 This library has such rules for its own guides, templates and tests: they describe the tokens and the `TODO`
+> marker, so they have to write them.
+
+---
+
 ### What the checks read
 
-The folder is read **once**, in a fixed order, so the findings come in the same order in every run.
+The folder is read **once**, in a fixed order, so the findings come in the same order in every run. The walk lists every file,
+and the texts are those of them that are UTF-8 text: a link may point to an image or a script, and only a text has links to read.
 
 | What is not read | Where | Why |
 |---|---|---|
-| `.git`, `.venv`, `venv`, `__pycache__`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `htmlcov`, `node_modules` | at any depth | not part of the repository: made by git, the editor, the tests and the tools |
+| `.git`, `.venv`, `venv`, `_old`, `.idea`, `__pycache__`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `htmlcov`, `node_modules` | at any depth | not part of the repository: made by git, the editor, the tests and the tools |
 | a folder that ends with `.egg-info` | at any depth | made by setuptools |
 | `dist`, `build`, `__DOC__` | **the root only** | a library may have a package of that name (`simplibs-build` has `src/simplibs/build/`), and it is code |
-| `_create_files*` in the root, and everything in `__DOC__/` | the working files | they serve the writing, not the reader; `.gitignore` leaves them out |
+| everything in `__DOC__/`; in the root the six tools by their whole names (`_create_files.py`, `_create_files_test.txt`, `_create_code_zip.py`, `_fix_line_endings.py`, `_create_batch.py`, `_create_bare_batch.py`) and the files that fit `*_batch.txt` | the working files | they serve the writing, not the reader; `.gitignore` leaves them out |
 | a file that is not UTF-8 text | anywhere | an image or a compiled file has nothing to search |
+
+> 💡 `_old` is the folder where the author keeps a copy while working, and its name is exact on purpose: a prefix such as
+> `_old*` could leave a real folder unread without a word, while a forgotten `_old2` is read, and its findings are loud.
 
 <details>
 <summary>🔍 Under the hood</summary>
 
 ```python
 # 1. Walk the folder without the folders that are not part of the repository
-texts: dict[str, str] = {}
+files: list[str] = []
 for folder, subfolders, names in os.walk(root):
     at_root = Path(folder) == root
     subfolders[:] = sorted(
@@ -450,24 +678,43 @@ for folder, subfolders, names in os.walk(root):
         and not name.endswith(".egg-info")
         and not (at_root and name in IGNORED_ROOT_FOLDERS)
     )
+
+    # 2. A name that is no file (a link to nothing) is not listed; the working files are not part of the repository
     for name in sorted(names):
         path = Path(folder) / name
         relative = path.relative_to(root).as_posix()
-        if is_working_file(relative):
-            continue
+        if path.is_file() and not is_working_file(relative):
+            files.append(relative)
 
-        # 2. A file that is not text (an image, a compiled file) has nothing to search
-        try:
-            texts[relative] = path.read_bytes().decode("utf-8")
-        except (UnicodeDecodeError, OSError):
-            continue
+return files
+```
+
+and `read_repository_texts`, which reads the files of that list:
+
+```python
+# 1. Every file of the repository, in a fixed order
+texts: dict[str, str] = {}
+for relative in iter_repository_files(root):
+
+    # 2. A file that is not text (an image, a compiled file) has nothing to search
+    try:
+        texts[relative] = (root / relative).read_bytes().decode("utf-8")
+    except (UnicodeDecodeError, OSError):
+        continue
 
 return texts
 ```
 
 ```python
-# 1. The two kinds of working files that the structure guide names
-return target.startswith("_create_files") or target.startswith("__DOC__/")
+# 1. Everything in `__DOC__/`
+if target.startswith("__DOC__/"):
+    return True
+
+# 2. A file of the root, by its whole name or by a pattern; a path with a slash lies deeper and never fits (the `*` of a pattern would cross folders)
+if "/" in target:
+    return False
+
+return target in WORKING_ROOT_FILES or any(fnmatch.fnmatchcase(target, pattern) for pattern in WORKING_ROOT_FILE_PATTERNS)
 ```
 
 </details>
@@ -481,12 +728,14 @@ return target.startswith("_create_files") or target.startswith("__DOC__/")
 
 ### Errors of this package
 
-Every error is a [`GuideError`](@@A:errors@@); the name starts with `GUIDE_`. It is raised before anything is read, so
-the message is about the path and not about a missing file inside it.
+Every error is a [`GuideError`](../README_GUIDE_EXCEPTIONS.md); the name starts with `GUIDE_`. The first is raised before anything is read, so
+the message is about the path and not about a missing file inside it; the second after the folder is read, when
+`pyproject.toml` holds rules that are not valid.
 
 | Error name | Raised by | When |
 |---|---|---|
 | `GUIDE_CHECK_FOLDER_MISSING_ERROR` | `check_library` | the folder to check does not exist or is not a folder |
+| `GUIDE_CHECK_IGNORE_INVALID_ERROR` | `check_library` | the rules of `[tool.simplibs-guide.check]` in `pyproject.toml` are not an array of tables with a `path`, a `reason` and, if needed, `checks`; or a `path` leaves the library folder; or `checks` names a check that cannot be left out |
 
 <details>
 <summary>🔍 Under the hood</summary>
@@ -497,10 +746,39 @@ if not folder.is_dir():
     raise_check_folder_missing_error(folder)
 ```
 
+`validate_ignore_rules`, which `read_ignore_rules` calls when the key `ignore` is there:
+
+```python
+# 1. The rules are an array of tables
+if not isinstance(value, list):
+    raise_check_ignore_invalid_error("`ignore` must be an array of tables", value)
+
+for rule in value:
+    # 2. Each rule is a table with a `path`, a `reason` and, if needed, `checks`, and nothing else, so that a typo does not pass
+    if not isinstance(rule, dict):
+        raise_check_ignore_invalid_error("a rule must be a table with a `path` and a `reason`", rule)
+    if set(rule) - {"path", "reason", "checks"}:
+        raise_check_ignore_invalid_error("a rule has only a `path`, a `reason` and, if needed, `checks`", rule)
+    for key in ("path", "reason"):
+        if not isinstance(rule.get(key), str) or not rule[key].strip():
+            raise_check_ignore_invalid_error(f"a rule needs a `{key}` that is a text and is not empty", rule)
+
+    # 3. The pattern is relative to the library folder and written with `/`
+    path = rule["path"]
+    if path.startswith("/") or "\\" in path or ".." in path.split("/"):
+        raise_check_ignore_invalid_error("a `path` is relative to the library folder, is written with `/` and has no `..`", rule)
+
+    # 4. The names of the checks are known ones, so that a typo does not leave a file out of nothing
+    if "checks" in rule:
+        names = rule["checks"]
+        if not isinstance(names, list) or not names or any(not isinstance(name, str) or name not in known_checks for name in names):
+            raise_check_ignore_invalid_error(f"`checks` is a list of at least one name, each one of: {', '.join(known_checks)}", rule)
+```
+
 </details>
 
 [▲ Back to top](#-table-of-contents)
 
 ---
 
-[⬅️ Back to main README](../../../README.md#@@A:check@@)
+[⬅️ Back to main README](../../../README.md#-logiccheck--list-what-is-not-ready)

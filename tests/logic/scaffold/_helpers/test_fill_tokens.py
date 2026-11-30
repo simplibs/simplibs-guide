@@ -1,6 +1,6 @@
 import pytest
 
-from simplibs.guide.errors import GuideError
+from simplibs.guide.exceptions import GuideError
 from simplibs.guide.logic.scaffold._helpers import fill_tokens
 
 
@@ -55,7 +55,7 @@ def test_a_token_that_is_not_on_the_list_is_refused() -> None:
     with pytest.raises(GuideError) as caught:
         fill_tokens("a @@MISSING@@ b", TOKENS, "the template 'files/a.tmpl'")
 
-    assert caught.value.error_name == "GUIDE_UNKNOWN_TOKEN_ERROR"
+    assert caught.value.error_name == "GUIDE_SCAFFOLD_UNKNOWN_TOKEN_ERROR"
     assert caught.value.value == "@@MISSING@@"
 
 

@@ -12,7 +12,7 @@ def test_the_card_of_the_error(assert_card: Callable[..., None]) -> None:
         value=str(Path("work") / "batch.txt"),
         expected="a text file whose files start with lines `# >>> relative/path`",
         how_to_fix=(
-            "Check the name and the folder; without a name the command looks for `_create_files_batch.txt` in the folder.",
+            "Check the name of the batch and the folder you run the command from: a relative name is taken from there.",
             "Give the batch as the argument: `simplibs-guide create-files <batch>`.",
         ),
     )
@@ -26,7 +26,7 @@ def test_the_value_is_the_path_as_text(assert_card: Callable[..., None]) -> None
         value="other.txt",
         expected="a text file whose files start with lines `# >>> relative/path`",
         how_to_fix=(
-            "Check the name and the folder; without a name the command looks for `_create_files_batch.txt` in the folder.",
+            "Check the name of the batch and the folder you run the command from: a relative name is taken from there.",
             "Give the batch as the argument: `simplibs-guide create-files <batch>`.",
         ),
     )

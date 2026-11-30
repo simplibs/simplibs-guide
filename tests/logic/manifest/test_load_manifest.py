@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from simplibs.guide.errors import GuideError
+from simplibs.guide.exceptions import GuideError
 from simplibs.guide.logic.manifest import find_templates_root, load_manifest
 
 
@@ -144,7 +144,7 @@ def test_a_source_that_does_not_exist_is_refused(make_templates: Callable[..., P
     with pytest.raises(GuideError) as caught:
         load_manifest(root)
 
-    assert caught.value.error_name == "GUIDE_TEMPLATE_MISSING_ERROR"
+    assert caught.value.error_name == "GUIDE_MANIFEST_TEMPLATE_MISSING_ERROR"
     assert caught.value.value == "files/b.tmpl"
 
 

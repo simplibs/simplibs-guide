@@ -1,6 +1,6 @@
-from .errors import GuideError
+from .exceptions import GuideError
 from .logic.archive import ArchiveReport, archive_folder
-from .logic.batch import BatchReport, create_files, plan_batch, write_batch
+from .logic.batch import BatchBuildReport, BatchReport, create_bare_batch, create_batch, create_files, plan_batch, write_batch
 from .logic.check import Finding, check_library
 from .logic.names import derive_name_tokens
 from .logic.scaffold import ScaffoldPlan, ScaffoldReport, plan_scaffold, scaffold_library, write_scaffold
@@ -18,14 +18,17 @@ __all__ = [
     # archive: pack a folder into a zip
     "archive_folder",
     "ArchiveReport",
-    # batch: make the files of a batch, many files in one text
+    # batch: make the files of a batch (many files in one text), and pack a folder into one
     "plan_batch",
     "write_batch",
     "create_files",
     "BatchReport",
+    "create_batch",
+    "create_bare_batch",
+    "BatchBuildReport",
     # names: the shapes of the name of a library
     "derive_name_tokens",
-    # errors: the one error of the library
+    # exceptions: the one error of the library
     "GuideError",
 ]
 
@@ -41,9 +44,9 @@ from the templates, and check a library folder before the upload. Everything is 
 
 | Component      | Type    | Description                                                                         |
 | :------------- | :------ | :---------------------------------------------------------------------------------- |
-| `errors`       | Folder  | `GuideError`, the one error of the library.                                         |
+| `exceptions`   | Folder  | `GuideError`, the one error of the library.                                         |
 | `logic`        | Folder  | What the tools do: the names, the manifest, the scaffold, check, zip and batch.            |
-| `cli`          | Folder  | The command line: `new`, `check`, `zip`, `create-files`; the entry point `run_cli` is in here.   |
+| `cli`          | Folder  | The command line: `new`, `check`, `zip`, `create-files`, `create-batch`, `create-bare-batch`; the entry point `run_cli` is in here.   |
 | `templates`    | Folder  | The data: `MANIFEST.toml` and the templates that the generator and the check read.  |
 | `__main__.py`  | File    | `python -m simplibs.guide`, the same command as `simplibs-guide`.                   |
 | `py.typed`     | File    | The marker that the package has type annotations.                                   |

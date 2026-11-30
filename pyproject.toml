@@ -68,6 +68,43 @@ show_missing = true
 skip_empty = true
 fail_under = 100
 
+[[tool.simplibs-guide.check.ignore]]
+path = "docs/**"
+reason = "the guides and the READMEs write the tokens and the TODO marker of the skeleton on purpose, to describe them"
+
+[[tool.simplibs-guide.check.ignore]]
+path = "src/simplibs/guide/templates/**"
+reason = "the templates hold the tokens that the generator fills in and the TODO marker that it leaves to the author"
+
+[[tool.simplibs-guide.check.ignore]]
+path = "tests/**"
+reason = "the tests of the checks and of the generator write tokens and the TODO marker as their data"
+
+[[tool.simplibs-guide.check.ignore]]
+path = "src/simplibs/guide/logic/check/**"
+reason = "the checks search for tokens and the TODO marker, so their patterns and notes name them"
+
+[[tool.simplibs-guide.check.ignore]]
+path = "src/simplibs/guide/logic/scaffold/_helpers/**"
+reason = "the generator fills the tokens and writes the TODO marker of a new file"
+
+[[tool.simplibs-guide.check.ignore]]
+path = "src/simplibs/guide/logic/names/derive_name_tokens.py"
+reason = "it derives the values of the tokens NAME, IMPORT and UPPER"
+
+[[tool.simplibs-guide.check.ignore]]
+path = "src/simplibs/guide/logic/manifest/_helpers/TEMPLATE_KINDS.py"
+reason = "it describes the kind of a template that leaves a TODO marker for the author"
+
+[[tool.simplibs-guide.check.ignore]]
+path = "src/simplibs/guide/cli/_helpers/run_new_command.py"
+reason = "the report of `new` tells the author to search for the TODO marker"
+
+[[tool.simplibs-guide.check.ignore]]
+path = "docs/readme/examples/**"
+checks = ["link-broken"]
+reason = "the examples are READMEs of other libraries, so their links point into those libraries"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

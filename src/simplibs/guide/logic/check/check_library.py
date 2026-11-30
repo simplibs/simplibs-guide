@@ -4,12 +4,13 @@ from pathlib import Path
 from ..manifest import load_manifest
 from ..scaffold import plan_scaffold
 # Inners
-from ._helpers import read_repository_texts
+from ._helpers import apply_ignore_rules, find_unused_ignore_rules, iter_repository_files, read_ignore_rules, read_repository_texts
 from ._validations import validate_library_folder_exists
 from .Finding import Finding
 from .check_files_exist import check_files_exist
 from .check_files_match_template import check_files_match_template
 from .check_license_year_agrees import check_license_year_agrees
+from .check_links_resolve import check_links_resolve
 from .check_namespace_has_no_init import check_namespace_has_no_init
 from .check_no_comments_left import check_no_comments_left
 from .check_no_placeholders_left import check_no_placeholders_left
@@ -34,7 +35,7 @@ def check_library(
         The findings, in the order of the checks and, inside a check, of the paths; empty when nothing is wrong.
 
     Raises:
-        GuideError: If the folder does not exist, its name is not valid, or the templates are broken.
+        GuideError: If the folder does not exist, its name is not valid, the templates are broken, or the rules of `[tool.simplibs-guide.check]` in `pyproject.toml` are not valid.
     """
 
     # 1. The folder must exist; its name gives the tokens of the templates
@@ -45,21 +46,27 @@ def check_library(
     plan = plan_scaffold(root.name, date.today().year, templates_root)
     kinds = dict(zip(plan["files"], (entry["kind"] for entry in load_manifest(templates_root)["templates"])))
 
-    # 3. The text files of the folder, read once for all the checks
+    # 3. The files of the folder, and the text of those that are text, read once for all the checks
+    files = iter_repository_files(root)
     texts = read_repository_texts(root)
 
-    # 4. The checks, each one function
+    # 4. The files that the author left out of a check, each rule with its reason and the checks it names (`pyproject.toml`)
+    rules = read_ignore_rules(texts)
+
+    # 5. The checks, each one function; those that search a text get the texts that the rules left them
     return [
         *check_files_exist(root, plan["files"]),
         *check_files_match_template(root, plan["files"], kinds),
         *check_namespace_has_no_init(root),
-        *check_no_tokens_left(texts),
-        *check_no_todo_left(texts),
-        *check_no_comments_left(texts),
-        *check_no_placeholders_left(texts),
+        *check_no_tokens_left(apply_ignore_rules(texts, rules, "token-left")),
+        *check_no_todo_left(apply_ignore_rules(texts, rules, "todo-left")),
+        *check_no_comments_left(apply_ignore_rules(texts, rules, "comment-left")),
+        *check_no_placeholders_left(apply_ignore_rules(texts, rules, "placeholder-left")),
         *check_version_agrees(texts),
         *check_python_agrees(texts),
         *check_license_year_agrees(texts),
+        *check_links_resolve(apply_ignore_rules(texts, rules, "link-broken"), texts, files),
+        *find_unused_ignore_rules(texts, rules),
     ]
 
 
@@ -67,8 +74,12 @@ _DESIGN_NOTES = """
 # check_library — All the Checks, One Look at the Folder
 
 ## Purpose
-Builds what the checks compare with (the skeleton from the templates, the texts of the folder) once, and hands it to
+Builds what the checks compare with (the skeleton from the templates, the files and the texts of the folder) once, and hands it to
 the checks, so that no check reads the disk on its own.
+
+## The Rules of the Author
+Each check that searches a text gets the texts without the files that the rules of `pyproject.toml` leave out of that check. A rule without `checks` leaves its files out of the four searches
+for something left, and a rule that names `link-broken` leaves its files out of the check of the links. The other checks, and a rule that matches no file (`ignore-unused`), are reported as always.
 
 ## The Skeleton of the Year
 `plan_scaffold` is given the current year; the checks use only the kinds `copy` and `empty`, which do not depend on it.

@@ -62,7 +62,7 @@ def test_character_class_presets(subtests: Any, node, expected, matches, non_mat
 
 ## Testing errors in calling code
 
-Every error of a simplibs library is a `ParamError` (or another class of `simplibs-exception`). Code that **calls** a raiser asserts
+Every error of a simplibs library is a `ParamError` (or another class of `simplibs-exception`; `ParamError` is a subtype of `ValidationError`). Before a test of a new check is written, a real run shows which class is raised and how a composed description reads (`Annotated[int, rule]` is reported as `AllOf`); neither is guessed. Code that **calls** a raiser asserts
 the class and the card's `error_name`, never the message text ([C4](../README_GUIDE_TESTS.md#the-conventions)):
 
 ```python

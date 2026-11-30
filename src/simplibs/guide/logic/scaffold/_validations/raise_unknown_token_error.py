@@ -1,6 +1,6 @@
 from typing import NoReturn
 # Outers
-from ....errors import GuideError
+from ....exceptions import GuideError
 
 
 def raise_unknown_token_error(
@@ -21,7 +21,7 @@ def raise_unknown_token_error(
 
     # 1. Raise the error with the list of the tokens that exist
     raise GuideError(
-        error_name="GUIDE_UNKNOWN_TOKEN_ERROR",
+        error_name="GUIDE_SCAFFOLD_UNKNOWN_TOKEN_ERROR",
         what=f"A template uses a token that does not exist, in {where}.",
         value=f"@@{token}@@",
         expected="one of " + ", ".join(f"@@{name}@@" for name in known),

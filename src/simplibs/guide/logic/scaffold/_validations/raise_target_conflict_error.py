@@ -1,6 +1,6 @@
 from typing import NoReturn
 # Outers
-from ....errors import GuideError
+from ....exceptions import GuideError
 
 
 def raise_target_conflict_error(
@@ -19,7 +19,7 @@ def raise_target_conflict_error(
 
     # 1. Raise the error with the way out; nothing has been written yet
     raise GuideError(
-        error_name="GUIDE_TARGET_CONFLICT_ERROR",
+        error_name="GUIDE_SCAFFOLD_TARGET_CONFLICT_ERROR",
         what=f"A path of the new library clashes with something on the disk: {problem}.",
         value=path,
         expected="a path that is free, or already of the kind the library needs",

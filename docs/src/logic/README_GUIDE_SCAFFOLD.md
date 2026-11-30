@@ -5,7 +5,7 @@
 The `scaffold` package makes the files that every new library starts with: the project files, the front page, the
 root of the code, two tests and the working files. It reads the templates and `MANIFEST.toml` that lie in the
 package, fills in the name and the year, and writes the result. The command
-[`simplibs-guide new`](@@A:cli@@) runs it. The package holds three functions and two types.
+[`simplibs-guide new`](../README_GUIDE_CLI.md) runs it. The package holds three functions and two types.
 
 ```python
 from pathlib import Path
@@ -60,7 +60,7 @@ tokens that exist.
 * [How a file is made](#how-a-file-is-made)
 * [Errors of this package](#errors-of-this-package)
 
-[⬅️ Back to main README](../../../README.md#@@A:scaffold@@)
+[⬅️ Back to main README](../../../README.md#-logicscaffold--make-a-new-library)
 
 ---
 
@@ -80,8 +80,8 @@ written.
 
 **Raises:**
 * `GuideError`: A name that is not valid ([`derive_name_tokens`](README_GUIDE_NAMES.md#errors-of-this-package)); a
-  broken manifest or a missing template (the manifest errors in [the table of all errors](@@A:errors@@));
-  `GUIDE_UNKNOWN_TOKEN_ERROR` or `GUIDE_ABOUT_MISSING_ERROR` ([below](#errors-of-this-package)).
+  broken manifest or a missing template (the manifest errors in [the table of all errors](../README_GUIDE_EXCEPTIONS.md#all-the-errors-of-the-library));
+  `GUIDE_SCAFFOLD_UNKNOWN_TOKEN_ERROR` or `GUIDE_SCAFFOLD_ABOUT_MISSING_ERROR` ([below](#errors-of-this-package)).
 
 **Example usage:**
 ```python
@@ -134,18 +134,18 @@ Writes a plan into a folder — the only place of the package that touches the d
 * `ScaffoldReport`: What was made, overwritten and skipped.
 
 **Raises:**
-* `GuideError` (`GUIDE_TARGET_CONFLICT_ERROR`): A path of the plan clashes with something on the disk: a file where
+* `GuideError` (`GUIDE_SCAFFOLD_TARGET_CONFLICT_ERROR`): A path of the plan clashes with something on the disk: a file where
   a folder belongs, or a folder where a file belongs. Nothing is written.
-* `GuideError` (`GUIDE_WRITE_FAILED_ERROR`): The disk refuses a write.
+* `GuideError` (`GUIDE_SCAFFOLD_WRITE_FAILED_ERROR`): The disk refuses a write.
 
 **Example usage:**
 ```python
 plan = plan_scaffold("simplibs-text", 2026)
 write_scaffold(Path("simplibs-text"), plan, dry_run=True)["created"][:2]
 # -> ['.gitignore', '.gitattributes']
-len(write_scaffold(Path("simplibs-text"), plan)["created"])                    # -> 14
-len(write_scaffold(Path("simplibs-text"), plan)["skipped"])                    # -> 14
-len(write_scaffold(Path("simplibs-text"), plan, force=True)["overwritten"])    # -> 14
+len(write_scaffold(Path("simplibs-text"), plan)["created"])                    # -> 17
+len(write_scaffold(Path("simplibs-text"), plan)["skipped"])                    # -> 17
+len(write_scaffold(Path("simplibs-text"), plan, force=True)["overwritten"])    # -> 17
 Path("simplibs-y").mkdir()
 Path("simplibs-y/docs").write_text("a file where the folder belongs")
 write_scaffold(Path("simplibs-y"), plan)                                       # -> raises: `docs` is a file, a folder is needed
@@ -296,17 +296,20 @@ class ScaffoldReport(TypedDict):
 
 ### What a new library gets
 
-The list comes from `MANIFEST.toml` of the package: **14 files** and **2 folders**. The kind of a file says what is
+The list comes from `MANIFEST.toml` of the package: **17 files** and **2 folders**. The kind of a file says what is
 done with its template ([chapter 3 of the structure guide](../../structure/README_GUIDE_STRUCTURE.md#3-five-kinds-of-file)).
 
 | Kind | What the generator does | Files |
 |---|---|---|
-| `copy` (5) | the template, byte for byte | `.gitignore`, `.gitattributes`, `.github/workflows/tests.yml`, `_create_files.py`, `__DOC__/_tools/_create_code_zip.py` |
+| `copy` (9) | the template, byte for byte | `.gitignore`, `.gitattributes`, `.github/workflows/tests.yml`, and the six tools of `__DOC__/_tools/`: `_create_files.py`, `_create_files_batch.txt`, `_create_code_zip.py`, `_fix_line_endings.py`, `_create_batch.py`, `_create_bare_batch.py` |
 | `tokens` (1) | the tokens are filled in; nothing is left for the author | `LICENSE` |
 | `fill` (6) | the tokens are filled in; the rest is left for the author | `pyproject.toml`, `CHANGELOG.md`, `README.md`, `src/simplibs/<IMPORT>/__init__.py`, `tests/test_public_api.py`, `tests/test_architecture.py` |
-| `empty` (2) | an empty file that only has to exist | `src/simplibs/<IMPORT>/py.typed`, `_create_files_batch.txt` |
+| `empty` (1) | an empty file that only has to exist | `src/simplibs/<IMPORT>/py.typed` |
 
 The folders that no file would make: `docs` and `__DOC__/_tools`.
+
+The batch template `_create_files_batch.txt` is not empty: it holds a short header and a trial entry that makes the file
+`_create_files_test.txt`, so the first run of `_create_files.py` shows that the script and the batch work.
 
 The templates and the manifest are the data of the package (`src/simplibs/guide/templates/`); this package reads
 them and does not describe each one. What a file is for, and how it is filled in, is in
@@ -408,18 +411,18 @@ for target in plan["files"]:
 
 ### Errors of this package
 
-Every error is a [`GuideError`](@@A:errors@@); the name starts with `GUIDE_`. The errors of the name and of the
+Every error is a [`GuideError`](../README_GUIDE_EXCEPTIONS.md); the name starts with `GUIDE_`. The errors of the name and of the
 manifest come through `plan_scaffold` too; they are listed with their own packages.
 
 | Error name | Raised by | When |
 |---|---|---|
-| `GUIDE_UNKNOWN_TOKEN_ERROR` | `plan_scaffold` | a template or a target uses a token that is not on the list; the error names the place and the tokens that exist |
-| `GUIDE_ABOUT_MISSING_ERROR` | `plan_scaffold` | the template `files/ABOUT_SIMPLIBS.md.tmpl` does not exist (a broken install) |
-| `GUIDE_TARGET_CONFLICT_ERROR` | `write_scaffold` | the folder of the library or a part of a path is a file where a folder is needed, or a file of the plan is a folder |
-| `GUIDE_WRITE_FAILED_ERROR` | `write_scaffold` | the disk refuses to write a folder or a file |
+| `GUIDE_SCAFFOLD_UNKNOWN_TOKEN_ERROR` | `plan_scaffold` | a template or a target uses a token that is not on the list; the error names the place and the tokens that exist |
+| `GUIDE_SCAFFOLD_ABOUT_MISSING_ERROR` | `plan_scaffold` | the template `files/ABOUT_SIMPLIBS.md.tmpl` does not exist (a broken install) |
+| `GUIDE_SCAFFOLD_TARGET_CONFLICT_ERROR` | `write_scaffold` | the folder of the library or a part of a path is a file where a folder is needed, or a file of the plan is a folder |
+| `GUIDE_SCAFFOLD_WRITE_FAILED_ERROR` | `write_scaffold` | the disk refuses to write a folder or a file |
 
 [▲ Back to top](#-table-of-contents)
 
 ---
 
-[⬅️ Back to main README](../../../README.md#@@A:scaffold@@)
+[⬅️ Back to main README](../../../README.md#-logicscaffold--make-a-new-library)

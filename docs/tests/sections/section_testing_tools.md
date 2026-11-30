@@ -39,6 +39,9 @@ The tools are built the same way, so once you know one you can read the rest:
   names and is left alone in our tests, the tool derives a readable prefix itself (the rule's or action's class name,
   the profile's key). One exception: when a test calls the same tool **twice**, the second call gets an `intro`, otherwise both calls
   produce identical subtest names and a failing report cannot say which one failed.
+* **The default of `verbose` is going to change.** At 1.0.0 of the libraries the default becomes `False`, so that the convention and the default are one; until then every call passes `verbose=False`.
+* **A stricter tool is a new minor version.** When a change makes a tool fail where it used to pass, the library that ships it publishes a new minor version and says so in its CHANGELOG under *Changed*; the behaviour of the tools is not promised to be stable before 1.0.0, and the README of a tool says so.
+* **The README of a tool** lies in `docs/testing/` of the library that ships it and is named `README_TESTING_<TOOL>.md` (the name of the tool in upper case, for example `README_TESTING_ASSERT_ACTION.md`). Older libraries use other names; they are brought in line when the library is next touched.
 * **`UNSET` or `None` means "do not check this".** Where a field is not passed, nothing about it is asserted.
 * **`deep_check`** (default `True` in most of them) adds the checks that need construction or reflection.
 * **The tool pins the generic contract; a focused test sits beside it.** The wording of one particular card, an
@@ -486,8 +489,8 @@ And three helpers, imported from `simplibs.exception.testing.tools`:
 * **Data names are not one family.** `valid_params`, `valid_values`, `valid_value`, `matches`: four spellings of "valid input". Left as is; the table in
   [Where the tools differ](#where-the-tools-differ) is the map.
 * **Constructor guard defaults differ** (`ParamError` for rules, `ValidationError` for actions). Either may be right; it is a trap, not a rule.
-* **A mistake in the call is reported four ways:** `ValueError` (actions), `AssertionError` (rules, `exceptions_bulk_test`), `TypeError` (regex) and not at all
-  (validate wrapper, round trip). The last column of [Where the tools differ](#where-the-tools-differ) is the map; unifying it is a decision for the libraries, not for the guide.
+* **A mistake in the call is reported five ways:** `ValueError` (actions, for contradictory options), `AssertionError` (rules, profile, `exceptions_bulk_test`, and actions for a non-`Action`), `TypeError` (regex),
+  a failed test (`Failed`, the object tools) and not at all (type contract, validate wrapper, round trip). The last column of [Where the tools differ](#where-the-tools-differ) is the map; unifying it is a decision for the libraries, not for the guide.
 * **`intro` does not mean the same everywhere:** it is put *before* the generated prefix in `assert_action` and `assert_validate_wrapper`, and it *replaces* it in
   `assert_rule_contract`, `assert_pattern` and `assert_round_trip`. In the object tools it is joined straight to the sub-prefix (`{intro}{subintro}…`), and `bulk_test` builds it as `object_Name::`. Harmless while we leave it alone; it matters for the second call of one tool in one test.
 * **Known limits of the object tools** (open in the libraries, so the guide describes them as they are): `assert_validate_method` takes `None` to mean "no valid

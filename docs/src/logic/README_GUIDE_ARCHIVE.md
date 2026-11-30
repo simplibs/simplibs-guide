@@ -4,8 +4,8 @@
 
 The `archive` package packs a library folder into a zip that can be handed over (to an assistant, to a backup)
 without the history, the caches, the build and the author's drawer. It is the same work as the script
-`_create_code_zip.py` of a library, and the command [`simplibs-guide zip`](@@A:cli@@) runs it. The package holds
-one function and the type of its answer.
+`_create_code_zip.py` of a library, and the command [`simplibs-guide zip`](../README_GUIDE_CLI.md) runs it. The package holds
+one function, the walk that collects the files (the command `create-batch` packs with it too), and the type of its answer.
 
 ```python
 from pathlib import Path
@@ -22,8 +22,8 @@ The examples below use a folder `simplibs-text` that holds `README.md`, `src/sim
 
 The zip leaves out what `.gitignore` leaves out, and `.git` too, because a zip that is handed over must not carry
 the history. The lists are in [What a zip leaves out](#what-a-zip-leaves-out). The same lists stand in the script
-`_create_code_zip.py` of a library; the script is one file with no import, so the package writes them out again,
-and a test keeps the two equal. *When one list changes, the other changes with it.*
+`_create_code_zip.py` of a library; the script is one file with no import, so the package writes them out again.
+They stand also in the check and in `.gitignore`, and a test keeps them all equal. *When one list changes, the others change with it.*
 
 ## A note on the preview
 
@@ -36,10 +36,11 @@ the preview cannot differ from what the zip would hold.
 
 * [`archive_folder`](#archive_folder)
 * [`ArchiveReport`](#archivereport)
+* [`collect_archive_files`](#collect_archive_files)
 * [What a zip leaves out](#what-a-zip-leaves-out)
 * [Errors of this package](#errors-of-this-package)
 
-[⬅️ Back to main README](../../../README.md#@@A:archive@@)
+[⬅️ Back to main README](../../../README.md#-logicarchive--pack-a-folder)
 
 ---
 
@@ -103,13 +104,13 @@ with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as archive:
     for path in files:
         archive.write(folder / path, path.as_posix())
 
-return {"folder": str(folder), "output": str(zip_path), "files": paths, "written": True, "size_kb": zip_path.stat().st_size // 1024}
+return {"folder": str(folder), "output": str(zip_path), "files": paths, "written": True, "size_kb": (zip_path.stat().st_size + 1023) // 1024}
 ```
 
 </details>
 
 > 💡 A zip of the same name is **written again**, without a question, as the script of a library does. `size_kb`
-> rounds down, so a small zip that was written shows `0`.
+> rounds up, so a zip that was written never shows `0`.
 
 [▲ Back to top](#-table-of-contents)
 
@@ -125,7 +126,7 @@ The answer of `archive_folder`: what is in the zip. A `TypedDict`, so it is a pl
 | `output` | `str` | The zip that was written, or would be written with `dry_run`. |
 | `files` | `list[str]` | The paths in the zip, relative to the folder, with `/` as the separator, in the order they are packed. |
 | `written` | `bool` | Whether the zip was written; `False` with `dry_run`. |
-| `size_kb` | `int` | The size of the zip in kilobytes; `0` when it was not written. |
+| `size_kb` | `int` | The size of the zip in kilobytes, rounded up; `0` when it was not written. |
 
 **Under the hood:**
 ```python
@@ -141,22 +142,56 @@ class ArchiveReport(TypedDict):
 
 ---
 
+### `collect_archive_files`
+
+Lists the files of a folder that a zip would hold. It is the walk of `archive_folder`, and the command `create-batch` packs the same
+files, so the lists of what is left out stay in one place. The package `logic/archive` exports it; the root of the library does not.
+
+**Parameters:**
+* `folder` (*Path*): The folder to walk.
+
+**Returns:**
+* `list[Path]`: The files, relative to the folder, in a fixed order: folders and files are sorted by name at every level.
+
+**Raises:** nothing. It does not check the folder; `archive_folder` and `create_batch` do that before they call it.
+
+**Example usage:**
+```python
+from pathlib import Path
+from simplibs.guide.logic.archive import collect_archive_files
+
+[path.as_posix() for path in collect_archive_files(Path("simplibs-text"))]
+# -> ['README.md', 'src/simplibs/text/__init__.py', 'tests/test_a.py']
+```
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
 ### What a zip leaves out
 
-Five lists, in two groups: what is left out **everywhere**, and what is left out **only in the root** of the packed
+Six lists, in two groups: what is left out **everywhere**, and what is left out **only in the root** of the packed
 folder.
 
 | List | Where | What is in it |
 |---|---|---|
-| Folders by name | at any depth | `.git`, `.venv`, `venv`, `__DOC__`, `__NEW__`, `__pycache__`, `.idea`, `.pytest_cache`, `htmlcov` |
+| Folders by name | at any depth | `.git`, `.venv`, `venv`, `_old`, `__pycache__`, `.idea`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `htmlcov`, `node_modules` |
 | Folders by pattern | at any depth | `*.egg-info` |
 | Files by pattern | in every folder | `*.pyc`, `*.pyo`, `*.pyd`, `*.zip`, `*.whl`, `.coverage`, `.coverage.*`, `.DS_Store`, `Thumbs.db`, `.env` |
-| Folders by name | the root only | `dist`, `build` |
-| Files by pattern | the root only | `_create_files*` |
+| Folders by name | the root only | `dist`, `build`, `__DOC__` |
+| Files by name | the root only | `_create_files.py`, `_create_files_test.txt`, `_create_code_zip.py`, `_fix_line_endings.py`, `_create_batch.py`, `_create_bare_batch.py` |
+| Files by pattern | the root only | `*_batch.txt` |
 
-**Why some count only in the root.** A name with a leading slash in `.gitignore` (`/dist/`, `/build/`,
-`/_create_files*`) means the root only. The same name deeper in the tree is a part of the library and is packed: a
-package `src/simplibs/<n>/build/` stays in the zip.
+**Why some count only in the root.** A name with a leading slash in `.gitignore` (`/dist/`, `/build/`, `/__DOC__/`,
+`/_create_files.py` and the other tools, `/*_batch.txt`) means the root only. The same name deeper in the tree is a part of the
+library and is packed: a package `src/simplibs/<IMPORT>/build/` stays in the zip.
+
+**Whole names, one pattern.** The tools of `__DOC__/_tools/` are named in full, so a file of the library that only starts like
+one of them is packed. The one pattern, `*_batch.txt`, is for the batches that `create-batch` and `create-bare-batch` write: their
+name carries the name of the folder, and they hold the whole code, so they must not travel in a zip.
+
+**`_old` is an exact name.** It is the folder where the author keeps a copy while working; older copies lie inside it. A prefix such
+as `_old*` could leave a real folder out of the zip without a word, while a forgotten `_old2` is found by the checks.
 
 **The order.** Folders and files are sorted by name at every level, so two zips of the same folder hold the same
 paths in the same order.
@@ -191,8 +226,13 @@ return (
 and `is_excluded_file(relative)`:
 
 ```python
-# 1. The patterns of every folder, and those of the root only when the file lies in the root
-patterns = EXCLUDED_FILE_PATTERNS + (EXCLUDED_ROOT_FILE_PATTERNS if len(relative.parts) == 1 else ())
+# 1. The root has its own names (whole names) and its own patterns, and they count only for a file in the root
+in_root = len(relative.parts) == 1
+if in_root and relative.name in EXCLUDED_ROOT_FILES:
+    return True
+
+# 2. The patterns of every folder, and those of the root when the file lies in the root
+patterns = EXCLUDED_FILE_PATTERNS + (EXCLUDED_ROOT_FILE_PATTERNS if in_root else ())
 
 return any(fnmatch.fnmatchcase(relative.name, pattern) for pattern in patterns)
 ```
@@ -206,7 +246,7 @@ return any(fnmatch.fnmatchcase(relative.name, pattern) for pattern in patterns)
 
 ### Errors of this package
 
-Every error is a [`GuideError`](@@A:errors@@); the name starts with `GUIDE_`. Both are raised before anything is
+Every error is a [`GuideError`](../README_GUIDE_EXCEPTIONS.md); the name starts with `GUIDE_`. Both are raised before anything is
 read or written, so nothing is left half done.
 
 | Error name | Raised by | When |
@@ -218,4 +258,4 @@ read or written, so nothing is left half done.
 
 ---
 
-[⬅️ Back to main README](../../../README.md#@@A:archive@@)
+[⬅️ Back to main README](../../../README.md#-logicarchive--pack-a-folder)

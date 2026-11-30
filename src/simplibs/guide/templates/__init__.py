@@ -11,7 +11,7 @@ wheel carries it and `importlib.resources` finds it after `pip install`; no code
 | :-------------- | :----- | :--------------------------------------------------------------------------------------- |
 | `MANIFEST.toml` | File   | The list of what a new library is made of: the tokens, the templates (source, target, kind) and the folders. |
 | `files/`        | Folder | The templates of the files of a library (`pyproject.toml.tmpl`, `.gitignore.tmpl`, …).   |
-| `scripts/`      | Folder | The templates of the working scripts (`create_files.py.tmpl`, `create_code_zip.py.tmpl`). |
+| `scripts/`      | Folder | The templates of the working scripts (`create_files.py.tmpl`, `create_files_batch.txt.tmpl`, `create_code_zip.py.tmpl`, `fix_line_endings.py.tmpl`, `create_batch.py.tmpl`, `create_bare_batch.py.tmpl`). |
 
 ## Layering & Design
 - The rules of the manifest are written at the top of `MANIFEST.toml`; the templates themselves explain their tokens.

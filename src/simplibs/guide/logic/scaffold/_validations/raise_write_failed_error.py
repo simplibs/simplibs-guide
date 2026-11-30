@@ -1,6 +1,6 @@
 from typing import NoReturn
 # Outers
-from ....errors import GuideError
+from ....exceptions import GuideError
 
 
 def raise_write_failed_error(
@@ -19,7 +19,7 @@ def raise_write_failed_error(
 
     # 1. Raise the error with the way out; what was written before stays, and the next run skips it
     raise GuideError(
-        error_name="GUIDE_WRITE_FAILED_ERROR",
+        error_name="GUIDE_SCAFFOLD_WRITE_FAILED_ERROR",
         what=f"The disk did not let the library be written: {reason}.",
         value=path,
         expected="a folder that can be written, with free space",

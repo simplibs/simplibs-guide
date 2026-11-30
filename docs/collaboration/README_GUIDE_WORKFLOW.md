@@ -12,7 +12,9 @@ only what must change**. This guide describes both, the order of a build, and wh
 
 * [Why this way](#why-this-way)
 * [The batch: many files in one text](#the-batch-many-files-in-one-text)
+* [A folder as one text](#a-folder-as-one-text)
 * [The change: an apply script](#the-change-an-apply-script)
+* [Correcting an existing library: audit, package, apply](#correcting-an-existing-library-audit-package-apply)
 * [The order of a build](#the-order-of-a-build)
 * [What a reply contains](#what-a-reply-contains)
 * [The loop with a run on the author's machine](#the-loop-with-a-run-on-the-authors-machine)
@@ -50,11 +52,34 @@ A batch is a text file. Every file in it starts with a **marker line**: the char
 | A later batch may contain a path of an earlier one **only on purpose** | it replaces that file; the reply says so |
 | **A batch has a number** and is handed over under its own name: `markdown_batch_01.txt`, `markdown_batch_02.txt`, … | one name for every batch makes each overwrite the last, and the earlier ones are lost (this has happened) |
 
-The script is [`create_files.py.tmpl`](../../src/simplibs/guide/templates/scripts/create_files.py.tmpl): the author's script plus a few safeguards. It takes the batch file **on the command line** (`BATCH_FILE` at its top is only the default),
+The script is [`create_files.py.tmpl`](../../src/simplibs/guide/templates/scripts/create_files.py.tmpl): the author's script plus a few safeguards. It lies in `__DOC__/_tools/` as `_create_files.py` and takes the batch file **on the command line**; `BATCH_FILE` at its top, `_create_files_batch.txt` **next to the script**, is only the default, and a batch with no marker line stops it with `No marker lines found: paste a batch into the file <path>.` The command `simplibs-guide create-files <batch>` has no default: the batch is always named, and a relative name is taken from where the command is run ([the batch guide](../src/logic/README_GUIDE_BATCH.md)),
 **checks every path first and writes only then**, and prints `Created` or `Overwritten` for each file, so an overwrite is visible. `--dry-run` lists what would be created or overwritten and writes nothing. An empty content makes an empty file (for `py.typed`), and any other content ends with one newline.
 
 A batch can carry **non-file things too**: an apply script is a file in the batch (`apply_tests_4.py`) and the author runs it after creating the files.
 The names of batches and scripts are agreed in [the agreement](README_GUIDE_COLLABORATION.md#names-that-do-not-repeat).
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+## A folder as one text
+
+The batch also goes **the other way**: a folder can be packed into one batch, in the same marker format, so that it travels as one text.
+
+| You want to … | Use | What you get |
+|---|---|---|
+| hand a folder over as files | a zip: `simplibs-guide zip` (or `_create_code_zip.py`) | the files, without what git leaves out |
+| hand a folder over as one text that `create-files` makes into files again | `simplibs-guide create-batch` (or `_create_batch.py`) | `<folder name>_batch.txt` |
+| let the assistant **read** the code and nothing else | `simplibs-guide create-bare-batch` (or `_create_bare_batch.py`) | `<folder name>_bare_batch.txt`: only the `.py` files, without comment lines, docstrings and design notes |
+
+* **A bare batch is for reading only.** It is lossy on purpose, so it is never unpacked into files; use `create-batch` for that ([the note on the bare batch](../src/logic/README_GUIDE_BATCH.md#a-note-on-the-bare-batch)).
+* **What is packed is what a zip would pack:** the same lists leave out what git leaves out. A file that is not UTF-8 text, or has a line that starts with `# >>> `, is left out and **named with its reason** ([the note on what is left out](../src/logic/README_GUIDE_BATCH.md#a-note-on-what-is-left-out-and-that-it-is-said)).
+* **A batch of a folder holds the whole code, so it is never committed:** `.gitignore` leaves out `/*_batch.txt` in the root, and the output goes to the **current folder**, not into the folder that is packed (`-o` says another place).
+* **`--dry-run` lists and writes nothing**, and `--max-depth N` limits how deep the files lie (`0`: the files of the folder itself).
+
+These three go, like a zip, **from the author to the assistant**. What the assistant sends back is still only the files that changed: a batch of new files or an apply script ([what a reply contains](#what-a-reply-contains)).
+
+*Why:* a zip keeps the files as they are, a batch makes a folder one text, and a bare batch leaves the assistant a good deal less to read when only the signatures and the logic matter.
 
 [▲ Back to top](#-table-of-contents)
 
@@ -83,6 +108,24 @@ EDITS = {
 * **Scripts are numbered** (`apply_tests_4.py`) and run in order; the reply says in which order.
 
 *When not:* a file that changes in most of its lines is clearer as a whole file in a batch, **on purpose**: the reply says that it replaces the file.
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+## Correcting an existing library: audit, package, apply
+
+A library that exists is not rebuilt, it is **corrected**, in three steps that are kept apart:
+
+1. **Audit.** The assistant reads the code, the documents and the output of `simplibs-guide check` against the guide and lists what differs, each finding with its place and the rule it breaks. It changes nothing.
+2. **Package.** The findings are grouped into **batches** by topic, and every batch is [agreed before it is made](README_GUIDE_COLLABORATION.md#a-batch-is-agreed-before-it-is-made): what it will contain, and whether anything is still needed from the author. A batch is **one apply script** for edits of existing files (all documentation), or a **batch of files** for files that are new or rewritten heavily.
+3. **Apply.** The author runs one batch at a time (`--dry-run` first) and says that it went through; then comes the next one. Every reply lists **every change**, so the author keeps the overview.
+
+*Why three steps:* an audit that corrects while it reads leaves the author with changes that nobody agreed, and a correction made before the whole list is known may have to be made again.
+
+*Why one batch at a time:* the next batch is written against the state the author really has. An apply script checks that every old text occurs exactly once, so a script written for a state that no longer exists stops and writes nothing.
+
+The audit of a library with the whole guide is the case in which [the whole guide is handed over](README_GUIDE_COLLABORATION.md#threads-of-a-new-library).
 
 [▲ Back to top](#-table-of-contents)
 
@@ -172,8 +215,9 @@ The AI's workspace usually has no network, no `pytest` and none of the `simplibs
 A rehearsal finds the mistakes of the **test** before the author's run: a wrong expected value, a typo, an import that does not exist.
 
 * **A mutation, in the same place.** Break a copy of the code in two or three places (a constant, a branch, the order of two arguments) and run again; a rehearsal in which nothing fails proves nothing.
-* **`python -B`**, or `__pycache__` deleted, after every edit of the code in the sandbox: a bytecode file written in the same second can hide the change.
+* **`python -B`**, or `__pycache__` deleted, after every edit of the code in the sandbox: a bytecode file written in the same second can hide the change. **The opposite holds too:** with `-B` a test that imports a script into a temporary folder passes in the sandbox and fails on the author's machine on the `__pycache__` it leaves, so run once also **without** `-B`.
 * **The shims are written from the READMEs**, so a failure may be the shim's and not the library's; the reply says which.
+* **A scan of the code proves nothing about a run.** A tool that only reads the files (a scanner of the calls, of the imports) shows what is written, not what works; only a run proves a call.
 * **What it never shows:** the real tools, the real messages, branch coverage, the other systems. It is never reported as "the tests pass".
 
 The reply says plainly which of these were done. **The author's run is what proves the tests.**
@@ -186,8 +230,8 @@ The reply says plainly which of these were done. **The author's run is what prov
 
 For a new library the author hands over, in one thread, only these:
 
-1. **This guide** (a zip of the guide folder and the `templates/`).
-2. **The filled-in brief** ([`TESTS_BRIEF.md.tmpl`](../tests/templates/TESTS_BRIEF.md.tmpl)).
+1. **The set of the guide for the thread:** `guide-set-code.zip`, `guide-set-tests.zip` or `guide-set-docs.zip` from [`docs/zips/`](../zips/README_ZIPS.md), each with only the part of the guide that the thread needs.
+2. **The filled-in brief of the thread** ([`CODE_BRIEF`](../code/templates/CODE_BRIEF.md.tmpl), [`TESTS_BRIEF`](../tests/templates/TESTS_BRIEF.md.tmpl) or [`DOCS_BRIEF`](../readme/templates/DOCS_BRIEF.md.tmpl)).
 3. **The library's code** (`src/`) and its README.
 4. **The README of any testing tool** the library's types are tested with, if it is not in the guide's catalog.
 

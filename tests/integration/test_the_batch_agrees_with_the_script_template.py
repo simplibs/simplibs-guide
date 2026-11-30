@@ -7,9 +7,12 @@ import pytest
 import simplibs.guide
 from simplibs.guide import GuideError, create_files, plan_batch
 from simplibs.guide.cli._helpers import format_batch_report
-from simplibs.guide.logic.batch._helpers import DEFAULT_BATCH_NAME, MARKER_PATTERN
+from simplibs.guide.logic.batch._helpers import MARKER_PATTERN
+from simplibs.guide.logic.manifest import load_manifest
 
 TEMPLATE = Path(simplibs.guide.__file__).parent / "templates" / "scripts" / "create_files.py.tmpl"
+BATCH_TEMPLATE_SOURCE = "scripts/create_files_batch.txt.tmpl"
+TOOLS_FOLDER = "__DOC__/_tools"
 
 # A batch with what the two have to agree on: a text before the first marker, a marker with spaces after the path, an empty
 # file, a line that only looks like a marker, an indented content with an empty line inside, non-ASCII text, empty lines around.
@@ -62,12 +65,19 @@ def _tree(folder: Path) -> dict[str, bytes]:
     }
 
 
-def test_the_marker_and_the_name_of_the_default_batch_are_those_of_the_script(tmp_path: Path) -> None:
+def test_the_marker_is_that_of_the_script(tmp_path: Path) -> None:
     script = _load_script(tmp_path)
 
     assert MARKER_PATTERN.pattern == script.MARKER.pattern
     assert MARKER_PATTERN.flags == script.MARKER.flags
-    assert DEFAULT_BATCH_NAME == script.BATCH_FILE
+
+
+def test_the_default_batch_of_the_script_is_the_batch_that_the_manifest_puts_next_to_it(tmp_path: Path) -> None:
+    script = _load_script(tmp_path)
+
+    targets = [entry["target"] for entry in load_manifest()["templates"] if entry.get("source") == BATCH_TEMPLATE_SOURCE]
+
+    assert targets == [f"{TOOLS_FOLDER}/{script.BATCH_FILE}"]
 
 
 def test_the_plan_is_that_of_the_script(tmp_path: Path) -> None:
@@ -124,11 +134,11 @@ def test_the_lines_that_are_printed_are_those_of_the_script(tmp_path: Path, caps
     (by_library / "docs").mkdir(parents=True)
     (by_library / "docs" / "n.md").write_text("old", encoding="utf-8")
 
-    # The script prints the paths as the system writes them (with backslashes on Windows); the command prints them with `/` everywhere.
+    # The script and the command print the paths the same way, with `/` everywhere.
     script.create_files(str(batch), True)
-    scripted_preview = capsys.readouterr().out.replace("\\", "/")
+    scripted_preview = capsys.readouterr().out
     script.create_files(str(batch), False)
-    scripted_run = capsys.readouterr().out.replace("\\", "/")
+    scripted_run = capsys.readouterr().out
 
     preview = "\n".join(format_batch_report(create_files(by_library, batch, dry_run=True), dry_run=True)) + "\n"
     run = "\n".join(format_batch_report(create_files(by_library, batch), dry_run=False)) + "\n"

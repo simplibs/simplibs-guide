@@ -26,10 +26,11 @@ Looks at the folder of a library and lists what is not ready for the upload. It 
 | `check_python_agrees`           | Function | The Python versions agree in `pyproject.toml`, `tests.yml` and the README.    |
 | `check_license_year_agrees`     | Function | The year of `LICENSE` is the year of the newest release.                      |
 | `check_namespace_has_no_init`   | Function | `src/simplibs/` has no `__init__.py`.                                         |
+| `check_links_resolve`           | Function | Every Markdown link points to a file, a folder or a heading that exists.      |
 | `_helpers`                      | Folder   | The reading of the folder and the patterns; not exported.                     |
 | `_validations`                  | Folder   | The check of the folder and its error; not exported.                          |
 
 ## Layering & Design
 - One check is one function that returns a list of findings; the id of a finding is the name of the check and the path, so the same problem has the same id in every run.
-- No exceptions to a check: what the author decides to leave is left in the list.
+- A check has no exceptions of its own. The author may leave files out of the checks of a text (the four searches for something left, and the links) by a rule with a reason in `pyproject.toml`; a rule that matches no file is a finding.
 """

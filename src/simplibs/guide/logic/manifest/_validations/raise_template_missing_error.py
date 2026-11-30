@@ -1,6 +1,6 @@
 from typing import NoReturn
 # Outers
-from ....errors import GuideError
+from ....exceptions import GuideError
 
 
 def raise_template_missing_error(
@@ -17,7 +17,7 @@ def raise_template_missing_error(
 
     # 1. Raise the error with the way out
     raise GuideError(
-        error_name="GUIDE_TEMPLATE_MISSING_ERROR",
+        error_name="GUIDE_MANIFEST_TEMPLATE_MISSING_ERROR",
         what="A template that MANIFEST.toml lists is not in the package.",
         value=source,
         expected="a file under the folder `templates/` of the package",

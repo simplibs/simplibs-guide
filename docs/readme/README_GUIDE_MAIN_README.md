@@ -102,7 +102,7 @@ Everything from `## ☯️ About simplibs` to the end of the file is the content
 
 *Why:* it is the one place that speaks for the whole ecosystem. If it is edited in one library it is
 different in each, and no reader can tell which version is true. A single source file makes a change one
-edit followed by one paste. (Today it is identical in 20 of the 21 READMEs; `simplibs-object` still has an older text.)
+edit followed by one paste. (On 21 November 2026 it was identical in 20 of the 21 READMEs; `simplibs-object` still had an older text.)
 
 ### 4. The headings of the sections are stable
 
@@ -110,7 +110,7 @@ Every `##` heading is the target of "⬅️ Back to main README" links in the he
 made from the heading text. Rename a heading and every helper that points to it breaks silently.
 
 *Rule:* a heading is changed only together with the helper READMEs that link to it, and
-`check_docs.py` should report nothing afterwards.
+`simplibs-guide check` should report no `link-broken` afterwards.
 
 ---
 
@@ -120,7 +120,7 @@ Order is fixed. **Req** = every README has it; **If** = only when the condition 
 
 | # | Part | | Condition / note |
 |---|------|-|------------------|
-| 1 | `` # <emoji> `simplibs-<name>` `` | Req | one emoji, one space, the name in backticks |
+| 1 | `` # <emoji> `simplibs-<NAME>` `` | Req | one emoji, one space, the name in backticks |
 | 2 | The four badges | Req | [ground rule 2](#2-four-badges-in-this-order-exactly) |
 | 3 | The promise — one bold sentence | Req | |
 | 4 | The introduction paragraph | Req | |
@@ -188,7 +188,7 @@ For an add-on it also says how it is found (`pip install` is enough; the entry p
 Three parts:
 
 1. **A paragraph about the usual way** and the traps in it, ending with
-   "`simplibs-<name>` takes those traps seriously:".
+   "`simplibs-<NAME>` takes those traps seriously:".
 2. **Five to nine bullets.** Each starts with a bold principle of a few words and a period, then one or
    two sentences of what it means in practice. When the library is layered, the last bullet is
    **Layers that only look left.** with the order of the layers.
@@ -203,7 +203,7 @@ More than about nine bullets is a sign that two of them are one.
 
 ````markdown
 ```bash
-pip install simplibs-<name>
+pip install simplibs-<NAME>
 ```
 
 Requires Python 3.11+. Runtime dependencies (installed automatically): [`simplibs-exception`](…) (the
@@ -240,7 +240,7 @@ and never does. Use it when the reader would otherwise have to assemble that pic
 
 ### 12. 🛠️ Architecture & Package Structure
 
-A tree of `src/simplibs/<name>/`, a short comment after `◄──` on each folder, then one paragraph
+A tree of `src/simplibs/<IMPORT>/`, a short comment after `◄──` on each folder, then one paragraph
 that says **what the root exports and what must be imported from a folder**, with a three-line example:
 
 ```python
@@ -262,7 +262,7 @@ visible on the import line. The reader must know this before the first import.
 ### 17. ⚠️ Exceptions
 
 One paragraph, then a table that lists **every** error of the library (the same names that are in the
-code and in the helper READMEs; `check_docs.py` compares them).
+code and in the helper READMEs; a check compares them; see the open question at the end).
 
 The paragraph says: the library defines no exceptions of its own, or which it defines; that every
 error is a structured [`simplibs.exception`](https://pypi.org/project/simplibs-exception/) card; and the
@@ -455,7 +455,7 @@ entry point, and two links — [`README_EXTRACTOR_PLUGINS`](https://github.com/s
 - [ ] Related libraries: every dependency appears.
 - [ ] Every count in the text equals the code.
 - [ ] The About block equals `ABOUT_SIMPLIBS.md`.
-- [ ] `check_docs.py` reports nothing.
+- [ ] `simplibs-guide check` reports no `link-broken`.
 
 ---
 
@@ -488,5 +488,5 @@ Things seen but **not decided**:
 * **`[▲ Back to Top]` at the end.** The older READMEs have it, the newer do not; this guide follows the newer.
   Say so if the older practice should return.
 * **The emoji of a library** has no registry; `sentinels` and `validate` both use ⚖️, `object` and `regex` both 🧬.
-* **The check tool.** `check_docs.py` does not yet check the skeleton, the badges or the About block
+* **The check tool.** `simplibs-guide check` follows the links (`link-broken`); it does not yet check the badges, the counts or the About block
   (the audit does, with a script that is not part of the guide yet).

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from simplibs.guide.errors import GuideError
+from simplibs.guide.exceptions import GuideError
 from simplibs.guide.logic.check import check_library
 from simplibs.guide.logic.scaffold import scaffold_library
 
@@ -216,7 +216,7 @@ def test_a_file_in_the_place_of_the_folder_is_refused(tmp_path: Path, plain: Pat
     assert caught.value.error_name == "GUIDE_CHECK_FOLDER_MISSING_ERROR"
 
 
-@pytest.mark.parametrize(("name", "error_name"), [("not-a-library", "GUIDE_MISSING_PREFIX_ERROR"), ("simplibs-Bad", "GUIDE_INVALID_NAME_ERROR"), ("simplibs-class", "GUIDE_KEYWORD_NAME_ERROR")])
+@pytest.mark.parametrize(("name", "error_name"), [("not-a-library", "GUIDE_NAMES_MISSING_PREFIX_ERROR"), ("simplibs-Bad", "GUIDE_NAMES_INVALID_NAME_ERROR"), ("simplibs-class", "GUIDE_NAMES_KEYWORD_NAME_ERROR")])
 def test_a_folder_whose_name_is_not_the_name_of_a_library_is_refused(tmp_path: Path, plain: Path, name: str, error_name: str) -> None:
     (tmp_path / name).mkdir()
 
@@ -270,3 +270,143 @@ def test_the_current_year_goes_to_the_skeleton_and_does_not_change_the_result(li
     monkeypatch.setattr(check_library_module, "date", FixedDate)
 
     assert check_library(library, templates_root=plain) == []
+
+
+def _write_rules(library: Path, *rules: tuple[str, str]) -> None:
+    text = '[project]\nrequires-python = ">=3.11"\n\n' + "".join(f'[[tool.simplibs-guide.check.ignore]]\npath = "{path}"\nreason = "{reason}"\n\n' for path, reason in rules)
+    (library / "pyproject.toml").write_text(text, encoding="utf-8")
+
+
+def test_a_file_that_a_rule_leaves_out_is_not_searched_by_the_checks_of_the_content(library: Path, plain: Path) -> None:
+    (library / "docs").mkdir()
+    (library / "docs" / "guide.md").write_text("the token @@NAME@@ and TODO(simplibs)\n", encoding="utf-8")
+    assert checks_of(check_library(library, templates_root=plain)) == ["token-left", "todo-left"]
+
+    _write_rules(library, ("docs/**", "the guide names them"))
+
+    assert check_library(library, templates_root=plain) == []
+
+
+def test_a_rule_does_not_hide_a_missing_file_or_a_changed_copy(library: Path, plain: Path) -> None:
+    (library / "b.txt").unlink()
+    (library / "a.txt").write_bytes(b"my own version\n")
+    _write_rules(library, ("**", "everything"))
+
+    assert sorted(checks_of(check_library(library, templates_root=plain))) == ["file-differs", "missing-file"]
+
+
+def test_a_rule_that_leaves_out_no_file_is_a_finding(library: Path, plain: Path) -> None:
+    _write_rules(library, ("nowhere/**", "a leftover"))
+
+    assert check_library(library, templates_root=plain) == [
+        {
+            "id": "ignore-unused:pyproject.toml#nowhere/**",
+            "check": "ignore-unused",
+            "path": "pyproject.toml#nowhere/**",
+            "message": "the rule 'nowhere/**' of `[tool.simplibs-guide.check]` matches no file; delete it",
+        }
+    ]
+
+
+def test_the_unused_rules_come_last(library: Path, plain: Path) -> None:
+    (library / "a.txt").write_bytes(b"my own version\n")
+    _write_rules(library, ("nowhere/**", "a leftover"))
+
+    assert checks_of(check_library(library, templates_root=plain)) == ["file-differs", "ignore-unused"]
+
+
+def test_rules_that_are_written_wrong_stop_the_check(library: Path, plain: Path) -> None:
+    (library / "pyproject.toml").write_text("[tool.simplibs-guide.check]\nignore = 'docs/**'\n", encoding="utf-8")
+
+    with pytest.raises(GuideError) as caught:
+        check_library(library, templates_root=plain)
+
+    assert caught.value.error_name == "GUIDE_CHECK_IGNORE_INVALID_ERROR"
+
+
+def _write_rule_with_checks(library: Path, path: str, checks: str) -> None:
+    text = '[project]\nrequires-python = ">=3.11"\n\n[[tool.simplibs-guide.check.ignore]]\npath = "' + path + '"\nchecks = ' + checks + '\nreason = "meant"\n'
+    (library / "pyproject.toml").write_text(text, encoding="utf-8")
+
+
+def _write_page(library: Path, name: str, text: str) -> None:
+    (library / name).parent.mkdir(parents=True, exist_ok=True)
+    (library / name).write_text(text, encoding="utf-8")
+
+
+def test_a_link_to_a_file_that_does_not_exist_is_a_finding(library: Path, plain: Path) -> None:
+    _write_page(library, "docs/guide.md", "see [the file](nope.md)\n")
+
+    assert check_library(library, templates_root=plain) == [
+        {
+            "id": "link-broken:docs/guide.md",
+            "check": "link-broken",
+            "path": "docs/guide.md",
+            "message": "1 x broken link, the first on line 1: 'nope.md' (the file does not exist)",
+        }
+    ]
+
+
+def test_a_link_to_a_file_and_a_heading_that_exist_is_no_finding(library: Path, plain: Path) -> None:
+    _write_page(library, "README.md", "# Title\n\n[a](docs/guide.md#section) [b](a.txt) [c](#title)\n")
+    _write_page(library, "docs/guide.md", "## Section\n")
+
+    assert check_library(library, templates_root=plain) == []
+
+
+def test_a_rule_that_names_the_check_of_the_links_leaves_the_file_out_of_it(library: Path, plain: Path) -> None:
+    _write_page(library, "docs/guide.md", "[a](nope.md)\n")
+    _write_rule_with_checks(library, "docs/**", '["link-broken"]')
+
+    assert check_library(library, templates_root=plain) == []
+
+
+def test_a_rule_without_checks_does_not_touch_the_check_of_the_links(library: Path, plain: Path) -> None:
+    _write_page(library, "docs/guide.md", "[a](nope.md)\n")
+    _write_rules(library, ("docs/**", "the guides name the tokens"))
+
+    assert checks_of(check_library(library, templates_root=plain)) == ["link-broken"]
+
+
+def test_a_rule_that_names_the_links_does_not_leave_the_file_out_of_the_other_searches(library: Path, plain: Path) -> None:
+    _write_page(library, "docs/guide.md", "[a](nope.md) TODO(simplibs)\n")
+    _write_rule_with_checks(library, "docs/**", '["link-broken"]')
+
+    assert checks_of(check_library(library, templates_root=plain)) == ["todo-left"]
+
+
+def test_a_heading_is_looked_up_in_a_file_that_a_rule_leaves_out(library: Path, plain: Path) -> None:
+    _write_page(library, "README.md", "[a](docs/guide.md#section) [b](docs/guide.md#missing)\n")
+    _write_page(library, "docs/guide.md", "## Section\n")
+    _write_rule_with_checks(library, "docs/**", '["link-broken", "todo-left"]')
+
+    findings = check_library(library, templates_root=plain)
+
+    assert [finding["id"] for finding in findings] == ["link-broken:README.md"]
+    assert "'docs/guide.md#missing' (the heading does not exist in that file)" in findings[0]["message"]
+
+
+def test_a_link_to_a_working_file_is_broken_because_it_is_not_part_of_the_repository(library: Path, plain: Path) -> None:
+    _write_page(library, "__DOC__/notes.md", "# Notes\n")
+    _write_page(library, "README.md", "[notes](__DOC__/notes.md)\n")
+
+    assert checks_of(check_library(library, templates_root=plain)) == ["link-broken"]
+
+
+def test_the_findings_of_the_links_come_after_the_facts_and_before_the_unused_rules(library: Path, plain: Path) -> None:
+    (library / "LICENSE").write_text("Copyright (c) 2025 A\n", encoding="utf-8")
+    _write_page(library, "CHANGELOG.md", "## [0.1.0] - 2026-01-31\n\n[a](nope.md)\n")
+    _write_rules(library, ("nowhere/**", "a leftover"))
+    pyproject = library / "pyproject.toml"
+    pyproject.write_text(pyproject.read_text(encoding="utf-8").replace("[project]\n", '[project]\nversion = "0.1.0"\n'), encoding="utf-8")
+
+    assert checks_of(check_library(library, templates_root=plain)) == ["license-year-differs", "link-broken", "ignore-unused"]
+
+
+def test_a_rule_that_names_a_check_that_does_not_exist_stops_the_check(library: Path, plain: Path) -> None:
+    _write_rule_with_checks(library, "docs/**", '["link-brokn"]')
+
+    with pytest.raises(GuideError) as caught:
+        check_library(library, templates_root=plain)
+
+    assert caught.value.error_name == "GUIDE_CHECK_IGNORE_INVALID_ERROR"

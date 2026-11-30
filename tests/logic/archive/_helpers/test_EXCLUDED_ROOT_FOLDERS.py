@@ -2,7 +2,7 @@ from simplibs.guide.logic.archive._helpers import EXCLUDED_FOLDERS, EXCLUDED_ROO
 
 
 def test_the_folders_that_are_left_out_only_in_the_root() -> None:
-    assert EXCLUDED_ROOT_FOLDERS == frozenset({"dist", "build"})
+    assert EXCLUDED_ROOT_FOLDERS == frozenset({"dist", "build", "__DOC__"})
 
 
 def test_the_folders_are_a_frozenset() -> None:

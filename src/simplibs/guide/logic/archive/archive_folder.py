@@ -20,7 +20,7 @@ def archive_folder(
         dry_run: `True` to list the files and write nothing.
 
     Returns:
-        The report: the folder, the zip, the packed paths, whether the zip was written and its size.
+        The report: the folder, the zip, the packed paths, whether the zip was written and its size in kilobytes, rounded up.
 
     Raises:
         GuideError: If the folder does not exist or is not a folder, or if the zip to write is the path of a folder.
@@ -48,7 +48,7 @@ def archive_folder(
         for path in files:
             archive.write(folder / path, path.as_posix())
 
-    return {"folder": str(folder), "output": str(zip_path), "files": paths, "written": True, "size_kb": zip_path.stat().st_size // 1024}
+    return {"folder": str(folder), "output": str(zip_path), "files": paths, "written": True, "size_kb": (zip_path.stat().st_size + 1023) // 1024}
 
 
 _DESIGN_NOTES = """
@@ -61,6 +61,9 @@ what `.gitignore` leaves out (and `.git`), the paths start in the folder, the or
 ## The Zip Itself
 A zip that lies inside the folder is never packed into itself: `*.zip` is left out by name, and the path of the
 zip is also compared, so a zip with another name is left out as well.
+
+## The Size
+Rounded up, so that a zip that was written never says 0 KB: `0` means that nothing was written.
 
 ## The Default Place of the Zip
 The current folder: the place the person stands in when typing the command is the place they look for the result.

@@ -30,7 +30,7 @@ except the package name**, and each part has a template, linked in the table bel
 | File | What it is for | Template |
 |---|---|---|
 | `pyproject.toml` (test part) | the `dev` extra, pytest, coverage with the floor, `py.typed` in the wheel | [`pyproject.toml.tmpl`](../../../src/simplibs/guide/templates/files/pyproject.toml.tmpl) |
-| `src/simplibs/<name>/py.typed` | the marker that the package is typed | an empty file |
+| `src/simplibs/<IMPORT>/py.typed` | the marker that the package is typed | an empty file |
 | `tests/conftest.py` | shared fixtures, only if needed | [`conftest.py.tmpl`](../templates/conftest.py.tmpl) |
 | `tests/test_public_api.py` | the root's `__all__` | [`test_public_api.py.tmpl`](../../../src/simplibs/guide/templates/files/test_public_api.py.tmpl) |
 | `tests/test_architecture.py` | the layout rules | [`test_architecture.py.tmpl`](../../../src/simplibs/guide/templates/files/test_architecture.py.tmpl) |
@@ -43,7 +43,7 @@ except the package name**, and each part has a template, linked in the table bel
 
 ## `pyproject.toml`
 
-The test part is the same in every library; only `<name>` changes ([template](../../../src/simplibs/guide/templates/files/pyproject.toml.tmpl)):
+The test part is the same in every library; only the name changes (`<IMPORT>` below) ([template](../../../src/simplibs/guide/templates/files/pyproject.toml.tmpl)):
 
 ```toml
 [project.optional-dependencies]
@@ -59,7 +59,7 @@ addopts = "-v -rs"                                # -rs lists every skipped test
 
 [tool.coverage.run]
 branch = true
-source = ["simplibs.<name>"]
+source = ["simplibs.<IMPORT>"]
 
 [tool.coverage.report]
 show_missing = true
@@ -70,7 +70,7 @@ fail_under = 100
 where = ["src"]
 
 [tool.setuptools.package-data]
-"simplibs.<name>" = ["py.typed"]                  # without this section py.typed is NOT in the wheel
+"simplibs.<IMPORT>" = ["py.typed"]                  # without this section py.typed is NOT in the wheel
 ```
 
 | Key | Why |
@@ -80,7 +80,7 @@ where = ["src"]
 | `pythonpath = ["src"]` | the tests import the library from `src/` without an install step |
 | `addopts = "-v -rs"` | one line per test, and **every skip with its reason**, so a skip that should not be there is visible |
 | `branch = true` | lines **and** branches count ([C6](../README_GUIDE_TESTS.md#the-conventions)) |
-| `source = ["simplibs.<name>"]` | what is measured; with it set, the bare `--cov` in CI is enough, so the command is the same everywhere |
+| `source = ["simplibs.<IMPORT>"]` | what is measured; with it set, the bare `--cov` in CI is enough, so the command is the same everywhere |
 | `fail_under = 100` | the build fails below 100 % ([C6](../README_GUIDE_TESTS.md#the-conventions)); a local run of the pilot confirmed that `pytest-cov` takes it from this file (a run below ends with a "Coverage failure … fail-under=100" line); the CI run is still to be confirmed |
 | `show_missing`, `skip_empty` | the report lists the missing line numbers and leaves out empty `__init__.py` files |
 | `package-data` | **without it `py.typed` is not in the wheel** and type checkers ignore the package |
@@ -94,7 +94,7 @@ When the CI matrix gains or loses a Python version, the classifiers (`Programmin
 
 ## `py.typed`
 
-An empty file `src/simplibs/<name>/py.typed` next to the package's `__init__.py`, plus the `package-data` line above, plus the classifier
+An empty file `src/simplibs/<IMPORT>/py.typed` next to the package's `__init__.py`, plus the `package-data` line above, plus the classifier
 `Typing :: Typed`. Two checks keep it honest:
 
 * **`test_public_api.py`** asserts the file exists next to the package ([template](../../../src/simplibs/guide/templates/files/test_public_api.py.tmpl));
@@ -221,10 +221,10 @@ What each part does and why:
 The first block of the library's main README has four badges ([README guide](../../readme/README_GUIDE_MAIN_README.md)):
 
 ```markdown
-[![PyPI](https://img.shields.io/pypi/v/simplibs-<name>)](https://pypi.org/project/simplibs-<name>/)
+[![PyPI](https://img.shields.io/pypi/v/simplibs-<NAME>)](https://pypi.org/project/simplibs-<NAME>/)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
-[![Licence](https://img.shields.io/badge/licence-MIT-green)](https://github.com/simplibs/simplibs-<name>/blob/main/LICENSE)
-[![tests](https://github.com/simplibs/simplibs-<name>/actions/workflows/tests.yml/badge.svg)](https://github.com/simplibs/simplibs-<name>/actions)
+[![Licence](https://img.shields.io/badge/licence-MIT-green)](https://github.com/simplibs/simplibs-<NAME>/blob/main/LICENSE)
+[![tests](https://github.com/simplibs/simplibs-<NAME>/actions/workflows/tests.yml/badge.svg)](https://github.com/simplibs/simplibs-<NAME>/actions)
 ```
 
 * **The `tests` badge belongs to `tests.yml`**: green when the last run on `main` passed, red when any of the 12 jobs failed. It says nothing about the percentage of
@@ -276,11 +276,11 @@ The `cli` library has a `.coverage` file in its root: check that it is ignored a
 ## Checklist for a new library
 
 - [ ] `pyproject.toml` has the test part with `fail_under = 100`, `source` set to the package and `package-data` for `py.typed`.
-- [ ] `src/simplibs/<name>/py.typed` exists; the wheel contains it.
+- [ ] `src/simplibs/<IMPORT>/py.typed` exists; the wheel contains it.
 - [ ] `tests/test_public_api.py` and `tests/test_architecture.py` exist and pass (layers filled in or skipped with a reason).
 - [ ] `tests/conftest.py` exists only if some block of the menu is needed.
 - [ ] `.github/workflows/tests.yml` is the template, unchanged.
-- [ ] The README badges point to the right `<name>` and to `tests.yml`; Python badge, `requires-python` and classifiers agree.
+- [ ] The README badges point to the right `<NAME>` and to `tests.yml`; Python badge, `requires-python` and classifiers agree.
 - [ ] `.gitignore` covers coverage and cache files.
 - [ ] `python -m pytest --cov --cov-report=term-missing` passes locally with the floor met.
 
@@ -292,7 +292,7 @@ The `cli` library has a `.coverage` file in its root: check that it is ignored a
 
 * **A library with a `testing` sub-package** (`exception`, `serialize`, `regex`, …) ships it in the wheel, and the tools import `pytest`. `pytest` stays in the `dev` extra
   and the root of the package must **not** import `testing` (the layer check keeps `testing` as the right-most layer). Whether the extra should also be offered to users of
-  the tools (`pip install simplibs-<name>[testing]`) is undecided.
+  the tools (`pip install simplibs-<NAME>[testing]`) is undecided.
 * **The older libraries** still have the older `tests.yml` (`@v4`, `@v5`, three Pythons, the package name in the command) and a `pyproject.toml` without `fail_under`; they are brought in line
   when each is next touched.
 * **A publishing workflow** (build and upload to PyPI) is not covered; no library has one yet.

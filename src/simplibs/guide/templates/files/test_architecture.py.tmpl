@@ -23,7 +23,7 @@ UNMIRRORED_FOLDERS = {"integration"}
 
 
 def _sources() -> list[Path]:
-    return sorted(path for path in PACKAGE.rglob("*.py") if "__pycache__" not in path.parts)
+    return sorted(path for path in PACKAGE.rglob("*.py") if "__pycache__" not in path.parts and "_old" not in path.relative_to(PACKAGE).parts)
 
 
 def _relative(path: Path) -> str:
@@ -138,7 +138,8 @@ def test_every_test_file_belongs_to_a_source_file() -> None:
     leftovers = [
         path.relative_to(TESTS).as_posix()
         for path in sorted(TESTS.rglob("test_*.py"))
-        if path.relative_to(TESTS).as_posix() not in known
+        if "_old" not in path.relative_to(TESTS).parts
+        and path.relative_to(TESTS).as_posix() not in known
         and path.relative_to(TESTS).as_posix() not in EXTRA_TEST_FILES
         and path.relative_to(TESTS).parts[0] not in UNMIRRORED_FOLDERS
     ]

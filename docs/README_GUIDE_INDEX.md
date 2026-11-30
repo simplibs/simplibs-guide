@@ -4,7 +4,7 @@ Status: 🟡 **derived**. This page is an index, not a guide. Each line states o
 
 Use it to find the right place quickly, or to give an assistant an orientation next to a guide, never instead of one: a shortened rule loses its reasons first. Which guide goes into which thread is in [guide › A library in three threads](README_GUIDE.md#a-library-in-three-threads).
 
-## 🧭 Obsah
+## 🧭 Table of Contents
 
 * [Code: the ideas](#code-the-ideas)
 * [Code: files and folders](#code-files-and-folders)
@@ -110,7 +110,7 @@ Use it to find the right place quickly, or to give an assistant an orientation n
 
 * **Commit and push, tag, GitHub Release, build, then upload to PyPI last**; PyPI never takes a file back. [release 1](structure/README_GUIDE_RELEASE.md#1-the-order-and-why)
 * **Token outside the project**, in a password manager. [release 2](structure/README_GUIDE_RELEASE.md#2-once-not-per-library)
-* **First release**: clean `dist/`, `build/` and `*.egg-info` before building; check `py.typed` in the wheel. [release 3](structure/README_GUIDE_RELEASE.md#3-the-first-release), [release 3.4](structure/README_GUIDE_RELEASE.md#34-the-build), [release 3.5](structure/README_GUIDE_RELEASE.md#35-the-upload)
+* **First release**: clean `dist/`, `build/` and `*.egg-info` before building; check `py.typed` in the wheel. [release 3](structure/README_GUIDE_RELEASE.md#3-the-first-release), [release 3.3](structure/README_GUIDE_RELEASE.md#33-the-build), [release 3.5](structure/README_GUIDE_RELEASE.md#35-the-upload)
 * **Every later release**: the version is the same in four places. [release 4](structure/README_GUIDE_RELEASE.md#4-every-later-release)
 * **After the upload**, install in a fresh virtual environment. [release 5](structure/README_GUIDE_RELEASE.md#5-after-the-upload)
 * Options not used: [release 6](structure/README_GUIDE_RELEASE.md#6-options-the-author-does-not-use). When something goes wrong: [release 7](structure/README_GUIDE_RELEASE.md#7-when-something-goes-wrong).

@@ -1,6 +1,8 @@
 import argparse
 # Inners
 from .run_check_command import run_check_command
+from .run_create_bare_batch_command import run_create_bare_batch_command
+from .run_create_batch_command import run_create_batch_command
 from .run_create_files_command import run_create_files_command
 from .run_new_command import run_new_command
 from .run_zip_command import run_zip_command
@@ -64,15 +66,47 @@ def build_parser() -> argparse.ArgumentParser:
         help="make the files of a batch: one text, the files split by lines `# >>> path`",
         description=(
             "Make the files of a batch: one text in which every file starts with a line `# >>> relative/path`. "
-            "Files that exist are written again; --dry-run shows which. Without a batch the file "
-            "_create_files_batch.txt in the folder is used."
+            "The files are made in the current folder, and a relative path of the batch is taken from there too. "
+            "Files that exist are written again; --dry-run shows which."
         ),
     )
-    create_files_command.add_argument("batch", nargs="?", help="the batch file (default: _create_files_batch.txt in the folder)")
-    create_files_command.add_argument("-C", "--folder", default=".", help="the folder the files are made in (default: the current folder)")
+    create_files_command.add_argument("batch", help="the batch file")
+    create_files_command.add_argument("-C", "--folder", default=".", help="the folder the files are made in (default: the current folder); the batch is still taken from the current folder")
     create_files_command.add_argument("--only", action="append", metavar="FOLDER", help="allow only paths that start with this folder; repeat for more")
     create_files_command.add_argument("--dry-run", action="store_true", help="only list what would be created or overwritten; write nothing")
     create_files_command.set_defaults(handler=run_create_files_command)
+
+    # 6. `create-batch`: the text files of a folder, packed into one batch (the reverse of `create-files`)
+    create_batch_command = commands.add_parser(
+        "create-batch",
+        help="pack the text files of a folder into one batch: the reverse of `create-files`",
+        description=(
+            "Pack the text files of a folder into one batch: every file under a line `# >>> relative/path`, without what git leaves out. "
+            "Files that are not UTF-8 text, or that have a line starting with the marker, are left out and listed. "
+            "The batch is named <folder name>_batch.txt and put in the current folder, unless --output says another one."
+        ),
+    )
+    create_batch_command.add_argument("folder", nargs="?", default=".", help="the folder to pack (default: the current folder)")
+    create_batch_command.add_argument("-o", "--output", help="the batch to write (default: <folder name>_batch.txt in the current folder)")
+    create_batch_command.add_argument("--max-depth", type=int, metavar="N", help="pack only files at most N folders deep (0: the files of the folder itself; default: any depth)")
+    create_batch_command.add_argument("--dry-run", action="store_true", help="only list the files; write nothing")
+    create_batch_command.set_defaults(handler=run_create_batch_command)
+
+    # 7. `create-bare-batch`: the Python code of a folder without its words, in one batch (lossy, to read)
+    create_bare_batch_command = commands.add_parser(
+        "create-bare-batch",
+        help="pack the Python code of a folder into one batch, without comments, docstrings and design notes",
+        description=(
+            "Pack the .py files of a folder into one batch, each under a line `# >>> relative/path`, without comment lines, docstrings and the block _DESIGN_NOTES. "
+            "The text is for reading (for example by an AI), not for making files from. Files that cannot be parsed are left out and listed. "
+            "The batch is named <folder name>_bare_batch.txt and put in the current folder, unless --output says another one."
+        ),
+    )
+    create_bare_batch_command.add_argument("folder", nargs="?", default=".", help="the folder to pack (default: the current folder)")
+    create_bare_batch_command.add_argument("-o", "--output", help="the batch to write (default: <folder name>_bare_batch.txt in the current folder)")
+    create_bare_batch_command.add_argument("--max-depth", type=int, metavar="N", help="pack only files at most N folders deep (0: the files of the folder itself; default: any depth)")
+    create_bare_batch_command.add_argument("--dry-run", action="store_true", help="only list the files; write nothing")
+    create_bare_batch_command.set_defaults(handler=run_create_bare_batch_command)
 
     return parser
 

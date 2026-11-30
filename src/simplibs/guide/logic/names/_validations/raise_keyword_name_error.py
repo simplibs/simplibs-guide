@@ -1,6 +1,6 @@
 from typing import NoReturn
 # Outers
-from ....errors import GuideError
+from ....exceptions import GuideError
 
 
 def raise_keyword_name_error(
@@ -19,7 +19,7 @@ def raise_keyword_name_error(
 
     # 1. Raise the error with the way out
     raise GuideError(
-        error_name="GUIDE_KEYWORD_NAME_ERROR",
+        error_name="GUIDE_NAMES_KEYWORD_NAME_ERROR",
         what=f"`simplibs.{import_name}` cannot be imported: `{import_name}` is a Python keyword.",
         value=name,
         expected="a name whose import name is not a Python keyword",

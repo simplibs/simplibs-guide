@@ -31,9 +31,13 @@ def test_a_folder_that_is_left_out_is_not_entered_at_any_depth(tmp_path: Path) -
 
 
 def test_a_file_that_is_left_out_is_not_listed(tmp_path: Path) -> None:
-    _make_files(tmp_path, ["a.py", "a.pyc", "sub/old.zip", "_create_files1.txt", "sub/_create_files2.txt"])
+    _make_files(
+        tmp_path,
+        ["a.py", "a.pyc", "sub/old.zip", "_create_files.py", "library_batch.txt", "sub/_create_files.py", "sub/library_batch.txt"],
+    )
 
-    assert collect_archive_files(tmp_path) == [Path("a.py"), Path("sub/_create_files2.txt")]
+    # the names and the mask of the tools count only in the root
+    assert collect_archive_files(tmp_path) == [Path("a.py"), Path("sub/_create_files.py"), Path("sub/library_batch.txt")]
 
 
 def test_an_empty_folder_has_no_files(tmp_path: Path) -> None:
@@ -69,3 +73,15 @@ def test_a_wheel_is_not_packed_at_any_depth(tmp_path: Path) -> None:
     _make_files(tmp_path, ["keep.txt", "a.whl", "sub/b.whl", "dist/c.whl"])
 
     assert collect_archive_files(tmp_path) == [Path("keep.txt")]
+
+
+def test_the_doc_folder_is_left_out_in_the_root_only(tmp_path: Path) -> None:
+    _make_files(tmp_path, ["keep.txt", "__DOC__/_tools/t.py", "src/__DOC__/d.py"])
+
+    assert collect_archive_files(tmp_path) == [Path("keep.txt"), Path("src/__DOC__/d.py")]
+
+
+def test_the_backup_folder_is_left_out_at_any_depth_by_its_exact_name(tmp_path: Path) -> None:
+    _make_files(tmp_path, ["keep.txt", "_old/a.py", "src/_old/b.py", "src/_old/deeper/c.py", "src/_old2/d.py"])
+
+    assert collect_archive_files(tmp_path) == [Path("keep.txt"), Path("src/_old2/d.py")]

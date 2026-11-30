@@ -1,3 +1,4 @@
+from ._helpers import collect_archive_files
 from .ArchiveReport import ArchiveReport
 from .archive_folder import archive_folder
 
@@ -15,10 +16,12 @@ asked for on the command line, `simplibs-guide zip <folder>`. It reads the folde
 | :---------------- | :------- | :---------------------------------------------------------------------------- |
 | `ArchiveReport`   | Type     | What was done: the folder, the zip, the packed paths, whether it was written. |
 | `archive_folder`  | Function | Collects the files of a folder and writes them into a zip, or only lists them. |
-| `_helpers`        | Folder   | The lists of what is left out and the walk through the folder; not exported.  |
+| `collect_archive_files` | Function | The files a folder holds, without what is left out, in a fixed order; `batch` packs files with it. |
+| `_helpers`        | Folder   | The lists of what is left out and the walk through the folder; only the walk is exported.  |
 | `_validations`    | Folder   | The checks of the folder and of the zip and the errors they raise; not exported. |
 
 ## Layering & Design
 - The lists of what is left out are the lists of the script template `scripts/create_code_zip.py.tmpl`, written out again here, because the
   script is one file with no import and this folder is code of the library. A test keeps the two equal; when one list changes, the other changes with it.
+- The walk is exported as `collect_archive_files`: `batch` packs files with it (`create_batch`), so that the lists of what is left out stay in one place.
 """

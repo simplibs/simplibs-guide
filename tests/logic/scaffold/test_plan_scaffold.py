@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from simplibs.guide.errors import GuideError
+from simplibs.guide.exceptions import GuideError
 from simplibs.guide.logic.scaffold import plan_scaffold
 
 
@@ -84,7 +84,7 @@ def test_a_name_that_is_not_valid_is_refused(small_templates: Path, folder: obje
     with pytest.raises(GuideError) as caught:
         plan_scaffold(folder, 2026, small_templates)  # type: ignore[arg-type]
 
-    assert caught.value.error_name in {"GUIDE_MISSING_PREFIX_ERROR", "GUIDE_INVALID_NAME_ERROR", "GUIDE_KEYWORD_NAME_ERROR"}
+    assert caught.value.error_name in {"GUIDE_NAMES_MISSING_PREFIX_ERROR", "GUIDE_NAMES_INVALID_NAME_ERROR", "GUIDE_NAMES_KEYWORD_NAME_ERROR"}
 
 
 def test_the_name_is_checked_before_the_templates_are_read(make_templates: Callable[..., Path]) -> None:
@@ -93,7 +93,7 @@ def test_the_name_is_checked_before_the_templates_are_read(make_templates: Calla
     with pytest.raises(GuideError) as caught:
         plan_scaffold("not-a-library", 2026, root)
 
-    assert caught.value.error_name == "GUIDE_MISSING_PREFIX_ERROR"
+    assert caught.value.error_name == "GUIDE_NAMES_MISSING_PREFIX_ERROR"
 
 
 def test_a_missing_about_template_is_refused(make_templates: Callable[..., Path]) -> None:
@@ -102,7 +102,7 @@ def test_a_missing_about_template_is_refused(make_templates: Callable[..., Path]
     with pytest.raises(GuideError) as caught:
         plan_scaffold("simplibs-demo", 2026, root)
 
-    assert caught.value.error_name == "GUIDE_ABOUT_MISSING_ERROR"
+    assert caught.value.error_name == "GUIDE_SCAFFOLD_ABOUT_MISSING_ERROR"
 
 
 def test_a_missing_manifest_is_refused(make_templates: Callable[..., Path]) -> None:
@@ -141,7 +141,7 @@ def test_a_token_that_does_not_exist_in_a_template_is_refused_and_the_template_i
     with pytest.raises(GuideError) as caught:
         plan_scaffold("simplibs-demo", 2026, root)
 
-    assert caught.value.error_name == "GUIDE_UNKNOWN_TOKEN_ERROR"
+    assert caught.value.error_name == "GUIDE_SCAFFOLD_UNKNOWN_TOKEN_ERROR"
     assert caught.value.what == "A template uses a token that does not exist, in the template 'files/a.tmpl'."
 
 

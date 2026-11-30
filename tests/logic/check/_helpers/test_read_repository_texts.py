@@ -103,11 +103,29 @@ def test_a_file_named_like_a_folder_of_the_root_is_read(tmp_path: Path) -> None:
     assert read_repository_texts(tmp_path) == {"build": "a file", "dist": "a file"}
 
 
-@pytest.mark.parametrize("name", ["_create_files.py", "_create_files_batch.txt", "_create_files_3.txt"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "_create_files.py",
+        "_create_files_batch.txt",
+        "_create_files_test.txt",
+        "_create_code_zip.py",
+        "_fix_line_endings.py",
+        "_create_batch.py",
+        "_create_bare_batch.py",
+        "library_batch.txt",
+    ],
+)
 def test_the_working_files_of_the_root_are_left_out(tmp_path: Path, name: str) -> None:
     write_tree(tmp_path, {name: "work", "kept.txt": "k"})
 
     assert read_repository_texts(tmp_path) == {"kept.txt": "k"}
+
+
+def test_a_numbered_batch_of_the_old_kind_is_a_file_of_the_repository_now(tmp_path: Path) -> None:
+    write_tree(tmp_path, {"_create_files_3.txt": "text"})
+
+    assert read_repository_texts(tmp_path) == {"_create_files_3.txt": "text"}
 
 
 def test_a_file_with_the_name_of_a_working_file_below_the_root_is_read(tmp_path: Path) -> None:

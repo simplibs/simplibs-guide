@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import NoReturn
 # Outers
-from ....errors import GuideError
+from ....exceptions import GuideError
 
 
 def raise_check_folder_missing_error(

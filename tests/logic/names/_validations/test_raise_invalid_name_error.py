@@ -2,14 +2,14 @@ from collections.abc import Callable
 
 import pytest
 
-from simplibs.guide.errors import GuideError
+from simplibs.guide.exceptions import GuideError
 from simplibs.guide.logic.names._validations.raise_invalid_name_error import raise_invalid_name_error
 
 
 def test_the_card_of_the_error(assert_card: Callable[..., None]) -> None:
     assert_card(
         lambda: raise_invalid_name_error("Abc_d"),
-        error_name="GUIDE_INVALID_NAME_ERROR",
+        error_name="GUIDE_NAMES_INVALID_NAME_ERROR",
         what="The name of the library breaks the rules of the name.",
         value="Abc_d",
         expected="lowercase letters and digits, words joined by single hyphens, beginning with a letter (`extractor-html`)",

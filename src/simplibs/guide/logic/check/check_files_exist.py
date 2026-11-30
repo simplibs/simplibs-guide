@@ -30,6 +30,6 @@ _DESIGN_NOTES = """
 # check_files_exist — the Skeleton Is There
 
 ## Purpose
-The manifest is the list of what a library has. The working files (`_create_files*`) are not part of the repository, so
+The manifest is the list of what a library has. The working files (the tools copied into the root, and everything in `__DOC__/`) are not part of the repository, so
 their absence is not a problem.
 """

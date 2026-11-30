@@ -21,9 +21,9 @@ def run_create_files_command(
         GuideError: If the batch file does not exist or cannot be read, the batch has no marker line, a path is wrong or listed twice, or the disk refuses a write.
     """
 
-    # 1. The paths of the arguments; no batch means the default one in the folder
+    # 1. The paths of the arguments, both from where the command is run: `-C` moves the files, not the batch
     folder = Path(arguments.folder).resolve()
-    batch = Path(arguments.batch).resolve() if arguments.batch else None
+    batch = Path(arguments.batch).resolve()
 
     # 2. Make the files, or only list them, and print the report
     report = create_files(folder, batch, dry_run=arguments.dry_run, allowed_roots=tuple(arguments.only or ()))

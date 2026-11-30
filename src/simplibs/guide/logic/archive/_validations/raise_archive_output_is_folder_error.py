@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import NoReturn
 # Outers
-from ....errors import GuideError
+from ....exceptions import GuideError
 
 
 def raise_archive_output_is_folder_error(

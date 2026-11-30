@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from simplibs.guide.errors import GuideError
+from simplibs.guide.exceptions import GuideError
 from simplibs.guide.logic.scaffold import ScaffoldPlan, write_scaffold
 
 
@@ -151,7 +151,7 @@ def test_a_path_that_clashes_stops_everything_before_a_single_file_is_written(tm
     with pytest.raises(GuideError) as caught:
         write_scaffold(tmp_path, PLAN)
 
-    assert caught.value.error_name == "GUIDE_TARGET_CONFLICT_ERROR"
+    assert caught.value.error_name == "GUIDE_SCAFFOLD_TARGET_CONFLICT_ERROR"
     assert snapshot(tmp_path) == {"docs": b"a file where a folder belongs"}
 
 
@@ -162,7 +162,7 @@ def test_a_folder_of_the_library_that_is_a_file_is_refused_with_a_dry_run_too(tm
     with pytest.raises(GuideError) as caught:
         write_scaffold(root, PLAN, dry_run=True)
 
-    assert caught.value.error_name == "GUIDE_TARGET_CONFLICT_ERROR"
+    assert caught.value.error_name == "GUIDE_SCAFFOLD_TARGET_CONFLICT_ERROR"
 
 
 def test_the_plan_is_not_changed(tmp_path: Path) -> None:
@@ -182,7 +182,7 @@ def test_a_refused_write_is_a_guide_error_that_names_the_path_and_the_reason(tmp
     with pytest.raises(GuideError) as caught:
         write_scaffold(tmp_path, PLAN)
 
-    assert caught.value.error_name == "GUIDE_WRITE_FAILED_ERROR"
+    assert caught.value.error_name == "GUIDE_SCAFFOLD_WRITE_FAILED_ERROR"
     assert caught.value.value == str(tmp_path / "LICENSE")
     assert caught.value.what == "The disk did not let the library be written: Permission denied."
 
@@ -196,7 +196,7 @@ def test_a_refused_folder_is_a_guide_error_too(tmp_path: Path, monkeypatch: pyte
     with pytest.raises(GuideError) as caught:
         write_scaffold(tmp_path, PLAN)
 
-    assert caught.value.error_name == "GUIDE_WRITE_FAILED_ERROR"
+    assert caught.value.error_name == "GUIDE_SCAFFOLD_WRITE_FAILED_ERROR"
     assert caught.value.value == str(tmp_path / "docs")
     assert "No space left on device" in caught.value.what
 

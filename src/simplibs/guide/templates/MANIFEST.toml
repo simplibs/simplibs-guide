@@ -74,16 +74,32 @@ kind = "fill"
 
 [[template]]
 source = "scripts/create_files.py.tmpl"
-target = "_create_files.py"
+target = "__DOC__/_tools/_create_files.py"
 kind = "copy"
 
 [[template]]
-target = "_create_files_batch.txt"
-kind = "empty"
+source = "scripts/create_files_batch.txt.tmpl"
+target = "__DOC__/_tools/_create_files_batch.txt"
+kind = "copy"
 
 [[template]]
 source = "scripts/create_code_zip.py.tmpl"
 target = "__DOC__/_tools/_create_code_zip.py"
+kind = "copy"
+
+[[template]]
+source = "scripts/fix_line_endings.py.tmpl"
+target = "__DOC__/_tools/_fix_line_endings.py"
+kind = "copy"
+
+[[template]]
+source = "scripts/create_batch.py.tmpl"
+target = "__DOC__/_tools/_create_batch.py"
+kind = "copy"
+
+[[template]]
+source = "scripts/create_bare_batch.py.tmpl"
+target = "__DOC__/_tools/_create_bare_batch.py"
 kind = "copy"
 
 [[folder]]

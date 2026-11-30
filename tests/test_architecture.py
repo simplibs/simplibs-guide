@@ -13,7 +13,7 @@ TESTS = Path(__file__).parent
 
 # Every layer looks only at the layers before it (to the left): the errors and the templates (data) stand alone,
 # the logic uses the errors, the command line uses the logic.
-LAYERS: list[str] = ["errors", "templates", "logic", "cli"]
+LAYERS: list[str] = ["exceptions", "templates", "logic", "cli"]
 
 ROOT_FILES = {"__init__.py", "__main__.py"}
 

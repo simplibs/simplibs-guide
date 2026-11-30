@@ -23,7 +23,7 @@ def test_packs_the_folder_into_the_zip_that_was_asked_for(tmp_path: Path, capsys
 
     assert code == 0
     assert zipfile.ZipFile(output).namelist() == ["a.txt"]
-    assert capsys.readouterr().out == f"Packed 1 files (0 KB) into {output.resolve()}\n"
+    assert capsys.readouterr().out == f"Packed 1 file (1 KB) into {output.resolve()}\n"
 
 
 def test_without_an_output_the_zip_is_named_after_the_folder_in_the_current_folder(
@@ -38,7 +38,7 @@ def test_without_an_output_the_zip_is_named_after_the_folder_in_the_current_fold
 
     assert code == 0
     assert (elsewhere / "library.zip").is_file()
-    assert capsys.readouterr().out == f"Packed 1 files (0 KB) into {(elsewhere / 'library.zip').resolve()}\n"
+    assert capsys.readouterr().out == f"Packed 1 file (1 KB) into {(elsewhere / 'library.zip').resolve()}\n"
 
 
 def test_a_preview_prints_the_paths_and_writes_no_zip(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -49,7 +49,7 @@ def test_a_preview_prints_the_paths_and_writes_no_zip(tmp_path: Path, capsys: py
 
     assert code == 0
     assert not output.exists()
-    assert capsys.readouterr().out == f"a.txt\n\nDry run: 1 files would be packed into {output.resolve()}\n"
+    assert capsys.readouterr().out == f"a.txt\n\nDry run: 1 file would be packed into {output.resolve()}\n"
 
 
 def test_a_folder_that_does_not_exist_ends_in_the_error_of_the_library(tmp_path: Path) -> None:

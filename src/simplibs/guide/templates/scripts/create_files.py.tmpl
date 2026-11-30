@@ -40,17 +40,30 @@ def plan(text: str) -> list[tuple[Path, str]]:
     return planned
 
 
+def default_folder() -> Path:
+    """The folder this script works in: the one it lies in, or the library when it lies in `__DOC__/_tools/`."""
+    here = Path(__file__).resolve().parent
+    if here.name == "_tools" and here.parent.name == "__DOC__":
+        return here.parent.parent
+    return here
+
+
 def create_files(batch: str, dry_run: bool) -> None:
-    root = Path(__file__).resolve().parent
+    root = default_folder()
+    # The batch is looked for next to this script, not in the library: a relative name on the command line is taken from there too
+    batch_path = Path(__file__).resolve().parent / batch
     # `utf-8-sig` drops the BOM that some editors write at the start; with it the first marker would not stand at the start of a line
-    planned = plan((root / batch).read_text(encoding="utf-8-sig"))
+    text = batch_path.read_text(encoding="utf-8-sig")
+    if not MARKER.search(text):
+        raise ValueError(f"No marker lines found: paste a batch into the file {batch_path}.")
+    planned = plan(text)
 
     for relative_path, content in planned:
         destination = root / relative_path
         existed = destination.exists()
 
         if dry_run:
-            print(f"{'Would overwrite' if existed else 'Would create'}: {relative_path}")
+            print(f"{'Would overwrite' if existed else 'Would create'}: {relative_path.as_posix()}")
             continue
 
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -58,14 +71,14 @@ def create_files(batch: str, dry_run: bool) -> None:
         data = content + "\n" if content else ""
         destination.write_bytes(data.encode("utf-8"))
 
-        print(f"{'Overwritten' if existed else 'Created'}: {relative_path}")
+        print(f"{'Overwritten' if existed else 'Created'}: {relative_path.as_posix()}")
 
-    print(f"\n{'Dry run, nothing written' if dry_run else 'Finished'}: {len(planned)} files {'planned' if dry_run else 'processed'}.")
+    print(f"\n{'Dry run, nothing written' if dry_run else 'Finished'}: {len(planned)} file{'' if len(planned) == 1 else 's'} {'planned' if dry_run else 'processed'}.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Turn a batch (files split by marker lines) into files.")
-    parser.add_argument("batch", nargs="?", default=BATCH_FILE, help=f"the batch file (default: {BATCH_FILE})")
+    parser.add_argument("batch", nargs="?", default=BATCH_FILE, help=f"the batch file (default: {BATCH_FILE} next to this script)")
     parser.add_argument("--dry-run", action="store_true", help="list what would be created or overwritten, write nothing")
     arguments = parser.parse_args()
 

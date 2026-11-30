@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from simplibs.guide.errors import GuideError
+from simplibs.guide.exceptions import GuideError
 from simplibs.guide.logic.manifest._validations import validate_manifest_data
 
 
@@ -115,7 +115,7 @@ def test_a_manifest_that_breaks_a_rule_is_refused(make_templates: Callable[..., 
     with pytest.raises(GuideError) as caught:
         validate_manifest_data(data, root)
 
-    assert caught.value.error_name in {"GUIDE_MANIFEST_ENTRY_ERROR", "GUIDE_TEMPLATE_MISSING_ERROR"}
+    assert caught.value.error_name in {"GUIDE_MANIFEST_ENTRY_ERROR", "GUIDE_MANIFEST_TEMPLATE_MISSING_ERROR"}
     assert caught.value.value == label
     assert fragment in caught.value.what
 
@@ -126,7 +126,7 @@ def test_a_source_that_does_not_exist_has_the_error_of_a_missing_template(make_t
     with pytest.raises(GuideError) as caught:
         validate_manifest_data(with_template({"source": "files/missing.tmpl", "target": "c.txt", "kind": "copy"}), root)
 
-    assert caught.value.error_name == "GUIDE_TEMPLATE_MISSING_ERROR"
+    assert caught.value.error_name == "GUIDE_MANIFEST_TEMPLATE_MISSING_ERROR"
 
 
 @pytest.mark.parametrize(("data", "target"), REPEATED)
@@ -159,4 +159,4 @@ def test_the_sources_are_looked_for_below_the_root_that_was_given(make_templates
     with pytest.raises(GuideError) as caught:
         validate_manifest_data(valid_data(), root_without_them)
 
-    assert caught.value.error_name == "GUIDE_TEMPLATE_MISSING_ERROR"
+    assert caught.value.error_name == "GUIDE_MANIFEST_TEMPLATE_MISSING_ERROR"

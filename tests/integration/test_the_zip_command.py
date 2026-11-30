@@ -23,7 +23,7 @@ def test_zip_packs_a_folder_into_the_zip_named_by_the_option(tmp_path: Path, cap
 
     assert code == 0
     assert zipfile.ZipFile(output).namelist() == ["a.txt"]
-    assert capsys.readouterr().out == f"Packed 1 files (0 KB) into {output.resolve()}\n"
+    assert capsys.readouterr().out == f"Packed 1 file (1 KB) into {output.resolve()}\n"
 
 
 def test_zip_without_a_folder_packs_the_current_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:

@@ -1,0 +1,120 @@
+import argparse
+import fnmatch
+import os
+import re
+from pathlib import Path
+
+
+# What is left out: the lists of the zip script, which are the list of `.gitignore` written out here so that the script is one file with no other
+# file to read. A test of simplibs-guide keeps all of them equal; `.git` is the one addition: git keeps it, and a batch handed over must not carry the history.
+EXCLUDED_FOLDERS = frozenset({".git", ".venv", "venv", "_old", "__pycache__", ".idea", ".pytest_cache", ".mypy_cache", ".ruff_cache", "htmlcov", "node_modules"})
+EXCLUDED_ROOT_FOLDERS = frozenset({"dist", "build", "__DOC__"})    # only in the root of the packed folder, like `/dist/`, `/build/` and `/__DOC__/` in `.gitignore`: a library may have a package of that name
+EXCLUDED_FOLDER_PATTERNS = ("*.egg-info",)
+EXCLUDED_FILE_PATTERNS = ("*.pyc", "*.pyo", "*.pyd", "*.zip", "*.whl", ".coverage", ".coverage.*", ".DS_Store", "Thumbs.db", ".env")
+EXCLUDED_ROOT_FILES = frozenset({"_create_files.py", "_create_files_test.txt", "_create_code_zip.py", "_fix_line_endings.py", "_create_batch.py", "_create_bare_batch.py"})    # only in the root of the packed folder, by the whole name, like `/_create_files.py` and the others in `.gitignore`: the tools of `__DOC__/_tools/` when they are copied into the root
+EXCLUDED_ROOT_FILE_PATTERNS = ("*_batch.txt",)    # only in the root of the packed folder, like `/*_batch.txt` in `.gitignore`: the batches the tools make, named after the folder
+
+# The line that starts a file in a batch (the same as in simplibs-guide). A file that has such a line would be split wrongly when the batch is made into files, so it is left out.
+MARKER = re.compile(r"^# >>> (.+?)[ \t]*$", re.MULTILINE)
+NOT_TEXT_REASON = "not UTF-8 text"
+MARKER_LINE_REASON = "has a line that starts with `# >>> `"
+
+
+def default_folder() -> Path:
+    """The folder this script packs: the one it lies in, or the library when it lies in `__DOC__/_tools/`."""
+    here = Path(__file__).resolve().parent
+    if here.name == "_tools" and here.parent.name == "__DOC__":
+        return here.parent.parent
+    return here
+
+
+def is_excluded_folder(name: str, in_root: bool) -> bool:
+    return name in EXCLUDED_FOLDERS or (in_root and name in EXCLUDED_ROOT_FOLDERS) or any(fnmatch.fnmatchcase(name, pattern) for pattern in EXCLUDED_FOLDER_PATTERNS)
+
+
+def is_excluded_file(relative: Path) -> bool:
+    in_root = len(relative.parts) == 1
+    if in_root and relative.name in EXCLUDED_ROOT_FILES:
+        return True
+    patterns = EXCLUDED_FILE_PATTERNS + (EXCLUDED_ROOT_FILE_PATTERNS if in_root else ())
+    return any(fnmatch.fnmatchcase(relative.name, pattern) for pattern in patterns)
+
+
+def collect(folder: Path) -> list[Path]:
+    """The files to pack, relative to the folder, in a fixed order."""
+    files: list[Path] = []
+    for current, subfolders, names in os.walk(folder):
+        subfolders[:] = sorted(name for name in subfolders if not is_excluded_folder(name, Path(current) == folder))
+        for name in sorted(names):
+            relative = (Path(current) / name).relative_to(folder)
+            if not is_excluded_file(relative):
+                files.append(relative)
+    return files
+
+
+def read_text(path: Path) -> str | None:
+    """The text of a file with LF as the line end, or `None` when it is binary, not UTF-8 or cannot be read."""
+    try:
+        data = path.read_bytes()
+        if b"\0" in data:
+            return None
+        return data.decode("utf-8").replace("\r\n", "\n")
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def make_block(name: str, text: str) -> str:
+    """The marker line and the content as the splitting of a batch will read it (without the empty lines around it)."""
+    content = text.strip("\n")
+    return f"# >>> {name}\n{content}\n" if content else f"# >>> {name}\n"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Pack the text files of a folder into one batch: every file under a line `# >>> relative/path`, without what git leaves out. A file that has a line starting with the marker is left out and listed. Files that are not UTF-8 text are left out and listed.")
+    parser.add_argument("folder", nargs="?", type=Path, help="the folder to pack (default: the folder of this script, or the library when the script lies in __DOC__/_tools)")
+    parser.add_argument("-o", "--output", type=Path, help="the batch to write (default: <folder name>_batch.txt next to this script)")
+    parser.add_argument("--dry-run", action="store_true", help="list the files, write nothing")
+    arguments = parser.parse_args()
+
+    folder = (arguments.folder or default_folder()).resolve()
+    if not folder.is_dir():
+        parser.error(f"not a folder: {folder}")
+    output = (arguments.output or Path(__file__).resolve().parent / f"{folder.name}_batch.txt").resolve()
+    if output.is_dir():
+        parser.error(f"the batch must be a file, not a folder: {output}")
+
+    blocks: list[str] = []
+    packed: list[str] = []
+    left_out: list[str] = []
+    for path in collect(folder):
+        if (folder / path).resolve() == output:
+            continue
+        name = path.as_posix()
+        text = read_text(folder / path)
+        if text is None:
+            left_out.append(f"Left out: {name} ({NOT_TEXT_REASON})")
+            continue
+        if MARKER.search(text):
+            left_out.append(f"Left out: {name} ({MARKER_LINE_REASON})")
+            continue
+        packed.append(name)
+        blocks.append(make_block(name, text))
+    tail = f", {len(left_out)} left out" if left_out else ""
+
+    if arguments.dry_run:
+        print("\n".join([*packed, *left_out, "", f"Dry run: {len(packed)} file{'' if len(packed) == 1 else 's'} would be packed into {output}{tail}"]))
+        return 0
+
+    if not blocks:
+        parser.error("no file is left to pack: check the folder (what git leaves out is never packed)")
+    try:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_bytes("\n".join(blocks).encode("utf-8"))
+    except OSError as error:
+        parser.error(f"cannot write the batch: {error}")
+    print("\n".join([*left_out, f"Packed {len(packed)} file{'' if len(packed) == 1 else 's'} ({(output.stat().st_size + 1023) // 1024} KB) into {output}{tail}"]))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

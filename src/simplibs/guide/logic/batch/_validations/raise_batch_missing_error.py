@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import NoReturn
 # Outers
-from ....errors import GuideError
+from ....exceptions import GuideError
 
 
 def raise_batch_missing_error(
@@ -23,7 +23,7 @@ def raise_batch_missing_error(
         value=str(path),
         expected="a text file whose files start with lines `# >>> relative/path`",
         how_to_fix=(
-            "Check the name and the folder; without a name the command looks for `_create_files_batch.txt` in the folder.",
+            "Check the name of the batch and the folder you run the command from: a relative name is taken from there.",
             "Give the batch as the argument: `simplibs-guide create-files <batch>`.",
         ),
     )

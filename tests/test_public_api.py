@@ -18,24 +18,26 @@ EXPECTED: set[str] = {
     # archive: pack a folder into a zip
     "archive_folder",
     "ArchiveReport",
-    # batch: make the files of a batch, many files in one text
+    # batch: make the files of a batch (many files in one text), and pack a folder into one
     "plan_batch", "write_batch", "create_files",
     "BatchReport",
+    "create_batch", "create_bare_batch",
+    "BatchBuildReport",
     # names: the shapes of the name of a library
     "derive_name_tokens",
-    # errors: the one error of the library
+    # exceptions: the one error of the library
     "GuideError",
 }
 
 # Besides the public names the package shows only these sub-packages. `cli` and `templates` are there too, because
 # another test may have imported them first and an import sets the name on the package.
-SUBPACKAGES: set[str] = {"errors", "logic", "cli", "templates"}
+SUBPACKAGES: set[str] = {"exceptions", "logic", "cli", "templates"}
 
 CALLABLES: tuple[str, ...] = (
     "plan_scaffold", "scaffold_library", "write_scaffold", "check_library", "archive_folder",
-    "plan_batch", "write_batch", "create_files", "derive_name_tokens",
+    "plan_batch", "write_batch", "create_files", "create_batch", "create_bare_batch", "derive_name_tokens",
 )
-CLASSES: tuple[str, ...] = ("ScaffoldPlan", "ScaffoldReport", "Finding", "ArchiveReport", "BatchReport", "GuideError")
+CLASSES: tuple[str, ...] = ("ScaffoldPlan", "ScaffoldReport", "Finding", "ArchiveReport", "BatchReport", "BatchBuildReport", "GuideError")
 
 # No sub-package has an `__all__` of its own: the root imports the names from the domains directly.
 DOMAINS: dict[str, set[str]] = {}
@@ -55,8 +57,11 @@ ORIGINS: dict[str, str] = {
     "write_batch": "logic.batch",
     "create_files": "logic.batch",
     "BatchReport": "logic.batch",
+    "create_batch": "logic.batch",
+    "create_bare_batch": "logic.batch",
+    "BatchBuildReport": "logic.batch",
     "derive_name_tokens": "logic.names",
-    "GuideError": "errors",
+    "GuideError": "exceptions",
 }
 
 # Kept in the domains on purpose: the root does not hand them out (see the notes of the root).

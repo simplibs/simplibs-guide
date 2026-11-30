@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from simplibs.guide.cli._helpers import run_new_command
-from simplibs.guide.errors import GuideError
+from simplibs.guide.exceptions import GuideError
 from simplibs.guide.logic.scaffold import ScaffoldReport
 
 
@@ -87,7 +87,7 @@ def test_with_a_dry_run_the_question_is_not_asked_and_nothing_is_written(tmp_pat
     assert doubles.questions == []
     assert doubles.scaffold_calls == [((tmp_path / "simplibs-demo").resolve(), False, True)]
     assert "  would create        README.md" in out
-    assert "Dry run, nothing was written: 1 files created, 0 overwritten, 0 skipped." in out
+    assert "Dry run, nothing was written: 1 file created, 0 overwritten, 0 skipped." in out
     assert NEXT not in out
 
 
@@ -179,14 +179,14 @@ def test_a_bad_name_stops_before_anything_is_shown_asked_or_written(tmp_path: Pa
 
 def test_the_error_of_the_writing_is_not_caught_here(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def broken(folder: Path, *, force: bool = False, dry_run: bool = False) -> ScaffoldReport:
-        raise GuideError("GUIDE_WRITE_FAILED_ERROR", "It broke.")
+        raise GuideError("GUIDE_SCAFFOLD_WRITE_FAILED_ERROR", "It broke.")
 
     monkeypatch.setattr(command_module, "scaffold_library", broken)
 
     with pytest.raises(GuideError) as caught:
         run_new_command(arguments_for(tmp_path / "simplibs-demo", yes=True))
 
-    assert caught.value.error_name == "GUIDE_WRITE_FAILED_ERROR"
+    assert caught.value.error_name == "GUIDE_SCAFFOLD_WRITE_FAILED_ERROR"
 
 
 def test_a_relative_folder_is_resolved_and_a_dot_is_the_current_folder(tmp_path: Path, doubles: Doubles, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -64,6 +64,8 @@ This guide is about the agreement around them.
 * **At most one question in a reply.** *Why:* several questions cost the author a long answer, and one question with a recommendation can be answered with a word.
 * **A choice comes as options, and each option has its advantages and its disadvantages.** Then a recommendation with the reason, and a default: "if you say nothing, I use the recommendation".
   *Why:* the author can answer with one word, or with silence, and nothing is blocked.
+* **A talk about decisions goes one question after another.** For each: what it is about and why it must be decided, the options with their advantages and disadvantages, and the recommendation with the reason. The author answers "agreed" or writes another view, and the talk goes on until the answer is found. **A closed question is written down**, and when all of them are closed the assistant writes a hand-over for the next thread ([the hand-over](#the-end-of-a-thread-the-hand-over)).
+  *Why:* every decision has its reason on record, and the next thread starts from the decisions and not from the talk.
 
 *When not:* choices that decide each other (one answer changes the next question) can come as a short list in one reply.
 
@@ -85,7 +87,7 @@ This guide is about the agreement around them.
 
 ## What a reply delivers
 
-* **Only the files that changed**, not the whole project and not a zip. *Why:* the author applies files by hand, and a bundle hides what changed.
+* **Only the files that changed**, not the whole project and not a zip. *Why:* the author applies files by hand, and a bundle hides what changed. A zip goes only from the author to the assistant, as a hand-over; the assistant never returns one.
 * **A full list of all changes** (the file, what changed, why). *Why:* the author can review the work without opening every file.
 * **New and heavily rewritten files as a numbered batch, small edits as a numbered apply script.** The mechanics are in [the workflow](README_GUIDE_WORKFLOW.md#the-batch-many-files-in-one-text).
 * **Observations and deviations from the guide**, each with its reason ([what a reply contains](README_GUIDE_WORKFLOW.md#what-a-reply-contains)).

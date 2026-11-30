@@ -9,7 +9,7 @@ class ArchiveReport(TypedDict):
         output: The zip that was written, or would be written with `dry_run`.
         files: The paths in the zip, relative to the folder, with `/` as the separator, in the order they are packed.
         written: Whether the zip was written; `False` with `dry_run`.
-        size_kb: The size of the zip in kilobytes; `0` when it was not written.
+        size_kb: The size of the zip in kilobytes, rounded up; `0` only when it was not written.
     """
 
     folder: str

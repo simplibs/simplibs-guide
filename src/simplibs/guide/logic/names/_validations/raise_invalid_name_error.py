@@ -1,6 +1,6 @@
 from typing import NoReturn
 # Outers
-from ....errors import GuideError
+from ....exceptions import GuideError
 
 
 def raise_invalid_name_error(
@@ -17,7 +17,7 @@ def raise_invalid_name_error(
 
     # 1. Raise the error with the rules
     raise GuideError(
-        error_name="GUIDE_INVALID_NAME_ERROR",
+        error_name="GUIDE_NAMES_INVALID_NAME_ERROR",
         what="The name of the library breaks the rules of the name.",
         value=name,
         expected="lowercase letters and digits, words joined by single hyphens, beginning with a letter (`extractor-html`)",
