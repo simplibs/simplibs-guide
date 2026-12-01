@@ -130,32 +130,32 @@ where the rest of its elements are described.
 
 | Error name | Package | Raised by | When |
 |---|---|---|---|
-| `GUIDE_ARCHIVE_FOLDER_MISSING_ERROR` | [archive](logic/README_GUIDE_ARCHIVE.md#errors-of-this-package) | `archive_folder` | the folder to pack does not exist or is not a folder |
-| `GUIDE_ARCHIVE_OUTPUT_IS_FOLDER_ERROR` | [archive](logic/README_GUIDE_ARCHIVE.md#errors-of-this-package) | `archive_folder` | the path of the zip to write is a folder |
-| `GUIDE_BATCH_MISSING_ERROR` | [batch](logic/README_GUIDE_BATCH.md#errors-of-this-package) | `create_files` | the batch file does not exist |
-| `GUIDE_BATCH_UNREADABLE_ERROR` | [batch](logic/README_GUIDE_BATCH.md#errors-of-this-package) | `create_files` | the batch file cannot be read, or is not UTF-8 |
-| `GUIDE_BATCH_EMPTY_ERROR` | [batch](logic/README_GUIDE_BATCH.md#errors-of-this-package) | `plan_batch` | the text has no marker line, so it holds no file |
-| `GUIDE_BATCH_PATH_INVALID_ERROR` | [batch](logic/README_GUIDE_BATCH.md#errors-of-this-package) | `plan_batch`, `write_batch` | a path cannot be used: it leaves the folder, names no file, or clashes with the disk |
-| `GUIDE_BATCH_ROOT_NOT_ALLOWED_ERROR` | [batch](logic/README_GUIDE_BATCH.md#errors-of-this-package) | `plan_batch` | a path does not start in an allowed folder |
-| `GUIDE_BATCH_DUPLICATE_PATH_ERROR` | [batch](logic/README_GUIDE_BATCH.md#errors-of-this-package) | `plan_batch` | one path is listed twice |
-| `GUIDE_BATCH_WRITE_FAILED_ERROR` | [batch](logic/README_GUIDE_BATCH.md#errors-of-this-package) | `write_batch`, `create_batch`, `create_bare_batch` | the disk does not let the files or the batch be written |
-| `GUIDE_BATCH_FOLDER_MISSING_ERROR` | [batch](logic/README_GUIDE_BATCH.md#errors-of-this-package) | `create_batch`, `create_bare_batch` | the folder to pack does not exist or is not a folder |
-| `GUIDE_BATCH_OUTPUT_IS_FOLDER_ERROR` | [batch](logic/README_GUIDE_BATCH.md#errors-of-this-package) | `create_batch`, `create_bare_batch` | the path of the batch to write is a folder |
-| `GUIDE_BATCH_MAX_DEPTH_INVALID_ERROR` | [batch](logic/README_GUIDE_BATCH.md#errors-of-this-package) | `create_batch`, `create_bare_batch` | the depth is below zero |
-| `GUIDE_BATCH_NOTHING_TO_PACK_ERROR` | [batch](logic/README_GUIDE_BATCH.md#errors-of-this-package) | `create_batch`, `create_bare_batch` | no file is left to pack (a real run; a preview never raises it) |
-| `GUIDE_CHECK_FOLDER_MISSING_ERROR` | [check](logic/README_GUIDE_CHECK.md#errors-of-this-package) | `check_library` | the folder to check does not exist or is not a folder |
-| `GUIDE_CHECK_IGNORE_INVALID_ERROR` | [check](logic/README_GUIDE_CHECK.md#errors-of-this-package) | `check_library` | the rules of `[tool.simplibs-guide.check]` in `pyproject.toml` are not valid |
+| `GUIDE_ARCHIVE_FOLDER_MISSING_ERROR` | [archive_library](logic/README_GUIDE_ARCHIVE_LIBRARY.md#errors-of-this-package) | `archive_folder` | the folder to pack does not exist or is not a folder |
+| `GUIDE_ARCHIVE_OUTPUT_IS_FOLDER_ERROR` | [archive_library](logic/README_GUIDE_ARCHIVE_LIBRARY.md#errors-of-this-package) | `archive_folder` | the path of the zip to write is a folder |
+| `GUIDE_BATCH_MISSING_ERROR` | [pack_and_unpack_batches](logic/README_GUIDE_PACK_AND_UNPACK_BATCHES.md#errors-of-this-package) | `create_files` | the batch file does not exist |
+| `GUIDE_BATCH_UNREADABLE_ERROR` | [pack_and_unpack_batches](logic/README_GUIDE_PACK_AND_UNPACK_BATCHES.md#errors-of-this-package) | `create_files` | the batch file cannot be read, or is not UTF-8 |
+| `GUIDE_BATCH_EMPTY_ERROR` | [pack_and_unpack_batches](logic/README_GUIDE_PACK_AND_UNPACK_BATCHES.md#errors-of-this-package) | `plan_batch` | the text has no marker line, so it holds no file |
+| `GUIDE_BATCH_PATH_INVALID_ERROR` | [pack_and_unpack_batches](logic/README_GUIDE_PACK_AND_UNPACK_BATCHES.md#errors-of-this-package) | `plan_batch`, `write_batch` | a path cannot be used: it leaves the folder, names no file, or clashes with the disk |
+| `GUIDE_BATCH_ROOT_NOT_ALLOWED_ERROR` | [pack_and_unpack_batches](logic/README_GUIDE_PACK_AND_UNPACK_BATCHES.md#errors-of-this-package) | `plan_batch` | a path does not start in an allowed folder |
+| `GUIDE_BATCH_DUPLICATE_PATH_ERROR` | [pack_and_unpack_batches](logic/README_GUIDE_PACK_AND_UNPACK_BATCHES.md#errors-of-this-package) | `plan_batch` | one path is listed twice |
+| `GUIDE_BATCH_WRITE_FAILED_ERROR` | [pack_and_unpack_batches](logic/README_GUIDE_PACK_AND_UNPACK_BATCHES.md#errors-of-this-package) | `write_batch`, `create_batch`, `create_bare_batch` | the disk does not let the files or the batch be written |
+| `GUIDE_BATCH_FOLDER_MISSING_ERROR` | [pack_and_unpack_batches](logic/README_GUIDE_PACK_AND_UNPACK_BATCHES.md#errors-of-this-package) | `create_batch`, `create_bare_batch` | the folder to pack does not exist or is not a folder |
+| `GUIDE_BATCH_OUTPUT_IS_FOLDER_ERROR` | [pack_and_unpack_batches](logic/README_GUIDE_PACK_AND_UNPACK_BATCHES.md#errors-of-this-package) | `create_batch`, `create_bare_batch` | the path of the batch to write is a folder |
+| `GUIDE_BATCH_MAX_DEPTH_INVALID_ERROR` | [pack_and_unpack_batches](logic/README_GUIDE_PACK_AND_UNPACK_BATCHES.md#errors-of-this-package) | `create_batch`, `create_bare_batch` | the depth is below zero |
+| `GUIDE_BATCH_NOTHING_TO_PACK_ERROR` | [pack_and_unpack_batches](logic/README_GUIDE_PACK_AND_UNPACK_BATCHES.md#errors-of-this-package) | `create_batch`, `create_bare_batch` | no file is left to pack (a real run; a preview never raises it) |
+| `GUIDE_CHECK_FOLDER_MISSING_ERROR` | [check_library](logic/README_GUIDE_CHECK_LIBRARY.md#errors-of-this-package) | `check_library` | the folder to check does not exist or is not a folder |
+| `GUIDE_CHECK_IGNORE_INVALID_ERROR` | [check_library](logic/README_GUIDE_CHECK_LIBRARY.md#errors-of-this-package) | `check_library` | the rules of `[tool.simplibs-guide.check]` in `pyproject.toml` are not valid |
 | `GUIDE_MANIFEST_MISSING_ERROR` | manifest (internal) | `load_manifest` | `MANIFEST.toml` of the templates does not exist |
 | `GUIDE_MANIFEST_UNREADABLE_ERROR` | manifest (internal) | `load_manifest` | `MANIFEST.toml` cannot be read: it is not UTF-8 or not valid TOML |
 | `GUIDE_MANIFEST_ENTRY_ERROR` | manifest (internal) | `load_manifest` | `MANIFEST.toml` breaks a rule; the message names the entry and the rule |
 | `GUIDE_MANIFEST_TEMPLATE_MISSING_ERROR` | manifest (internal) | `load_manifest` | a template that `MANIFEST.toml` lists is not in the package |
-| `GUIDE_NAMES_MISSING_PREFIX_ERROR` | [names](logic/README_GUIDE_NAMES.md#errors-of-this-package) | `derive_name_tokens` | the value is not a text, or does not start with `simplibs-` |
-| `GUIDE_NAMES_INVALID_NAME_ERROR` | [names](logic/README_GUIDE_NAMES.md#errors-of-this-package) | `derive_name_tokens` | the part after the prefix is empty or breaks the rules of the name |
-| `GUIDE_NAMES_KEYWORD_NAME_ERROR` | [names](logic/README_GUIDE_NAMES.md#errors-of-this-package) | `derive_name_tokens` | the import name is a Python keyword |
-| `GUIDE_SCAFFOLD_UNKNOWN_TOKEN_ERROR` | [scaffold](logic/README_GUIDE_SCAFFOLD.md#errors-of-this-package) | `plan_scaffold` | a template or a target uses a token that is not on the list |
-| `GUIDE_SCAFFOLD_ABOUT_MISSING_ERROR` | [scaffold](logic/README_GUIDE_SCAFFOLD.md#errors-of-this-package) | `plan_scaffold` | the template of the token `ABOUT` does not exist |
-| `GUIDE_SCAFFOLD_TARGET_CONFLICT_ERROR` | [scaffold](logic/README_GUIDE_SCAFFOLD.md#errors-of-this-package) | `write_scaffold` | a path of the plan clashes with something on the disk |
-| `GUIDE_SCAFFOLD_WRITE_FAILED_ERROR` | [scaffold](logic/README_GUIDE_SCAFFOLD.md#errors-of-this-package) | `write_scaffold` | the disk does not let the library be written |
+| `GUIDE_NAMES_MISSING_PREFIX_ERROR` | [derive_library_names](logic/README_GUIDE_DERIVE_LIBRARY_NAMES.md#errors-of-this-package) | `derive_name_tokens` | the value is not a text, or does not start with `simplibs-` |
+| `GUIDE_NAMES_INVALID_NAME_ERROR` | [derive_library_names](logic/README_GUIDE_DERIVE_LIBRARY_NAMES.md#errors-of-this-package) | `derive_name_tokens` | the part after the prefix is empty or breaks the rules of the name |
+| `GUIDE_NAMES_KEYWORD_NAME_ERROR` | [derive_library_names](logic/README_GUIDE_DERIVE_LIBRARY_NAMES.md#errors-of-this-package) | `derive_name_tokens` | the import name is a Python keyword |
+| `GUIDE_SCAFFOLD_UNKNOWN_TOKEN_ERROR` | [scaffold_library](logic/README_GUIDE_SCAFFOLD_LIBRARY.md#errors-of-this-package) | `plan_scaffold` | a template or a target uses a token that is not on the list |
+| `GUIDE_SCAFFOLD_ABOUT_MISSING_ERROR` | [scaffold_library](logic/README_GUIDE_SCAFFOLD_LIBRARY.md#errors-of-this-package) | `plan_scaffold` | the template of the token `ABOUT` does not exist |
+| `GUIDE_SCAFFOLD_TARGET_CONFLICT_ERROR` | [scaffold_library](logic/README_GUIDE_SCAFFOLD_LIBRARY.md#errors-of-this-package) | `write_scaffold` | a path of the plan clashes with something on the disk |
+| `GUIDE_SCAFFOLD_WRITE_FAILED_ERROR` | [scaffold_library](logic/README_GUIDE_SCAFFOLD_LIBRARY.md#errors-of-this-package) | `write_scaffold` | the disk does not let the library be written |
 
 > 💡 The package `manifest` is not exported and has no README of its own, so its four errors are described only here.
 > They come through `plan_scaffold`, and so through `check_library` and the command `new` too.

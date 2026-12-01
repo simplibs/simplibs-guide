@@ -4,9 +4,9 @@ from pathlib import Path
 import pytest
 
 import simplibs.guide
-from simplibs.guide.logic.check import check_library
-from simplibs.guide.logic.manifest import load_manifest
-from simplibs.guide.logic.scaffold import scaffold_library
+from simplibs.guide.logic.check_library import check_library
+from simplibs.guide.logic.load_manifest import load_manifest
+from simplibs.guide.logic.scaffold_library import scaffold_library
 
 TEMPLATES = Path(simplibs.guide.__file__).parent / "templates"
 TOOLS = {

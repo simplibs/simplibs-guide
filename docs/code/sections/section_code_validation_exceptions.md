@@ -9,6 +9,7 @@ the rules; this page shows each piece in a real file and lists the fields and ca
 
 * [A `raise_…` function](#a-raise_-function)
 * [A `validate_…` function](#a-validate_-function)
+* [When a validation is one file, and when two](#when-a-validation-is-one-file-and-when-two)
 * [The fast path](#the-fast-path)
 * [`@validate_call` and `_validate_call=False`](#validate_call-and-_validate_callfalse)
 * [The error card](#the-error-card)
@@ -22,7 +23,8 @@ the rules; this page shows each piece in a real file and lists the fields and ca
 
 ## A `raise_…` function
 
-It has no condition. It builds the message and raises. `signature/collector/_methods/validations/
+It has no condition. It builds the message and raises. It is a file of its own when it pays for it (see
+[below](#when-a-validation-is-one-file-and-when-two)). `signature/collector/_methods/_validations/
 raise_duplicate_parameter_error.py`:
 
 ```python
@@ -157,8 +159,87 @@ def validate_param_is_integer(
     )
 ```
 
-Both kinds live one per file in a `_validations/` folder (or `_init_validators/`, in rules). The name reads as
-a sentence: *raise a duplicate-parameter error*, *validate that the parameter is an integer*.
+Both kinds live one per file in a `_validations/` folder next to the logic that uses them (or
+`_init_validators/`, in rules). The name reads as a sentence: *raise a duplicate-parameter error*, *validate that
+the parameter is an integer*. This validator builds its card inside, and the next part says when that is the
+rule.
+
+## When a validation is one file, and when two
+
+The only difference between a `raise_…` and a `validate_…` is the condition: one raises at once, the other
+checks first. Three cases follow from that.
+
+**One condition, one error: one file.** `logic/check_library/_validations/validate_library_folder_exists.py`
+checks one thing and builds its card itself. A `raise_check_folder_missing_error.py` beside it would be called
+from this one line and from nowhere else:
+
+```python
+from pathlib import Path
+# Outers
+from ....exceptions import GuideError
+
+
+def validate_library_folder_exists(
+    folder: Path,
+) -> None:
+    """Check that the folder to check exists.
+
+    Args:
+        folder: The folder of the library.
+
+    Raises:
+        GuideError: If the path does not exist or is not a folder.
+    """
+
+    # 1. A path that is not a folder cannot be checked
+    if not folder.is_dir():
+        raise GuideError(
+            error_name="GUIDE_CHECK_FOLDER_MISSING_ERROR",
+            what="The folder to check does not exist or is not a folder.",
+            value=str(folder),
+            expected="the folder of a library, `simplibs-<name>`",
+            how_to_fix=(
+                "Give the path of the folder of the library: `simplibs-guide check <folder>`.",
+                "Or run the command inside that folder, without an argument.",
+            ),
+        )
+```
+
+**No condition: a raiser.** When the caller decides when to raise, the error is written once in a `raise_…`
+(the example in [A `raise_…` function](#a-raise_-function): `add_param` and flat mode both raise it).
+
+**Several branches: a raiser that thins the validation.** `validate_ignore_rules` has six conditions that all
+end in the same card with another `problem`. Without a raiser, six copies of the card would bury the
+conditions; with one, each condition is one line, and the raiser holds the card once. The raiser is used by
+this validation only, so its file has an underscore, and so has the function in it: a file is named after what it
+defines (2.5):
+
+```python
+from collections.abc import Collection
+# Inners
+from ._raise_check_ignore_invalid_error import _raise_check_ignore_invalid_error
+
+
+def validate_ignore_rules(
+    value: object,
+    known_checks: Collection[str],
+) -> None:
+    """Check that the rules of `[tool.simplibs-guide.check]` are written as expected."""
+
+    # 1. The rules are an array of tables
+    if not isinstance(value, list):
+        _raise_check_ignore_invalid_error("`ignore` must be an array of tables", value)
+
+    for rule in value:
+        # 2. Each rule is a table with a `path`, a `reason` and, if needed, `checks`, and nothing else
+        if not isinstance(rule, dict):
+            _raise_check_ignore_invalid_error("a rule must be a table with a `path` and a `reason`", rule)
+        …
+```
+
+*Why:* a file pays for itself by what it removes from the code. A raiser that serves one condition removes
+nothing, and the reader has to open a second file to see what the first one says. A raiser that serves six
+conditions removes six cards.
 
 ## The fast path
 

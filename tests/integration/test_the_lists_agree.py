@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 import simplibs.guide
-from simplibs.guide.logic.archive._helpers import (
+from simplibs.guide.logic.archive_library._helpers._constants import (
     EXCLUDED_FILE_PATTERNS,
     EXCLUDED_FOLDER_PATTERNS,
     EXCLUDED_FOLDERS,
@@ -12,13 +12,15 @@ from simplibs.guide.logic.archive._helpers import (
     EXCLUDED_ROOT_FILES,
     EXCLUDED_ROOT_FOLDERS,
 )
-from simplibs.guide.logic.check._helpers import (
+from simplibs.guide.logic.check_library._helpers.repository._constants import (
     IGNORED_FOLDERS,
     IGNORED_ROOT_FOLDERS,
+)
+from simplibs.guide.logic.check_library._helpers._commons._constants import (
     WORKING_ROOT_FILE_PATTERNS,
     WORKING_ROOT_FILES,
 )
-from simplibs.guide.logic.manifest import load_manifest
+from simplibs.guide.logic.load_manifest import load_manifest
 
 GITIGNORE = Path(simplibs.guide.__file__).parent / "templates" / "files" / ".gitignore.tmpl"
 

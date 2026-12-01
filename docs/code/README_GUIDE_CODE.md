@@ -117,7 +117,7 @@ AI assistant.
 | Practice                                      | Chapter | Idea                              |
 |:----------------------------------------------|:--------|:----------------------------------|
 | One file, one main logic; file named after it | 2       | map, bricks                       |
-| Underscore means internal                     | 2       | noise                             |
+| Underscore: does not leave the parent folder  | 2       | map, noise                        |
 | Three blocks in every file                    | 3       | noise, story                      |
 | Anchors instead of blank lines in imports     | 4       | noise                             |
 | One parameter per line                        | 5       | noise, map                        |
@@ -187,8 +187,10 @@ The file keeps the case of the name it holds.
 | rule             | `PascalCase`               | `GreaterThan.py`, `HasSuffix.py`               |
 | action           | `PascalCase`               | `KeepBetween.py`                               |
 | annotation       | `PascalCase`               | `RecursionDepth.py`, `PathLike.py`             |
+| type (data shape)| `PascalCase`               | `Finding.py`, `ArchiveReport.py`               |
 | preset, constant | `UPPER_SNAKE`              | `CLEANUP_WHITESPACE.py`, `GENERATED_MARKER.py` |
 | error raiser     | `raise_…`, `snake_case`    | `raise_invalid_line_range_error.py`            |
+| validation       | `validate_…`, `snake_case` | `validate_library_folder_exists.py`            |
 
 ### 2.4 The folders
 
@@ -202,8 +204,8 @@ text/
 ├── annotations/              ◄── validated types, one per file
 ├── presets/                  ◄── ready values (CLEANUP_WHITESPACE.py, …)
 └── logic/
-    ├── _common/              ◄── internal bricks shared by the domains
-    │   └── helpers/compile_pattern.py
+    ├── _commons/             ◄── internal bricks shared by the domains
+    │   └── compile_pattern.py
     ├── keep/                 ◄── one folder per domain
     │   ├── keep_between.py
     │   ├── keep_lines_matching.py
@@ -211,55 +213,151 @@ text/
     ├── clean/…
     └── remove/
         ├── _helpers/         ◄── internal helpers of this domain
-        └── _validations/     ◄── internal raisers of this domain
+        └── _validations/     ◄── internal validations of this domain
 ```
 
-| Folder                   | What lives there                                                        |
-|:-------------------------|:------------------------------------------------------------------------|
-| `logic/`                 | The functions, grouped by domain (`keep/`, `clean/`, …).                |
-| `actions/`               | The `Action` wrappers of those functions, with the same domain folders. |
-| `rules/`                 | `Rule` classes (in domain libraries).                                   |
-| `annotations/`           | Validated types built with `Annotated`, one per file.                   |
-| `presets/`, `constants/` | Ready values.                                                           |
-| `testing/`               | Assertion tools for testing code built on the library.                  |
-| `exceptions/`            | The library's own exception classes, one per file (`GuideError` in `simplibs-guide`). |
-| `_helpers/`              | Internal helpers of one domain.                                         |
-| `_validations/`          | Internal `raise_…` functions of one domain.                             |
-| `_common/`               | Internal bricks shared by several domains of the library.               |
+| Folder                   | What lives there                                                                                    |
+|:-------------------------|:----------------------------------------------------------------------------------------------------|
+| `logic/`                 | The functions, grouped by domain. A domain folder is named after what its logic does: a verb with its object (`check_library/`, `keep/`, `clean/`). |
+| `actions/`               | The `Action` wrappers of those functions, with the same domain folders.                             |
+| `rules/`                 | `Rule` classes (in domain libraries).                                                               |
+| `annotations/`           | Validated types built with `Annotated`, one per file.                                               |
+| `types/`                 | Shapes of data (typed dictionaries) that appear in the signatures of the library (below).          |
+| `presets/`, `constants/` | Ready values.                                                                                       |
+| `testing/`               | Assertion tools for testing code built on the library.                                              |
+| `exceptions/`            | The library's own exception classes, one per file (`GuideError` in `simplibs-guide`).               |
+| `_helpers/`              | Internal helpers of one domain: families and folders of kinds (below).                              |
+| `_validations/`          | Internal `validate_…` and `raise_…` functions (chapter 7).                                          |
+| `_commons/`              | Internal bricks shared by several domains of the library, or by several families of one `_helpers/` (`commons/` when something above also uses it, 2.6). |
 
-### 2.5 Underscore means internal
+**The kinds of helpers.** Whatever is not the main logic of a folder lies in a folder of its **kind**, named by
+what is inside. The kind can be read from the file names too (2.3).
 
-A leading underscore marks internal code. It is used in two ways:
+| Folder         | What lives there                                                  | File names     |
+|:---------------|:------------------------------------------------------------------|:---------------|
+| `_constants/`  | Values the logic of this folder uses.                             | `UPPER_SNAKE`  |
+| `_types/`      | Shapes of data (typed dictionaries) used only here.               | `PascalCase`   |
+| `_validations/`| `validate_…` and `raise_…` functions of this logic (chapter 7).   | `snake_case`   |
+| `_tools/`      | The small functions the logic calls as its steps.                 | `snake_case`   |
 
-* **A folder with an underscore** (`_helpers/`, `_common/`): nothing from it leaves the library. The folders
-  inside it carry no underscore, because the first one already says it (`_common/helpers/`, not
-  `_common/_helpers/`).
-* **A file with an underscore** (for example `_split_lines.py`) is a helper private to its folder: only the
-  files of that folder use it.
+`_tools/` is the kind by exclusion: not a value, not a shape, not a check. A new kind is not invented for
+one file. The same kinds without an underscore are public: `constants/` and `types/` hold what the library
+lets out, and a type that appears in a public signature is public even if nobody imports it by name
+(the return type of a public function). A folder of its kind is made even for one file: a single public type lies in
+`types/` and a single public constant in `constants/` (`Finding` and `MANUAL_CHECKS` in `check_library/`), so every kind is
+found in the same place and nothing moves when a second one comes.
 
-*Why:* internal code is called only by logic that has already validated its input. It therefore does
-not validate again (chapter 7), and it stays where it belongs: the helper of a folder in its folder, the
-rest in the library. The underscore shows this from the tree, with no need to read anything.
+**A folder is its main logic plus its helpers.** The main logic lies loose in the folder, and everything
+that serves it lies in underscore folders of the kinds above. When the main logic comes as a family (the
+eleven `check_…` functions of one library check, the commands of a command line), the family gets a folder
+of its own, named after the concept, and that folder has the same shape inside: its logic loose, its helpers
+in underscore folders. A trimmed example, the folder `logic/check_library/` of `simplibs-guide`:
 
-*When not:* the underscore is for code that really is internal. A name that other libraries are meant to
-import does not get one, however small its file is.
+```
+check_library/
+├── check_library.py                  ◄── the main logic; it leaves the folder
+├── types/Finding.py                  ◄── its public type
+├── constants/MANUAL_CHECKS.py        ◄── its public constant
+├── _validations/
+│   └── validate_library_folder_exists.py
+└── _helpers/                         ◄── serves check_library.py; nothing leaves the domain
+    ├── _commons/                     ◄── shared by checks/, ignore_rules/ and repository/
+    │   ├── _constants/WORKING_ROOT_FILES.py
+    │   ├── is_working_file.py
+    │   ├── make_finding.py
+    │   └── read_pyproject.py
+    ├── checks/                       ◄── a family, used by check_library.py
+    │   ├── check_files_exist.py
+    │   ├── …
+    │   ├── _constants/COMMENT_PATTERN.py
+    │   └── _tools/
+    │       ├── scan_texts.py
+    │       └── _read_prose_lines.py  ◄── private to _tools/
+    ├── ignore_rules/                 ◄── a family, used by check_library.py
+    │   ├── apply_ignore_rules.py
+    │   ├── …
+    │   ├── _constants/DEFAULT_IGNORED_CHECKS.py
+    │   ├── _tools/matches_glob.py
+    │   ├── _types/IgnoreRule.py
+    │   └── _validations/
+    │       ├── _raise_check_ignore_invalid_error.py   ◄── private to _validations/
+    │       └── validate_ignore_rules.py
+    └── repository/                   ◄── a family, used by check_library.py
+        ├── iter_repository_files.py
+        ├── read_repository_texts.py
+        └── _constants/IGNORED_FOLDERS.py
+```
+
+The tree reads from the top. What leaves the folder has no underscore and lies in its root or in the folder of its
+public kind (`types/`, `constants/`). `_helpers/` has an underscore, because it serves only `check_library.py`. The
+families `checks/`, `ignore_rules/` and `repository/` have none, because something above `_helpers/` uses them;
+`_commons/` has one, because only its three neighbours do. How far each thing
+reaches is told by its underscore (2.5).
+
+The shared folder is `commons`, in the plural, as the kinds are named (`_constants/`, `_tools/`). Whether it has the
+underscore is again a matter of reach: in `pack_and_unpack_batches/_helpers/` it is `commons/` without one, because
+`create_batch.py`, which lies above `_helpers/`, calls `pack_batch` in it.
+
+### 2.5 Underscore means: does not leave the parent folder
+
+A leading underscore is a mark of **reach**. It is used the same way on files and on folders, at every level
+of the tree:
+
+* **With an underscore:** everything that uses it lies in the parent folder, in the files next to it and in
+  what is below them. Nothing outside the parent calls it. A file `_split_lines.py` is a helper private to
+  its folder; a folder `_constants/` serves the logic of the folder it lies in.
+* **Without an underscore:** something outside the parent folder uses it too, so it leaves its parent.
+
+An underscore is therefore relative to the parent and can differ along one path: `_helpers/` has one (it
+serves its domain), the family `checks/` inside it has none (`check_library.py`, above `_helpers/`, uses it),
+and `_constants/` inside the family has one again (only the checks next to it use it).
+
+A name without an underscore is not by that fact public. `checks/` still lies in `_helpers/` and never
+leaves the library; what leaves the library is told by the folders of the root and by the `__init__.py`
+files (chapter 9).
+
+**The name of a file is the name of what it defines**, so a private file names its function with the underscore
+too: `_read_prose_lines.py` defines `_read_prose_lines`. A file that its folder does not export is imported by
+its module, as its neighbours do (`from ._read_prose_lines import _read_prose_lines`), and its test is
+`test__read_prose_lines.py`. `test_architecture` checks the name of every file against what it defines.
+
+*Why:* internal code is called only by logic that has already validated its input. It therefore does not
+validate again (chapter 7), and it stays where it belongs: the helper of a folder in its folder, the rest in
+the library. The underscore shows this from the tree, with no need to read anything, and each step of a
+path adds a hint: a folder without an underscore says "the code above me uses me", one with an underscore
+says "only my neighbours do".
+
+*When not:* the underscore is for code that really stays inside its parent. A name that other libraries are
+meant to import does not get one, however small its file is.
 
 ### 2.6 Where a brick lives
 
-A brick usually lives at the lowest common ancestor of the logic that uses it, so it has three possible
-homes:
+A brick lives at the lowest common node of the logic that uses it. Seen from the users, it has four homes:
 
-1. **One folder uses it** (one logic, or several files of one folder): it lies in the `_helpers/` of that
-   folder, or in `_validations/` when it is a check. A brick that one file alone needs can also be an
-   underscore file next to it (2.5).
-2. **Several folders of the library use it:** it goes to `_common/`, placed in the lowest folder that
-   contains all its users. For example `compile_pattern` serves `keep_between` and the other functions of
-   `text`, so it lives in `text/_common/helpers/compile_pattern.py`. If the process above those folders uses
-   it too, it lives with that process, in its `_helpers/`.
-3. **More libraries need it:** the library that owns it exports it, or it gets a library of its own
+1. **One logic uses it** (one file, or the files below it): it lies in a folder of its kind next to that
+   logic (2.4). A brick that one file alone needs can also be an underscore file next to it (2.5).
+2. **Several logics of one folder use it**, or several families: it goes to `_commons/` (in the plural, like the
+   kinds), placed in the lowest folder that contains all its users. For example `make_finding` serves the checks and
+   the ignore rules of `check_library`, so it lives in `check_library/_helpers/_commons/`. If the process above those
+   families uses it too, the folder loses its underscore: `pack_batch` lies in `pack_and_unpack_batches/_helpers/commons/`,
+   because `create_batch.py` above `_helpers/` calls it.
+3. **Another domain of the same library uses it:** the function is the main logic of its owner. It lies
+   loose in the root of the owner's domain, not in `_helpers/`, and the domain exports it
+   (`collect_archive_files` is used by the archive and by the batches). Several domains that need the same
+   internal brick use `_commons/` at the level above them. For example `compile_pattern` serves `keep_between`
+   and the other functions of `text`, so it lives in `text/logic/_commons/compile_pattern.py`.
+4. **More libraries need it:** the library that owns it exports it, or it gets a library of its own
    (`simplibs-sentinels`, `simplibs-exception`).
 
-*Why:* a brick placed at the right level is found where it is expected, and nothing is duplicated.
+A note on the spelling: libraries written earlier have `_common/`. That is fine until the library is touched, and no
+test checks it; new code writes `commons`, so that the folders of one tree are all plural.
+
+A check of the main logic lies in `_validations/` next to it; a check that only a helper uses lies beside
+that helper.
+
+*Why:* a brick placed at the right level is found where it is expected, and nothing is duplicated. The place
+is not a matter of feel: when a second user appears in another branch of the tree, the brick moves up to the
+node where the two branches meet, and the underscore changes with it (2.5).
 
 *When not:* a few lines used in two places, with no sign that they will grow, may stay as two copies;
 a shared brick that nobody can name is noisier than the copy ([1.7](#17-a-middle-way-not-a-dogma)).
@@ -301,9 +399,13 @@ variants of an action and how to choose between them are in chapter 8.
 Look at whether:
 
 * [ ] Every logic file holds one logic and is named after it, in the case of its kind.
-* [ ] Internal pieces sit in underscore files or folders, are not called from outside the library, and
-  the folders inside an underscore folder carry no underscore.
-* [ ] A shared brick lives in the lowest common folder of its users.
+* [ ] Whatever is not the main logic lies in a folder of its kind (`_constants/`, `_types/`, `_validations/`,
+  `_tools/`; public: `constants/`, `types/`), even if it is one file, and the main logic lies loose in its folder.
+* [ ] An underscore is there exactly when only the parent folder uses the thing; a name without an underscore
+  is used from outside its parent.
+* [ ] A shared brick lives in the lowest common folder of its users, and moves up when another branch starts
+  to use it.
+* [ ] A function that another domain uses is main logic in the root of its owner's domain.
 * [ ] Actions contain no logic of their own.
 
 ---
@@ -322,13 +424,13 @@ Every logic file has the same three parts, in the same order:
 
 ### 3.2 A real example
 
-`text/logic/keep/keep_between.py`, as it is in the library:
+`text/logic/keep/keep_between.py` (the shared folder is spelled `_commons`, see 2.6):
 
 ```python
 from simplibs.validate import validate_call
 # Outers
 from ...annotations import Pattern
-from .._common.helpers import compile_pattern
+from .._commons import compile_pattern
 
 
 @validate_call
@@ -412,7 +514,7 @@ least one character forward, so it cannot run forever.
 What to see in it:
 
 * The **imports** form one block. External libraries come first; the `# Outers` anchor follows with
-  imports that begin with more than one dot (`...annotations`, `.._common`). Imports that begin with
+  imports that begin with more than one dot (`...annotations`, `.._commons`). Imports that begin with
   a single dot would follow under `# Inners` (chapter 4).
 * **One parameter per line**, so the number of parameters is visible at a glance, and the return type
   stands apart. Options that must be named come after `*`.
@@ -462,6 +564,11 @@ files, and that text belongs in the library README.
 *When not:* the same question decides for every kind of file. A constant, an annotation of a domain library
 (`RecursionDepth` carries a decision) and a preset get notes when they have something to explain that their
 docstring does not (`CLEANUP_WHITESPACE` explains how it is meant to be used); a plain composition goes without.
+
+A **type** (a typed dictionary that carries data between functions, such as `Finding` or `ArchiveReport`) is a
+definition file as well. The class has a docstring with a `Keys:` list, which is its hover. It gets notes by the
+same question: `Finding` explains why its id is built from the check and the path, which the docstring does not
+say.
 
 ### 3.5 The notes describe the present
 
@@ -593,7 +700,7 @@ from ._helpers.validations import (
 ### 4.4 Across folders, to the folder
 
 What a folder exports in its `__init__.py` is imported through the **folder**, not through the file inside
-it: `from ...logic.keep import keep_between`, `from .._common.helpers import compile_pattern`. An internal
+it: `from ...logic.keep import keep_between`, `from .._commons import compile_pattern`. An internal
 file that the folder does not export is imported from the file (`from ._helpers.resolvers import resolve_param`),
 and so are neighbours inside one folder (`from .is_link_like import is_link_like`).
 
@@ -915,7 +1022,7 @@ as the code itself and nothing is gained. The exception is a definition file (3.
 the sake of its hover docstring.
 
 A one-line function that does have its own file is a brick several logics share. `is_blank` lives in
-`_common/helpers` of `text` and is used by 6 other files, so it is written and tested once (1.3).
+`_commons/` of `text` and is used by 6 other files, so it is written and tested once (1.3).
 
 ### 5.6 Checklist
 
@@ -1005,16 +1112,17 @@ _methods/
 ├── __init__.py                  ◄── exports only the entry functions
 ├── add_param.py                 ◄── named after the method; the entry function
 ├── _find_colliding_name.py      ◄── its private parts, with an underscore
-└── validations/                 ◄── the errors of the class (raisers)
+└── _validations/                ◄── the errors of the class (raisers)
 ```
 
 * **One file per method**, named after it. The entry function has the same name.
 * **Private parts of a method** carry a leading underscore, in the file and in the function.
 * **`__init__.py` exports only the entry functions.** Its notes hold the table of components.
-* **The raisers of the class** live in `_methods/validations/`.
+* **The raisers of the class** live in `_methods/_validations/`.
 
-`_methods/` has an underscore, so everything in it is internal and the folders inside carry none
-(`validations/`, 2.5). A file with an underscore is a private part of one method, used only in this folder.
+`_methods/` has an underscore, because only the class above it uses it. The folders inside have one too
+(`_validations/`), because only the methods next to them use them (2.5). A file with an underscore is a private
+part of one method, used only in this folder.
 
 *Why:* the name of a function is the name of its method, so it is clear at a glance which logic belongs to
 which method, and a function that breaks is opened on its own.
@@ -1128,12 +1236,31 @@ leave the library by itself.
 | Returns     | `NoReturn`             | `None`                                       |
 | Named after | the error it raises    | the thing it checks                          |
 
-Each lives in its own file in a `_validations/` folder. The name reads as a sentence, so one line in the code
-says what happens: `raise_duplicate_parameter_error(param, colliding_name)`.
+Each lives in its own file in a `_validations/` folder next to the logic that uses it (2.6). The name reads as
+a sentence, so one line in the code says what happens: `raise_duplicate_parameter_error(param, colliding_name)`.
+As everywhere, a file has an underscore when only the files of its folder use it (2.5):
+`_raise_check_ignore_invalid_error.py`.
 
-*Why:* the message of an error is written in **one place**, and the code that detects the problem stays
-clean. Full examples are in
-[section_code_validation_exceptions](sections/section_code_validation_exceptions.md#a-raise_-function).
+**A validation with one condition and one error is one file.** The `validate_…` function holds the condition
+and builds the card itself. A `validate_…` that only checks and then calls a `raise_…` that nobody else uses is
+one function cut in two: the only difference between the halves is that one has the condition and the other
+raises, so the second file adds a jump and a name and saves nothing.
+
+A `raise_…` gets a file of its own when it pays for it:
+
+* **It has no condition of its own.** The caller decides when to raise (after a `try`, in a state), and the
+  error has to be written once.
+* **One validation has several branches.** Each ends in another error, or all of them share one card with a
+  different `problem`. A separate raiser keeps the validation short, and each condition stands out.
+* **Several callers raise the same error.**
+
+*Why:* the message of an error is written in **one place**, and the code that detects the problem stays clean.
+A raiser pays for its file by taking noise or repetition out of the code; a raiser used once under a one-line
+condition does neither. Full examples, with the three cases side by side, are in
+[section_code_validation_exceptions](sections/section_code_validation_exceptions.md#when-a-validation-is-one-file-and-when-two).
+
+*When not:* a validator that many callers share (`validate_param_is_integer`) is not split either: it is one
+validation and builds its card inside.
 
 ### 7.5 The error is a friend
 
@@ -1166,7 +1293,7 @@ still works. The price is that a single library cannot be caught on its own, whi
 a class of the library's own, passed as `exception=`. The categories are in the
 [section](sections/section_code_validation_exceptions.md#which-exception).
 
-*When not:* a library that stands before `exception` (level 00, such as `simplibs-guide`, which has no dependencies at all) defines its own base error with a plain-text message (in `simplibs-guide` it is `GuideError`). The rest of the rules stays: a `raise_…` in `_validations/`, and a message that says what happened and what to do next. *Why:* a tool that sets the other libraries up cannot depend on them.
+*When not:* a library that stands before `exception` (level 00, such as `simplibs-guide`, which has no dependencies at all) defines its own base error with a plain-text message (in `simplibs-guide` it is `GuideError`). The rest of the rules stays: a `validate_…` or `raise_…` in `_validations/`, and a message that says what happened and what to do next. *Why:* a tool that sets the other libraries up cannot depend on them.
 
 ### 7.7 `error_name`
 
@@ -1193,7 +1320,9 @@ Look at whether:
 * [ ] External entrances are validated; internal code is not.
 * [ ] Fast code uses the chain of conditions; the rest uses `@validate_call`.
 * [ ] A repeated check is skipped with `_validate_call=False`.
-* [ ] Each error has a `raise_…` or `validate_…` function in `_validations/`, one per file.
+* [ ] Each error is raised by a `raise_…` or `validate_…` function in `_validations/`, one per file.
+* [ ] A validation with one condition and one error is a single file; a separate `raise_…` exists only when it
+  has no condition of its own, or serves several branches or callers.
 * [ ] The error card has the fullest sensible form and an exception from `simplibs-exception`.
 * [ ] `error_name` is a code (`UPPER_SNAKE_CASE`) and the keyword arguments of the call have no spaces around `=`.
 
@@ -1610,7 +1739,7 @@ Here the structure is fixed, because the notes serve as the table of contents of
 |:----------------------------------|:----------------------------------------------------------------------------------------------------------|
 | title                             | `# <Name> Sub-Package` (the root: `# simplibs-<NAME> — Package Root`)                                     |
 | `## Purpose`                      | what the folder is for                                                                                    |
-| `## Internal Components Registry` | a table: **Component, Type, Description**, with **everything** inside, files and folders, exported or not |
+| `## Internal Components Registry` | a table: **Component, Type, Description**, with **everything** inside, files and folders (also those of a kind: `_constants`, `_types`, `_tools`, `_validations`), exported or not |
 | optional                          | `## Layering & Design`, or what the root exports and deliberately does not                                |
 
 Real examples of all three kinds of notes are in
@@ -1722,13 +1851,29 @@ A normal function has two or three words. A `raise_…` or `validate_…` may be
 sentence (7.4). None of this is a rule: the sense of the name, its self-description and the pleasure of reading
 it matter more than the count of words.
 
-### 11.5 Checklist
+### 11.5 Names of folders
+
+**The name of a folder answers the question that is asked at its level.** At the top of a library the question
+is *what is this part?*, and a short noun is the answer: `cli/`, `exceptions/`, `logic/`, `templates/`. Inside
+`logic/` the question is *what does this logic do?*, so a domain folder is named by what it does, a verb with its
+object: `check_library/`, `archive_library/`, `load_manifest/`, `derive_library_names/`. Below that, the path
+already carries the description, so the names of inner folders and files may be shorter.
+
+*Why:* a name that is a noun and a verb at once (`check`, `archive`, `scaffold`) makes the reader decide how to
+read it, and a bare noun (`manifest`, `names`) does not say what the logic does. A verb with an object is read
+the same way every time, and `logic/` reads like a table of contents.
+
+*When not:* a folder of one narrow verb in a domain library (`keep/`, `clean/`, `remove/` in `text`) is already
+clear in its context, and the object may stay out of the name.
+
+### 11.6 Checklist
 
 Look at whether:
 
 * [ ] The call reads like a sentence; a beginner would not be lost.
-* [ ] The case follows the kind; a leading underscore means internal.
+* [ ] The case follows the kind; a leading underscore means the thing stays inside its parent folder (2.5).
 * [ ] The prefix says what the function does.
+* [ ] A domain folder in `logic/` is named by what its logic does (a verb with its object).
 
 ---
 
@@ -1840,8 +1985,9 @@ Look at whether:
 Look at whether:
 
 **Structure**
-* [ ] One logic per file, named after it, in the case of its kind; internal pieces have an underscore.
-* [ ] A shared brick lives at the lowest level that fits all its users.
+* [ ] One logic per file, named after it, in the case of its kind; the main logic lies loose, its helpers in folders of their kind.
+* [ ] An underscore is there exactly when only the parent folder uses the thing.
+* [ ] A shared brick lives at the lowest level that fits all its users; a function that another domain uses is main logic in the root of its domain.
 
 **The file**
 * [ ] Three blocks: imports, code, `_DESIGN_NOTES` (only a plain definition file goes without notes).
@@ -1855,7 +2001,7 @@ Look at whether:
 
 **Validation and errors**
 * [ ] Entrances are validated, internal code is not; a repeated check is skipped with `_validate_call=False`.
-* [ ] Each error has its `raise_…` or `validate_…` in `_validations/`, with the fullest sensible card.
+* [ ] Each error has its `raise_…` or `validate_…` in `_validations/`, with the fullest sensible card; a validation with one condition and one error is a single file.
 
 **Definitions and the public face**
 * [ ] Rules keep the order of their areas; an annotation exists only for what a plain type cannot say.
@@ -1865,6 +2011,7 @@ Look at whether:
 **Notes and names**
 * [ ] The notes describe the current state and were rewritten together with the code.
 * [ ] The call reads like a sentence.
+* [ ] A domain folder in `logic/` is named by what its logic does.
 
 ### 14.2 Templates
 
@@ -1879,8 +2026,8 @@ of the project files use the tokens `@@NAME@@` and `TODO(simplibs)` instead, see
 | `logic_function.py.tmpl`     | a logic file with an external function                   |
 | `class.py.tmpl`              | a class with `_methods/`                                 |
 | `rule.py.tmpl`               | a `Rule` class                                           |
-| `raiser.py.tmpl`             | a `raise_…` and a `validate_…` function                  |
-| `definition.py.tmpl`         | an annotation, an action, a constant or a preset         |
+| `raiser.py.tmpl`             | a `raise_…`, a `validate_…`, or both together            |
+| `definition.py.tmpl`         | an annotation, an action, a constant, a preset or a type |
 | `init.py.tmpl`               | the `__init__.py` of a sub-package, a domain or the root |
 
 ### 14.3 Where to see it in real code
@@ -1896,7 +2043,9 @@ Paths are written from the root of the library (`library/path`).
 | a class with `_methods/`                     | `signature/collector/ParameterCollector.py`                                        |
 | a rule                                       | `rules/predicates/numeric/IsInteger.py`, `path/rules/lexical/HasSuffix.py`         |
 | the fast path of validation                  | `rules/predicates/arithmetic/HasRemainder.py`                                      |
-| `raise_…`                                    | `signature/collector/_methods/validations/raise_duplicate_parameter_error.py`      |
+| `raise_…`                                    | `signature/collector/_methods/_validations/raise_duplicate_parameter_error.py`     |
+| a validation with its error inside           | `guide/logic/check_library/_validations/validate_library_folder_exists.py`         |
+| helpers by kind, families, `_commons/`       | `guide/logic/check_library/` (the whole folder)                                    |
 | `validate_…`                                 | `rules/predicates/_init_validators/shared_validators/validate_param_is_integer.py` |
 | an action, and its sibling                   | `text/actions/keep/KeepBetween.py`, `file/actions/destinations/WriteTextTo.py`     |
 | an annotation                                | `path/annotations/RecursionDepth.py`                                               |
@@ -1909,8 +2058,6 @@ Paths are written from the root of the library (`library/path`).
 
 Things seen but not decided.
 
-* **Promoting a brick** from `_helpers/` to `_common/`: today a matter of feel. Possibly "when a
-  second user appears"; to be confirmed with the author.
 * **An empty anchor.** `ParameterCollector.py` has `# Outers` with nothing under it, against 4.2; to tidy.
 * **Library numbers** (01-…, 02-…) differ between some sources for a few libraries, so this guide
   names only the level and its role.

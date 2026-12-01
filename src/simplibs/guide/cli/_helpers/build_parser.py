@@ -1,11 +1,6 @@
 import argparse
 # Inners
-from .run_check_command import run_check_command
-from .run_create_bare_batch_command import run_create_bare_batch_command
-from .run_create_batch_command import run_create_batch_command
-from .run_create_files_command import run_create_files_command
-from .run_new_command import run_new_command
-from .run_zip_command import run_zip_command
+from ._runners import run_check_command, run_create_bare_batch_command, run_create_batch_command, run_create_files_command, run_new_command, run_zip_command
 
 
 def build_parser() -> argparse.ArgumentParser:

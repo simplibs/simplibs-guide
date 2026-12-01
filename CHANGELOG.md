@@ -7,36 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ---
 
-## [0.1.0] - 2026-11-25
+## [0.1.0] - 2026-12-01
 
 ### ✨ Added
 
-#### names
+#### derive_library_names
 
 * `derive_name_tokens(folder_name)` — turns the name of a library folder (`simplibs-text-case`) into the three shapes of its name: `NAME`, `IMPORT` and `UPPER`
 
-#### scaffold
+#### scaffold_library
 
 * `plan_scaffold(folder_name, year, templates_root=None)` — builds the plan of a new library: its folders and the content of its files
 * `scaffold_library(folder, *, force=False, dry_run=False, year=None, templates_root=None)` — makes the files of a new library in a folder; a file that exists is skipped unless `force` is given
 * `write_scaffold(root, plan, *, force=False, dry_run=False)` — writes a plan into a folder; nothing is written when a path of the plan clashes with the disk
 * `ScaffoldPlan`, `ScaffoldReport` — the types of the plan and of the report (the folders and files that were created, overwritten or skipped)
 
-#### check
+#### check_library
 
 * `check_library(folder, *, templates_root=None)` — runs the eleven checks on the folder of a library and returns the findings; nothing is changed
 * `Finding` — one thing that is not ready: its `id`, its `check`, its `path` and a `message`
 * The checks: `missing-file`, `file-differs`, `namespace-init`, `token-left`, `todo-left`, `comment-left`, `placeholder-left`, `version-differs`, `python-differs`, `license-year-differs`, `link-broken`
 * Rules `[[tool.simplibs-guide.check.ignore]]` in `pyproject.toml` — leave files out of the checks of a text, each with a `reason` and, if needed, `checks`; a rule that matches no file is a finding (`ignore-unused`)
 
-#### archive
+#### archive_library
 
 * `archive_folder(folder, *, output=None, dry_run=False)` — packs a folder into a zip without what git leaves out, or only lists what would be packed
 * `ArchiveReport` — the type of the report: the folder, the zip, the files, whether it was written and its size in KB, rounded up
-* `collect_archive_files(folder)` — the walk of the zip: the files that a zip would hold, relative to the folder and in a fixed order; the package `logic/archive` exports it (the root does not), and `create_batch` packs with it too, so the lists of what is left out stay in one place
+* `collect_archive_files(folder)` — the walk of the zip: the files that a zip would hold, relative to the folder and in a fixed order; the package `logic/archive_library` exports it (the root does not), and `create_batch` packs with it too, so the lists of what is left out stay in one place
 * What a zip leaves out: `_old/` at any depth, and, in the root only, `__DOC__/`, `dist/`, `build/`, the six tools by their whole names and the files that fit `*_batch.txt`
 
-#### batch
+#### pack_and_unpack_batches
 
 * `plan_batch(text, *, allowed_roots=())` — cuts a batch (one text, every file starts with a line `# >>> relative/path`) into the files it holds; a wrong path stops everything
 * `write_batch(root, plan, *, dry_run=False)` — writes the files of a plan into a folder
@@ -76,7 +76,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 #### Documentation
 
 * Main `README.md` with a quick start in four levels, the package structure, a quick reference and the table of error names
-* Detailed references in `docs/src/`: `README_GUIDE_CLI` (the command), `README_GUIDE_EXCEPTIONS` (the error), `README_GUIDE_SCAFFOLD` (the generator), `README_GUIDE_CHECK` (the checks and the rules), `README_GUIDE_ARCHIVE` (the zip), `README_GUIDE_BATCH` (the batch) and `README_GUIDE_NAMES` (the shapes of a name)
+* Detailed references in `docs/src/`: `README_GUIDE_CLI` (the command), `README_GUIDE_EXCEPTIONS` (the error), `README_GUIDE_SCAFFOLD_LIBRARY` (the generator), `README_GUIDE_CHECK_LIBRARY` (the checks and the rules), `README_GUIDE_ARCHIVE_LIBRARY` (the zip), `README_GUIDE_PACK_AND_UNPACK_BATCHES` (the batch) and `README_GUIDE_DERIVE_LIBRARY_NAMES` (the shapes of a name)
 * The guides of the system in `docs/`: the code, the tests, the READMEs, the structure of a library, the release, the workflow and the collaboration, with an index (`README_GUIDE.md`, `README_GUIDE_INDEX.md`)
 * The three sets of the guide in `docs/zips/` — `guide-set-code.zip`, `guide-set-tests.zip` and `guide-set-docs.zip`, one for each thread of a library, with `START_HERE.md` in each, the script `_create_guide_sets.py` that makes them (`--check` says whether they are stale) and `README_ZIPS.md`
 

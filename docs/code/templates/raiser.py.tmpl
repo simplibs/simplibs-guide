@@ -1,9 +1,14 @@
 # TEMPLATE of a raise_… and of a validate_… function. Rules and reasons: README_GUIDE_CODE.md (chapter 7.4,
-# section_code_validation_exceptions.md). One function per file, in a _validations/ folder.
-# Save as <library>/<folder>/_validations/raise_<error>.py or validate_<param>_is_<what>.py.
-# Keep one of the two parts, replace every <PLACEHOLDER>, delete these comments.
+# section_code_validation_exceptions.md). One function per file, in a _validations/ folder next to its logic.
+# Save as <library>/<folder>/_validations/raise_<error>.py or validate_<param>_is_<what>.py; the file name starts
+# with an underscore when only the files of that folder use it (2.5).
+# Keep ONE of the three parts, replace every <PLACEHOLDER>, delete these comments.
+#   A  raise_<error>        no condition of its own: the caller decides when to raise.
+#   B  validate_…, alone    ONE condition, ONE error: the card is built in the validation (the usual case).
+#   C  validate_… + raise_… several branches, or several callers, share the card (a raiser that thins the code).
+# Do not split B into two files: a raiser used once under one condition removes nothing.
 
-# ---------------------------------------------------------------- raise_<error>.py
+# ---------------------------------------------------------------- A: raise_<error>.py
 from typing import NoReturn
 from simplibs.exception import ParamError
 
@@ -43,10 +48,9 @@ _DESIGN_NOTES = """
 """
 
 
-# ---------------------------------------------------------------- validate_<param>_is_<what>.py
+# ---------------------------------------------------------------- B: validate_<param>_is_<what>.py
 from typing import Any
-# Inners
-from .raise_<error> import raise_<error>
+from simplibs.exception import ParamError
 
 
 def validate_<param>_is_<what>(
@@ -65,8 +69,16 @@ def validate_<param>_is_<what>(
     if <condition that is fine>:
         return
 
-    # 2. Build the error
-    raise_<error>(<value>)
+    # 2. Raise the card
+    raise ParamError(
+        error_name="<NAME>_ERROR",
+        label="<what was checked>",
+        value=<value>,
+        expected="<what was expected>",
+        problem=f"<what is wrong>",
+        how_to_fix=("<A step that helps.>", "<Another step.>"),
+        exception=<ValueError | TypeError>,
+    )
 
 
 _DESIGN_NOTES = """
@@ -74,4 +86,40 @@ _DESIGN_NOTES = """
 
 ## Purpose
 <What it relates to, and which problem it solves.>
+"""
+
+
+# ---------------------------------------------------------------- C: validate_<thing>.py + _raise_<error>.py
+# The raiser is part A above, saved as _raise_<error>.py (underscore: only this folder uses it).
+from typing import Any
+# Inners
+from ._raise_<error> import raise_<error>
+
+
+def validate_<thing>(
+    <value>: Any,
+) -> None:
+    """<One line: what is checked.>
+
+    Args:
+        <value>: <The value to check.>
+
+    Raises:
+        ParamError: If <the value is not fine>.
+    """
+
+    # 1. <First branch>
+    if <condition 1 is broken>:
+        raise_<error>("<what is wrong here>", <value>)
+
+    # 2. <Second branch>
+    if <condition 2 is broken>:
+        raise_<error>("<what is wrong there>", <value>)
+
+
+_DESIGN_NOTES = """
+# validate_<thing> — <a short phrase, optional>
+
+## Purpose
+<What it relates to, and why the card lives in a raiser (several branches or callers).>
 """

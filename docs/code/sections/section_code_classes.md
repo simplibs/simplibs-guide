@@ -254,7 +254,7 @@ collector/
     ├── _flat_params_to_kwargs.py
     ├── _positional_empty_order_check.py
     ├── _remove_param.py
-    └── validations/                   ◄── the errors of the collector
+    └── _validations/                  ◄── the errors of the collector
         ├── raise_duplicate_parameter_error.py
         ├── raise_invalid_parameter_kind_error.py
         └── raise_invalid_parameter_order_error.py
@@ -301,8 +301,9 @@ Only `add_param` is exported; the underscored functions are its private parts.
 """
 ```
 
-*Why a leading underscore inside `_methods/`?* The folder is already internal (2.5), but only `add_param`
-is the door. The underscore on `_find_colliding_name.py` (and on the function inside it) marks the parts
+*Why a leading underscore inside `_methods/`?* The folder `_methods/` is internal, but only `add_param`
+is the door, and the same rule that makes `_methods/` and `_validations/` underscore folders (2.5) applies to
+the files. The underscore on `_find_colliding_name.py` (and on the function inside it) marks the parts
 that nobody outside this folder calls.
 
 ## Another shape: a `Rule` class

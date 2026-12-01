@@ -102,7 +102,7 @@ The mirror is a starting point; these are the cases seen so far and what suited 
 | Situation in the code | What the documentation does | Seen in |
 |---|---|---|
 | A folder with its own elements | **one README with contents and cards** | `logic/remove` → `README_TEXT_REMOVE` |
-| A folder that only groups (`logic/`) or is private (`_common/`, `_helpers/`, `_validations/`) | **no README of its own** | `logic/`, `_common/` |
+| A folder that only groups (`logic/`) or is private (`_commons/`, `_helpers/`, `_validations/`, `_constants/`, `_types/`, `_tools/`, and every folder inside them) | **no README of its own** | `logic/`, `_common/` |
 | Several tiny folders of one kind | **one README** for the group, a table of the members | the six `*_errors/` folders → `README_EXCEPTIONS` |
 | A folder of independent, distinctive elements | **a README per element** ([single](#the-readme-of-a-single-element)); optionally an [overview](#the-overview-readme) | `validators/`, `exception/tools/` |
 

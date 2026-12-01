@@ -3,15 +3,15 @@ from pathlib import Path
 from types import ModuleType
 
 import simplibs.guide
-from simplibs.guide.logic.archive._helpers import (
+from simplibs.guide.logic.archive_library._helpers._constants import (
     EXCLUDED_FILE_PATTERNS,
     EXCLUDED_FOLDER_PATTERNS,
     EXCLUDED_FOLDERS,
     EXCLUDED_ROOT_FILE_PATTERNS,
     EXCLUDED_ROOT_FILES,
     EXCLUDED_ROOT_FOLDERS,
-    collect_archive_files,
 )
+from simplibs.guide.logic.archive_library import collect_archive_files
 
 TEMPLATE = Path(simplibs.guide.__file__).parent / "templates" / "scripts" / "create_code_zip.py.tmpl"
 

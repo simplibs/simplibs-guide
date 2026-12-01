@@ -58,6 +58,7 @@ dev = [
 testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "-v -rs"                                # -rs lists every skipped test with its reason
+norecursedirs = ["_old"]                          # a backup folder `_old` is not collected (only `tests` is searched, so the defaults of pytest are not needed)
 
 [tool.coverage.run]
 branch = true
@@ -81,23 +82,23 @@ path = "tests/**"
 reason = "the tests of the checks and of the generator write tokens and the TODO marker as their data"
 
 [[tool.simplibs-guide.check.ignore]]
-path = "src/simplibs/guide/logic/check/**"
+path = "src/simplibs/guide/logic/check_library/**"
 reason = "the checks search for tokens and the TODO marker, so their patterns and notes name them"
 
 [[tool.simplibs-guide.check.ignore]]
-path = "src/simplibs/guide/logic/scaffold/_helpers/**"
+path = "src/simplibs/guide/logic/scaffold_library/_helpers/**"
 reason = "the generator fills the tokens and writes the TODO marker of a new file"
 
 [[tool.simplibs-guide.check.ignore]]
-path = "src/simplibs/guide/logic/names/derive_name_tokens.py"
+path = "src/simplibs/guide/logic/derive_library_names/derive_name_tokens.py"
 reason = "it derives the values of the tokens NAME, IMPORT and UPPER"
 
 [[tool.simplibs-guide.check.ignore]]
-path = "src/simplibs/guide/logic/manifest/_helpers/TEMPLATE_KINDS.py"
-reason = "it describes the kind of a template that leaves a TODO marker for the author"
+path = "src/simplibs/guide/logic/load_manifest/_validations/_constants/**"
+reason = "the kinds of a template describe the one that leaves a TODO marker for the author, and so does the table of this folder"
 
 [[tool.simplibs-guide.check.ignore]]
-path = "src/simplibs/guide/cli/_helpers/run_new_command.py"
+path = "src/simplibs/guide/cli/_helpers/_runners/run_new_command.py"
 reason = "the report of `new` tells the author to search for the TODO marker"
 
 [[tool.simplibs-guide.check.ignore]]

@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from simplibs.guide.logic.batch import create_bare_batch, create_batch, create_files
-from simplibs.guide.logic.batch._helpers import strip_python_source
+from simplibs.guide.logic.pack_and_unpack_batches import create_bare_batch, create_batch, create_files
+from simplibs.guide.logic.pack_and_unpack_batches._helpers.create_bare_batch import strip_python_source
 
 # Every kind of edge that a batch has to carry: a BOM, CRLF, no line end at the end, an empty file, empty lines at the edges,
 # an indented first line, a line of spaces, empty lines inside, letters with a diacritic, nested folders.

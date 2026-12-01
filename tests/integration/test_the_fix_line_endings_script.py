@@ -7,7 +7,7 @@ import pytest
 
 import simplibs.guide
 from simplibs.guide import archive_folder, check_library, scaffold_library
-from simplibs.guide.logic.manifest import load_manifest
+from simplibs.guide.logic.load_manifest import load_manifest
 
 TEMPLATE = Path(simplibs.guide.__file__).parent / "templates" / "scripts" / "fix_line_endings.py.tmpl"
 TOOL = "__DOC__/_tools/_fix_line_endings.py"

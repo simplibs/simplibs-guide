@@ -101,9 +101,10 @@ Rules:
 
 * **Every code file** that holds logic or a value: constants, patterns, helpers, classes, public functions,
   actions, rules.
-* **Every validation raiser** (`raise_*_error.py`) gets **its own test file**, written with
+* **Every validation raiser** (`raise_*_error.py`), and every `validate_…` that builds its own error card (one condition, one
+  error: code guide 7.4), gets **its own test file**, written with
   [`assert_exception_function`](README_GUIDE_TESTS_EXCEPTION_FUNCTION.md). Four libraries (`text`, `path`, `file`, `extractor`)
-  already do it this way, one file per raiser in the mirrored folder of the raiser (`_validations/`, or `_helpers/` where the raiser is kept there).
+  already do it this way, one file per raiser in the mirrored folder of the raiser (`_validations/`, in the folder of its logic or of its helper).
   *Why:* the mirror rule stays without exceptions, and a missing raiser test is visible in the tree.
 * **Code that calls a raiser** does not repeat the raiser's checks; it asserts only that the right error
   comes out ([Conventions](#the-conventions), C4).
@@ -152,8 +153,8 @@ The places where the suites written so far differ, **decided once**. Every libra
 | C1 | Names and docstrings | The name is a sentence; **no docstring** on a test and none at the top of a test module (the file name says it). A one-line comment only where the *reason* for a case is not obvious. | A docstring that repeats the name is a second copy that drifts. |
 | C2 | Annotations | Test functions carry `-> None` and typed parameters (`subtests` is annotated `Any`, never `pytest.Item`; other fixtures such as `tmp_path` may stay untyped). | Four of five suites already do; one style across the system. |
 | C3 | Tool calls | Every call of a testing tool passes **`verbose=False`**. When a contract fails and you need all failures at once, switch it to `True` for a moment and back. | A suite has a thousand tests; one line per test keeps `-v` readable and the first failure is enough to act on. |
-| C4 | Asserting errors | The **raiser's own test** asserts the whole card once (`assert_exception_function`). **Code that calls a raiser** asserts `ParamError` (or the documented class) and **`error_name`**; the wrapped built-in and the label only where they carry information. Never the message text. A refusal produced by `@validate_call` or `@validate_dataclass` is asserted by **class only** (`ValidationError`): its card belongs to the validate library and is pinned there. | `error_name` is the only thing that proves *which* raiser fired; the card itself is already pinned in the raiser's test. |
-| C5 | Raisers | One test file per raiser, in the mirrored folder of the raiser (`_validations/`, or `_helpers/` where the raiser is kept there). | Keeps the mirror rule without exceptions. |
+| C4 | Asserting errors | The test of the **function that builds the card** (a raiser, or a `validate_…` with its error inside) asserts the whole card once (`assert_exception_function`). **Code that calls a raiser** asserts `ParamError` (or the documented class) and **`error_name`**; the wrapped built-in and the label only where they carry information. Never the message text. A refusal produced by `@validate_call` or `@validate_dataclass` is asserted by **class only** (`ValidationError`): its card belongs to the validate library and is pinned there. | `error_name` is the only thing that proves *which* raiser fired; the card itself is already pinned in the raiser's test. |
+| C5 | Raisers | One test file per raiser, and per `validate_…` that builds its own card, in the mirrored folder (`_validations/`, in the folder of its logic or of its helper). | Keeps the mirror rule without exceptions. |
 | C6 | Coverage | 100 % of lines **and** branches, enforced (`fail_under = 100`, [Coverage](#coverage)). | A missing line is either a missing test or dead code; the build decides it. |
 | C7 | `# pragma: no cover` | **Forbidden by default.** Allowed only for code that cannot run on that CI system (a Windows-only or POSIX-only branch) or an unreachable defensive line, always with the reason on the same line. | Without a reason a pragma hides a missing test; with 3 systems in CI a platform branch is otherwise a permanent gap. |
 | C8 | Threads and waits | Every wait has a timeout and is released in `finally`. | A failing test must fail, not hang the run. |
@@ -169,7 +170,7 @@ into this guide: the README of the library that ships the tool is the only sourc
 
 | Under test | Tool | More |
 |---|---|---|
-| **Validation raiser** (`raise_*_error`), a validator that raises | `assert_exception_function` | [README_GUIDE_TESTS_EXCEPTION_FUNCTION](README_GUIDE_TESTS_EXCEPTION_FUNCTION.md) |
+| **Validation raiser** (`raise_*_error`), a `validate_…` that raises its own error | `assert_exception_function` | [README_GUIDE_TESTS_EXCEPTION_FUNCTION](README_GUIDE_TESTS_EXCEPTION_FUNCTION.md) |
 | **Code that calls a raiser** | plain `pytest.raises` + `error_name` (C4) | [Testing errors](#the-conventions) |
 | **`Rule` subclass** | `assert_rule_contract` | [section_testing_tools](sections/section_testing_tools.md) |
 | **`Action`**, sync or async; an action alias | `assert_action`, `assert_action_alias` | [section_testing_tools](sections/section_testing_tools.md) |
@@ -222,7 +223,7 @@ fail_under = 100
 ## Checklist before the tests are done
 
 - [ ] The test tree mirrors the code tree; every code file has its test file (the mirror has no exceptions).
-- [ ] Every raiser has its own test file written with `assert_exception_function`.
+- [ ] Every raiser, and every `validate_…` that builds its own error, has its own test file written with `assert_exception_function`.
 - [ ] Where a testing tool exists for the kind of code, it is used ([the table](#what-is-under-test-what-tests-it)).
 - [ ] Every expected value is a hand-written literal.
 - [ ] Every refusal asserts `error_name` (C4); no test asserts a message text.

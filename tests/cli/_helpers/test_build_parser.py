@@ -2,8 +2,8 @@ import argparse
 
 import pytest
 
-from simplibs.guide.cli._helpers import (
-    build_parser,
+from simplibs.guide.cli._helpers import build_parser
+from simplibs.guide.cli._helpers._runners import (
     run_check_command,
     run_create_bare_batch_command,
     run_create_batch_command,

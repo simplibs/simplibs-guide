@@ -1,3 +1,4 @@
+# Inners
 from .run_cli import run_cli
 
 
@@ -16,6 +17,6 @@ The command line of the library: `simplibs-guide new`, `simplibs-guide check`, `
 | `_helpers` | Folder  | The parser, the commands `new`, `check`, `zip`, `create-files`, `create-batch`, `create-bare-batch` and the printing; not exported.                       |
 
 ## Layering & Design
-- The commands hold no logic of their own: they read the arguments, call `logic/` and print. What a library is made of is decided in `logic/scaffold`.
+- The commands hold no logic of their own: they read the arguments, call `logic/` and print. What a library is made of is decided in `logic/scaffold_library`.
 - The text of the commands is plain ASCII, so that it prints the same in every console, also on Windows.
 """

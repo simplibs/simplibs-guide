@@ -6,9 +6,9 @@ import pytest
 
 import simplibs.guide
 from simplibs.guide import GuideError, create_files, plan_batch
-from simplibs.guide.cli._helpers import format_batch_report
-from simplibs.guide.logic.batch._helpers import MARKER_PATTERN
-from simplibs.guide.logic.manifest import load_manifest
+from simplibs.guide.cli._helpers._runners._tools import format_batch_report
+from simplibs.guide.logic.pack_and_unpack_batches._helpers.commons import MARKER_PATTERN
+from simplibs.guide.logic.load_manifest import load_manifest
 
 TEMPLATE = Path(simplibs.guide.__file__).parent / "templates" / "scripts" / "create_files.py.tmpl"
 BATCH_TEMPLATE_SOURCE = "scripts/create_files_batch.txt.tmpl"

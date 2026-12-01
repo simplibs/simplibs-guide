@@ -52,7 +52,7 @@ A batch is a text file. Every file in it starts with a **marker line**: the char
 | A later batch may contain a path of an earlier one **only on purpose** | it replaces that file; the reply says so |
 | **A batch has a number** and is handed over under its own name: `markdown_batch_01.txt`, `markdown_batch_02.txt`, … | one name for every batch makes each overwrite the last, and the earlier ones are lost (this has happened) |
 
-The script is [`create_files.py.tmpl`](../../src/simplibs/guide/templates/scripts/create_files.py.tmpl): the author's script plus a few safeguards. It lies in `__DOC__/_tools/` as `_create_files.py` and takes the batch file **on the command line**; `BATCH_FILE` at its top, `_create_files_batch.txt` **next to the script**, is only the default, and a batch with no marker line stops it with `No marker lines found: paste a batch into the file <path>.` The command `simplibs-guide create-files <batch>` has no default: the batch is always named, and a relative name is taken from where the command is run ([the batch guide](../src/logic/README_GUIDE_BATCH.md)),
+The script is [`create_files.py.tmpl`](../../src/simplibs/guide/templates/scripts/create_files.py.tmpl): the author's script plus a few safeguards. It lies in `__DOC__/_tools/` as `_create_files.py` and takes the batch file **on the command line**; `BATCH_FILE` at its top, `_create_files_batch.txt` **next to the script**, is only the default, and a batch with no marker line stops it with `No marker lines found: paste a batch into the file <path>.` The command `simplibs-guide create-files <batch>` has no default: the batch is always named, and a relative name is taken from where the command is run ([the batch guide](../src/logic/README_GUIDE_PACK_AND_UNPACK_BATCHES.md)),
 **checks every path first and writes only then**, and prints `Created` or `Overwritten` for each file, so an overwrite is visible. `--dry-run` lists what would be created or overwritten and writes nothing. An empty content makes an empty file (for `py.typed`), and any other content ends with one newline.
 
 A batch can carry **non-file things too**: an apply script is a file in the batch (`apply_tests_4.py`) and the author runs it after creating the files.
@@ -72,8 +72,8 @@ The batch also goes **the other way**: a folder can be packed into one batch, in
 | hand a folder over as one text that `create-files` makes into files again | `simplibs-guide create-batch` (or `_create_batch.py`) | `<folder name>_batch.txt` |
 | let the assistant **read** the code and nothing else | `simplibs-guide create-bare-batch` (or `_create_bare_batch.py`) | `<folder name>_bare_batch.txt`: only the `.py` files, without comment lines, docstrings and design notes |
 
-* **A bare batch is for reading only.** It is lossy on purpose, so it is never unpacked into files; use `create-batch` for that ([the note on the bare batch](../src/logic/README_GUIDE_BATCH.md#a-note-on-the-bare-batch)).
-* **What is packed is what a zip would pack:** the same lists leave out what git leaves out. A file that is not UTF-8 text, or has a line that starts with `# >>> `, is left out and **named with its reason** ([the note on what is left out](../src/logic/README_GUIDE_BATCH.md#a-note-on-what-is-left-out-and-that-it-is-said)).
+* **A bare batch is for reading only.** It is lossy on purpose, so it is never unpacked into files; use `create-batch` for that ([the note on the bare batch](../src/logic/README_GUIDE_PACK_AND_UNPACK_BATCHES.md#a-note-on-the-bare-batch)).
+* **What is packed is what a zip would pack:** the same lists leave out what git leaves out. A file that is not UTF-8 text, or has a line that starts with `# >>> `, is left out and **named with its reason** ([the note on what is left out](../src/logic/README_GUIDE_PACK_AND_UNPACK_BATCHES.md#a-note-on-what-is-left-out-and-that-it-is-said)).
 * **A batch of a folder holds the whole code, so it is never committed:** `.gitignore` leaves out `/*_batch.txt` in the root, and the output goes to the **current folder**, not into the folder that is packed (`-o` says another place).
 * **`--dry-run` lists and writes nothing**, and `--max-depth N` limits how deep the files lie (`0`: the files of the folder itself).
 
@@ -138,7 +138,7 @@ A library's tests are written from the inside out, **in the order of its layers*
 | Batch | Contents | Why here |
 |---|---|---|
 | 1 | `conftest.py` (the blocks the library needs), then the layers that depend on nothing: constants, annotations, patterns | nothing depends on anything else |
-| 2… | **one layer after another, in the order of `LAYERS`**; inside a layer the raisers first (in `_validations/` or wherever the raiser is kept), then the helpers, then the logic, class by class, function by function; rules and actions with their tools | a layer uses only layers that are already tested, and every test that checks a refusal refers to a pinned card |
+| 2… | **one layer after another, in the order of `LAYERS`**; inside a layer from the deepest folders up: the raisers and validations first (in `_validations/`, beside their logic or their helper), then the helpers by kind, then the main logic, class by class, function by function; rules and actions with their tools | a layer uses only layers that are already tested, and every test that checks a refusal refers to a pinned card |
 | next | the optional summary tests of the definition folders, in `tests/integration/` | they combine the pieces |
 | last | `test_public_api.py`, `test_architecture.py` | they check the whole, so they come last |
 

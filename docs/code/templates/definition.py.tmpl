@@ -1,6 +1,7 @@
 # TEMPLATE of a definition file. Rules and reasons: README_GUIDE_CODE.md (chapters 3.4 and 8).
 # Keep the one variant that fits, replace every <PLACEHOLDER>, delete the rest and these comments.
-# Variants: A) annotation, B) action, C) constant or preset, D) a plain composition without notes.
+# Variants: A) annotation, B) action, C) constant or preset, D) a plain composition without notes,
+# E) a type (a typed dictionary).
 
 # ---------------------------------------------------------------- A) <library>/annotations/<TypeName>.py
 from typing import Annotated
@@ -52,7 +53,7 @@ This action writes, copies, moves or deletes.   (only when it does)
 """
 
 
-# ---------------------------------------------------------------- C) <library>/constants/<NAME>.py  (or presets/)
+# ---------------------------------------------------------------- C) <library>/constants/<NAME>.py  (or presets/, or _constants/ next to the logic that alone uses it)
 from typing import Final
 
 <NAME>: Final[<type>] = <value>
@@ -84,4 +85,28 @@ Validation pipeline:
 Example:
     @validate_call
     def process(data: <type_name>): ...
+"""
+
+
+# ---------------------------------------------------------------- E) <library>/types/<TypeName>.py  (or _types/ next to the logic that alone uses it)
+from typing import TypedDict
+
+
+class <TypeName>(TypedDict):
+    """<What the data is, and who produces it. This is what the hover shows.>
+
+    Keys:
+        <key>: <What it holds.>
+        <another_key>: <What it holds.>
+    """
+
+    <key>: <type>
+    <another_key>: <type>
+
+
+_DESIGN_NOTES = """
+# <TypeName> — <a short phrase, optional>
+
+## Purpose
+<What the data is for, and the decision behind its shape. Leave the notes out when the docstring says it all.>
 """

@@ -51,6 +51,9 @@ If step 3 catches the wrong class, the call fails at once with a `[Framework Gua
 
 ## The shape of a raiser test
 
+A `validate_…` that builds its own error card (one condition, one error: code guide 7.4) is tested the same way: its
+rows are the values that make the condition fail, and `valid_params` covers the quiet return.
+
 The golden shape, one file per raiser ([README_GUIDE_TESTS](README_GUIDE_TESTS.md), C5). Taken from
 `simplibs-extractor` with the docstring removed (C1):
 
@@ -95,7 +98,7 @@ catch it as the standard type.
 
 | # | Rule | Why |
 |---|---|---|
-| R1 | **One parametrized test function per raiser**, named `test_<raiser>_contract`, in `_validations/test_<raiser>.py`. A second function only for a separate branch (for example the default of an optional argument). | A raiser has one contract; the cases are rows in a table, not copies of a test. |
+| R1 | **One parametrized test function per raiser** (or per `validate_…` with its error inside), named `test_<raiser>_contract`, in `_validations/test_<raiser>.py`. A second function only for a separate branch (for example the default of an optional argument). | A raiser has one contract; the cases are rows in a table, not copies of a test. |
 | R2 | **Pin the whole card**: `exception_type`, `error_name`, `label`, `value`, `problem`, `expected`, `how_to_fix` and `exception`, whatever the raiser sets. Leave a field out only when the raiser leaves it unset. | The card is the user-facing contract; a field you do not pin can change silently. |
 | R3 | **Texts are literals copied from the raiser.** A part that depends on the case is built from the case's own input (`f"... {value!r} ..."`), never from the raiser's code. | If the test builds its expectation from the code, a wrong text is repeated and cancels out (principle 1). |
 | R4 | Pass **`verbose=False`** ([C3](README_GUIDE_TESTS.md#the-conventions)). | One line per test; the first failure is enough. |
@@ -252,7 +255,7 @@ fields at once, flip `verbose=True` for a moment: each step becomes its own subt
 
 ## Checklist for a raiser test
 
-- [ ] The file is `tests/.../_validations/test_<raiser>.py`, one parametrized `test_<raiser>_contract`.
+- [ ] The file is `tests/.../_validations/test_<raiser>.py` (the same for a `validate_…` with its error inside), one parametrized `test_<raiser>_contract`.
 - [ ] Every branch of the raiser has a row; `None`, empty and awkward values are in.
 - [ ] `exception_type`, `error_name`, `label`, `value`, `problem`, `expected`, `how_to_fix`, `exception` are all pinned.
 - [ ] The texts are copied literals; only input-dependent parts are formulas over the row.

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from simplibs.guide.logic.scaffold import scaffold_library
+from simplibs.guide.logic.scaffold_library import scaffold_library
 
 # The skeleton is red by design: its lists are TODO and its package has no code yet, so a few of its own tests fail until they are filled in.
 # So the tests below do not ask whether the project passes; they ask whether a backup folder `_old` changes anything in what pytest does.

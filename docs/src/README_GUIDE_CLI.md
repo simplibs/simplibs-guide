@@ -20,12 +20,12 @@ the path.
 
 | Command | What it does | Asks? | Changes the disk? | Works through |
 |---|---|---|---|---|
-| [`new`](#new) | makes the files of a new library in a folder | yes (`--yes` skips it) | yes | [scaffold](logic/README_GUIDE_SCAFFOLD.md) |
-| [`check`](#check) | lists what is not ready for the upload | no | no | [check](logic/README_GUIDE_CHECK.md) |
-| [`zip`](#zip) | packs a folder into a zip | no | one new zip | [archive](logic/README_GUIDE_ARCHIVE.md) |
-| [`create-files`](#create-files) | makes the files of a batch | no | yes | [batch](logic/README_GUIDE_BATCH.md) |
-| [`create-batch`](#create-batch) | packs the text files of a folder into one batch | no | one new batch | [batch](logic/README_GUIDE_BATCH.md) |
-| [`create-bare-batch`](#create-bare-batch) | packs only the Python code of a folder, without its words, to be read | no | one new batch | [batch](logic/README_GUIDE_BATCH.md) |
+| [`new`](#new) | makes the files of a new library in a folder | yes (`--yes` skips it) | yes | [scaffold_library](logic/README_GUIDE_SCAFFOLD_LIBRARY.md) |
+| [`check`](#check) | lists what is not ready for the upload | no | no | [check_library](logic/README_GUIDE_CHECK_LIBRARY.md) |
+| [`zip`](#zip) | packs a folder into a zip | no | one new zip | [archive_library](logic/README_GUIDE_ARCHIVE_LIBRARY.md) |
+| [`create-files`](#create-files) | makes the files of a batch | no | yes | [pack_and_unpack_batches](logic/README_GUIDE_PACK_AND_UNPACK_BATCHES.md) |
+| [`create-batch`](#create-batch) | packs the text files of a folder into one batch | no | one new batch | [pack_and_unpack_batches](logic/README_GUIDE_PACK_AND_UNPACK_BATCHES.md) |
+| [`create-bare-batch`](#create-bare-batch) | packs only the Python code of a folder, without its words, to be read | no | one new batch | [pack_and_unpack_batches](logic/README_GUIDE_PACK_AND_UNPACK_BATCHES.md) |
 
 ## A note on the exit codes
 
@@ -239,7 +239,7 @@ simplibs-guide check [folder]
 error such as a folder that does not exist.
 
 The author can leave files out of the four searches for something left by rules in `pyproject.toml`, each with a
-reason; see [the rules of the author](logic/README_GUIDE_CHECK.md#the-rules-of-the-author).
+reason; see [the rules of the author](logic/README_GUIDE_CHECK_LIBRARY.md#the-rules-of-the-author).
 
 ```text
 $ simplibs-guide check simplibs-text
@@ -257,7 +257,7 @@ To check by hand:
 ```
 
 The list *To check by hand* is printed **every time**, with or without findings, because a clean result of the tool
-is not the whole checklist ([`MANUAL_CHECKS`](logic/README_GUIDE_CHECK.md#manual_checks)). A folder with nothing
+is not the whole checklist ([`MANUAL_CHECKS`](logic/README_GUIDE_CHECK_LIBRARY.md#manual_checks)). A folder with nothing
 found prints `No problems found.` before it.
 
 <details>
@@ -316,7 +316,7 @@ Packed 11 files (13 KB) into /work/simplibs-text.zip
 ```
 
 A zip of the same name is written again, without a question. What is left out is in
-[the table of the archive package](logic/README_GUIDE_ARCHIVE.md#what-a-zip-leaves-out).
+[the table of the archive package](logic/README_GUIDE_ARCHIVE_LIBRARY.md#what-a-zip-leaves-out).
 
 <details>
 <summary>🔍 Under the hood</summary>
@@ -372,7 +372,7 @@ Created: README.md
 Finished: 2 files processed.
 ```
 
-The format of a batch is in [the batch package](logic/README_GUIDE_BATCH.md#the-format-of-a-batch).
+The format of a batch is in [the batch package](logic/README_GUIDE_PACK_AND_UNPACK_BATCHES.md#the-format-of-a-batch).
 
 <details>
 <summary>🔍 Under the hood</summary>
@@ -432,13 +432,13 @@ $ simplibs-guide create-batch simplibs-text --max-depth 0 --dry-run
 README.md
 Left out: logo.png (not UTF-8 text)
 
-Dry run: 1 files would be packed into /work/simplibs-text_batch.txt, 1 left out
+Dry run: 1 file would be packed into /work/simplibs-text_batch.txt, 1 left out
 ```
 
 A batch of the same name is written again, without a question. A file that is left out is always named with its reason, and the
-last line is always the summary ([the note on what is left out](logic/README_GUIDE_BATCH.md#a-note-on-what-is-left-out-and-that-it-is-said)).
+last line is always the summary ([the note on what is left out](logic/README_GUIDE_PACK_AND_UNPACK_BATCHES.md#a-note-on-what-is-left-out-and-that-it-is-said)).
 
-> 💡 The closing line says `1 files`: the words do not change with the count, as in the summary of `new`.
+> 💡 The closing line counts in words: `1 file`, `2 files`, as in the summary of `new`.
 
 <details>
 <summary>🔍 Under the hood</summary>
@@ -485,7 +485,7 @@ $ simplibs-guide create-bare-batch simplibs-text
 Packed 3 files (1 KB) into /work/simplibs-text_bare_batch.txt
 ```
 
-What is removed and what stays is in [the note on the bare batch](logic/README_GUIDE_BATCH.md#a-note-on-the-bare-batch). A `.py` file
+What is removed and what stays is in [the note on the bare batch](logic/README_GUIDE_PACK_AND_UNPACK_BATCHES.md#a-note-on-the-bare-batch). A `.py` file
 that cannot be parsed is left out and named, as in `create-batch`.
 
 <details>

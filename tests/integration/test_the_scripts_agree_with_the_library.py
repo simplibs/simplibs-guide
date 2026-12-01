@@ -6,7 +6,7 @@ from types import ModuleType
 import pytest
 
 import simplibs.guide
-from simplibs.guide.logic.archive._helpers import (
+from simplibs.guide.logic.archive_library._helpers._constants import (
     EXCLUDED_FILE_PATTERNS,
     EXCLUDED_FOLDER_PATTERNS,
     EXCLUDED_FOLDERS,
@@ -14,7 +14,8 @@ from simplibs.guide.logic.archive._helpers import (
     EXCLUDED_ROOT_FILES,
     EXCLUDED_ROOT_FOLDERS,
 )
-from simplibs.guide.logic.batch._helpers import MARKER_LINE_REASON, MARKER_PATTERN, NOT_PYTHON_REASON, NOT_TEXT_REASON
+from simplibs.guide.logic.pack_and_unpack_batches._helpers.commons._constants import MARKER_LINE_REASON, NOT_PYTHON_REASON, NOT_TEXT_REASON
+from simplibs.guide.logic.pack_and_unpack_batches._helpers.commons import MARKER_PATTERN
 
 SCRIPTS = Path(simplibs.guide.__file__).parent / "templates" / "scripts"
 ALL_SCRIPTS = ["create_files", "create_code_zip", "fix_line_endings", "create_batch", "create_bare_batch"]

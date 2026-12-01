@@ -682,7 +682,7 @@ The steps of the upload itself are in the [release guide](README_GUIDE_RELEASE.m
 | the README search | no `<!--` and no `<PLACEHOLDER>` is left | ✅ `check` |
 | the links and anchors of the guides and the READMEs | every relative link leads to a file and, with `#`, to a heading | ✅ `check` (`link-broken`) |
 
-The command `check` of `simplibs-guide` runs the rows marked ✅ ([the reference](../src/logic/README_GUIDE_CHECK.md)) and also checks that `src/simplibs/` has no `__init__.py`; the rest of `check_project` comes later. Tools marked 🟡 are planned; they are written after this guide, so that they check what the guide says and not the other way round.
+The command `check` of `simplibs-guide` runs the rows marked ✅ ([the reference](../src/logic/README_GUIDE_CHECK_LIBRARY.md)) and also checks that `src/simplibs/` has no `__init__.py`; the rest of `check_project` comes later. Tools marked 🟡 are planned; they are written after this guide, so that they check what the guide says and not the other way round.
 
 **A deviation you meant** is written in `pyproject.toml`, with a reason, so that `check` does not report it again:
 
@@ -697,7 +697,7 @@ reason = "the guides write the tokens and the TODO marker on purpose, to describ
 * Only a check of a text can be left out. A missing file and a changed copy are always reported.
 * A rule that matches no file is a finding (`ignore-unused`), so that a rule does not outlive its files.
 
-[The reference](../src/logic/README_GUIDE_CHECK.md#the-rules-of-the-author) has the details.
+[The reference](../src/logic/README_GUIDE_CHECK_LIBRARY.md#the-rules-of-the-author) has the details.
 
 [▲ Back to top](#-table-of-contents)
 

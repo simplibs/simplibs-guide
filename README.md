@@ -53,8 +53,8 @@ which is right until the upload fails. `simplibs-guide` takes those traps seriou
   to do next.
 * **Everything is also a function.** Each command is a function of the root. The command prints the result and
   turns an error into the exit code `1`.
-* **Layers that only look left.** `exceptions` ← `names`, `manifest`, `archive` ← `batch` ← `scaffold`
-  ← `check` ← `cli` — every layer imports only from those before it.
+* **Layers that only look left.** `exceptions` ← `derive_library_names`, `load_manifest`, `archive_library` ← `pack_and_unpack_batches`
+  ← `scaffold_library` ← `check_library` ← `cli` — every layer imports only from those before it.
 
 ```python
 from simplibs.guide import plan_batch
@@ -159,18 +159,18 @@ except GuideError as error:
 
 ```
 src/simplibs/guide/
-├── __init__.py          ◄── the functions and the types of the tools
-├── __main__.py          ◄── python -m simplibs.guide
-├── cli/                 ◄── the command line: new, check, zip, create-files, create-batch, create-bare-batch
-├── exceptions/          ◄── GuideError, the one error
-├── logic/               ◄── what the tools do
-│   ├── archive/         ◄── pack a folder into a zip
-│   ├── batch/           ◄── make the files of a batch, and pack a folder into one
-│   ├── check/           ◄── list what is not ready for the upload
-│   ├── manifest/        ◄── read MANIFEST.toml (internal)
-│   ├── names/           ◄── the shapes of the name of a library
-│   └── scaffold/        ◄── make the files of a new library
-└── templates/           ◄── MANIFEST.toml, the templates and the scripts (data)
+├── __init__.py                    ◄── the functions and the types of the tools
+├── __main__.py                    ◄── python -m simplibs.guide
+├── cli/                           ◄── the command line: new, check, zip, create-files, create-batch, create-bare-batch
+├── exceptions/                    ◄── GuideError, the one error
+├── logic/                         ◄── what the tools do; each folder is named by what it does
+│   ├── archive_library/           ◄── pack a folder into a zip
+│   ├── check_library/             ◄── list what is not ready for the upload
+│   ├── derive_library_names/      ◄── the shapes of the name of a library
+│   ├── load_manifest/             ◄── read MANIFEST.toml (internal)
+│   ├── pack_and_unpack_batches/   ◄── make the files of a batch, and pack a folder into one
+│   └── scaffold_library/          ◄── make the files of a new library
+└── templates/                     ◄── MANIFEST.toml, the templates and the scripts (data)
 ```
 
 The root exports the functions and the types that appear in their signatures. The command line is started by
@@ -206,8 +206,16 @@ and ends with the exit code `0`, or `1` for an error, for a finding of `check` a
 Each tool has a folder of its own, and each folder has a section below. A function plans first and writes
 second, so that a mistake is found before a file is touched.
 
-| Folder      | What it does                                                                          |
-|-------------|---------------------------------------------------------------------------------------|
+| Folder                     | What it does                                                                          |
+|----------------------------|---------------------------------------------------------------------------------------|
+| `scaffold_library/`        | Makes the files of a new library from the templates.                                  |
+| `check_library/`           | Lists what is not ready for the upload.                                               |
+| `archive_library/`         | Packs a folder into a zip.                                                            |
+| `pack_and_unpack_batches/` | Makes the files of a batch, and packs a folder into one.                              |
+| `derive_library_names/`    | Turns the name of a library folder into the shapes of its name.                       |
+| `load_manifest/`           | Reads `MANIFEST.toml`, the list of the files of the skeleton; internal, not exported. |
+
+-------------|---------------------------------------------------------------------------------------|
 | `scaffold/` | Makes the files of a new library from the templates.                                  |
 | `check/`    | Lists what is not ready for the upload.                                               |
 | `archive/`  | Packs a folder into a zip.                                                            |
@@ -217,7 +225,7 @@ second, so that a mistake is found before a file is touched.
 
 ---
 
-## 🏭 `logic/scaffold/` — Make a new library
+## 🏭 `logic/scaffold_library/` — Make a new library
 
 The name of the folder is the name of the library (`simplibs-` and its name), and the files are made from
 the templates that `MANIFEST.toml` lists. A file that exists is skipped, unless `force` is given.
@@ -233,11 +241,11 @@ the templates that `MANIFEST.toml` lists. A file that exists is skipped, unless 
 | `ScaffoldPlan`   | The folders and the content of the files that are going to be made.      |
 | `ScaffoldReport` | The folders and the files that were created, overwritten or skipped.     |
 
-➡️ [README_GUIDE_SCAFFOLD](https://github.com/simplibs/simplibs-guide/blob/main/docs/src/logic/README_GUIDE_SCAFFOLD.md)
+➡️ [README_GUIDE_SCAFFOLD_LIBRARY](https://github.com/simplibs/simplibs-guide/blob/main/docs/src/logic/README_GUIDE_SCAFFOLD_LIBRARY.md)
 
 ---
 
-## 🔍 `logic/check/` — List what is not ready
+## 🔍 `logic/check_library/` — List what is not ready
 
 Eleven checks run on a folder: the files of the skeleton that are missing or changed, a token, a `TODO`
 marker, a comment or a placeholder that was left in a file, facts that two files say differently (the
@@ -252,11 +260,11 @@ file out of a check with a rule and a reason in `pyproject.toml`; a rule that ma
 |-----------|-------------------------------------------------------------------------|
 | `Finding` | One thing that is not ready: its `id`, its `check`, its `path` and a `message`. |
 
-➡️ [README_GUIDE_CHECK](https://github.com/simplibs/simplibs-guide/blob/main/docs/src/logic/README_GUIDE_CHECK.md)
+➡️ [README_GUIDE_CHECK_LIBRARY](https://github.com/simplibs/simplibs-guide/blob/main/docs/src/logic/README_GUIDE_CHECK_LIBRARY.md)
 
 ---
 
-## 🗜️ `logic/archive/` — Pack a folder
+## 🗜️ `logic/archive_library/` — Pack a folder
 
 The zip holds what git would keep: the folders that are not part of the repository (`.git`, `.venv`, the
 caches) and the working files are left out. The paths in the zip start in the folder itself.
@@ -269,11 +277,11 @@ caches) and the working files are left out. The paths in the zip start in the fo
 |-----------------|----------------------------------------------------------------------------|
 | `ArchiveReport` | The folder, the zip, the files, whether it was written and its size in KB. |
 
-➡️ [README_GUIDE_ARCHIVE](https://github.com/simplibs/simplibs-guide/blob/main/docs/src/logic/README_GUIDE_ARCHIVE.md)
+➡️ [README_GUIDE_ARCHIVE_LIBRARY](https://github.com/simplibs/simplibs-guide/blob/main/docs/src/logic/README_GUIDE_ARCHIVE_LIBRARY.md)
 
 ---
 
-## 🗂️ `logic/batch/` — Make the files of a batch
+## 🗂️ `logic/pack_and_unpack_batches/` — Make the files of a batch
 
 A batch is one text in which every file starts with a line `# >>> relative/path`. Every path is checked
 before the first file is written, so one wrong path stops everything.
@@ -292,11 +300,11 @@ The other way round, a folder is packed into a batch, whole or only its Python c
 | `BatchReport`      | The folder, the files, which of them were overwritten, and whether they were written.                                             |
 | `BatchBuildReport` | The folder, the batch, the packed files, the files that were left out with the reason, whether it was written and its size in KB. |
 
-➡️ [README_GUIDE_BATCH](https://github.com/simplibs/simplibs-guide/blob/main/docs/src/logic/README_GUIDE_BATCH.md)
+➡️ [README_GUIDE_PACK_AND_UNPACK_BATCHES](https://github.com/simplibs/simplibs-guide/blob/main/docs/src/logic/README_GUIDE_PACK_AND_UNPACK_BATCHES.md)
 
 ---
 
-## 🔤 `logic/names/` — The shapes of a name
+## 🔤 `logic/derive_library_names/` — The shapes of a name
 
 One name has three shapes: the name of the folder (`simplibs-text-case`), the name that stands after the prefix
 (`text-case`) and the name of the import (`text_case`).
@@ -305,7 +313,7 @@ One name has three shapes: the name of the folder (`simplibs-text-case`), the na
 |----------------------|-------------------------------------------------------------------------------------------|
 | `derive_name_tokens` | Turns the name of a library folder into the three shapes of its name (`folder_name`).      |
 
-➡️ [README_GUIDE_NAMES](https://github.com/simplibs/simplibs-guide/blob/main/docs/src/logic/README_GUIDE_NAMES.md)
+➡️ [README_GUIDE_DERIVE_LIBRARY_NAMES](https://github.com/simplibs/simplibs-guide/blob/main/docs/src/logic/README_GUIDE_DERIVE_LIBRARY_NAMES.md)
 
 ---
 

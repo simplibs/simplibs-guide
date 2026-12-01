@@ -7,7 +7,7 @@ from types import ModuleType
 import pytest
 
 import simplibs.guide
-from simplibs.guide.logic.batch._helpers import MARKER_PATTERN
+from simplibs.guide.logic.pack_and_unpack_batches._helpers.commons import MARKER_PATTERN
 
 SCRIPTS = Path(simplibs.guide.__file__).parent / "templates" / "scripts"
 SCRIPT = SCRIPTS / "create_files.py.tmpl"
