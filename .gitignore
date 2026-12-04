@@ -9,9 +9,9 @@ venv/
 _old/
 
 # The tools of `__DOC__/_tools/` when they are copied into the root of the library (never committed): each by its whole name
-/__DOC__/_create_files.py
+/_create_files.py
 /_create_files_test.txt
-/__DOC__/_create_code_zip.py
+/_create_code_zip.py
 /_fix_line_endings.py
 /_create_batch.py
 /_create_bare_batch.py

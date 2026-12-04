@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "simplibs-guide"
-version = "0.1.0"                                 # the first release; the heading of the same version in CHANGELOG.md says the same
+version = "0.2.0"                                 # the heading of the same version in CHANGELOG.md says the same
 description = "The guides, templates and tools for building a library of the simplibs system: set up a new library and check it before the upload."
 readme = "README.md"
 license = "MIT"

@@ -8,6 +8,7 @@ How the main README of a simplibs library (`README.md` in the repository root) i
 for, and why. It is written from the eight newest READMEs (`simplibs-style` … `simplibs-extractor-python`);
 the older ones are measured against it in `AUDIT_MAIN_READMES.md`.
 The helper READMEs in `docs/` have their own guide; this one only says how the main README points to them.
+Like the other guides it is a direction and not a law: a word like *must* below means the default that has worked and the reason for it, and a good reason to do otherwise is a decision, not a mistake.
 
 ---
 
@@ -33,7 +34,7 @@ The helper READMEs in `docs/` have their own guide; this one only says how the m
 **Who wins when two sources disagree: the guide wins.** The examples in `examples/` are illustrations
 of the rules, not authorities. Where an example differs from the guide, the difference is listed in
 [The examples](#the-examples) and the guide is right. An old README that is not in `examples/` is
-never a model.
+not a model.
 
 **To write a main README** you need, besides the code of the library:
 
@@ -229,7 +230,7 @@ four to ten lines, and writes results as `# -> value`. The levels rise:
 | 4 | safety, one's own definitions, or the pipeline | safety helpers · define your own · actions and ready-made chains |
 
 *Why four:* three is thin for a library with layers, five is no longer "60 seconds". A library that
-honestly has only two ideas may have fewer levels — do not pad to reach four.
+honestly has only two ideas may have fewer levels — there is no need to pad to reach four.
 *Why every level is self-contained:* readers copy one block, not a story.
 
 ### 11. A concept section (optional)

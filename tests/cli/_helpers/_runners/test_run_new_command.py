@@ -12,7 +12,7 @@ from simplibs.guide.logic.scaffold_library import ScaffoldReport
 command_module = importlib.import_module("simplibs.guide.cli._helpers._runners.run_new_command")
 
 CREATED: ScaffoldReport = {"folders": ["docs"], "created": ["README.md", "LICENSE"], "overwritten": [], "skipped": []}
-NEXT = "Next: search the files for TODO(simplibs) and fill them in."
+NEXT = "Next: run `simplibs-guide check`; it lists every TODO(simplibs) that is still left."
 KEPT = "Files that exist were left as they are; --force overwrites them."
 
 
@@ -87,7 +87,7 @@ def test_with_a_dry_run_the_question_is_not_asked_and_nothing_is_written(tmp_pat
     assert doubles.questions == []
     assert doubles.scaffold_calls == [((tmp_path / "simplibs-demo").resolve(), False, True)]
     assert "  would create        README.md" in out
-    assert "Dry run, nothing was written: 1 file created, 0 overwritten, 0 skipped." in out
+    assert "Dry run, nothing was written: 1 file would be created, 0 would be overwritten, 0 would be skipped." in out
     assert NEXT not in out
 
 
@@ -115,6 +115,55 @@ def test_force_goes_on_to_the_writing(tmp_path: Path, doubles: Doubles) -> None:
     run_new_command(arguments_for(tmp_path / "simplibs-demo", yes=True, force=True))
 
     assert doubles.scaffold_calls == [((tmp_path / "simplibs-demo").resolve(), True, False)]
+
+
+def test_with_force_and_no_yes_the_files_that_would_be_overwritten_are_listed_before_the_question(
+    tmp_path: Path, doubles: Doubles, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = (tmp_path / "simplibs-demo").resolve()
+    doubles.report = {"folders": [], "created": [], "overwritten": ["README.md", "LICENSE"], "skipped": []}
+
+    code = run_new_command(arguments_for(tmp_path / "simplibs-demo", force=True))
+
+    out = capsys.readouterr().out.split("\n")
+    assert code == 0
+    assert doubles.questions == ["Overwrite 2 existing files?"]
+    assert doubles.scaffold_calls == [(folder, True, True), (folder, True, False)]
+    assert out.index("These existing files would be overwritten:") < out.index("  README.md") < out.index("  LICENSE")
+
+
+def test_one_file_to_overwrite_is_asked_about_in_the_singular(tmp_path: Path, doubles: Doubles) -> None:
+    doubles.report = {"folders": [], "created": [], "overwritten": ["README.md"], "skipped": []}
+
+    run_new_command(arguments_for(tmp_path / "simplibs-demo", force=True))
+
+    assert doubles.questions == ["Overwrite 1 existing file?"]
+
+
+def test_with_force_and_nothing_to_overwrite_the_usual_question_is_asked(
+    tmp_path: Path, doubles: Doubles, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_new_command(arguments_for(tmp_path / "simplibs-demo", force=True))
+
+    assert doubles.questions == ["Make the files of the library here?"]
+    assert "These existing files would be overwritten:" not in capsys.readouterr().out
+
+
+def test_an_answer_of_no_after_the_preview_writes_nothing(tmp_path: Path, doubles: Doubles) -> None:
+    doubles.report = {"folders": [], "created": [], "overwritten": ["README.md"], "skipped": []}
+    doubles.answer = False
+
+    code = run_new_command(arguments_for(tmp_path / "simplibs-demo", force=True))
+
+    assert code == 1
+    assert doubles.scaffold_calls == [((tmp_path / "simplibs-demo").resolve(), True, True)]
+
+
+def test_force_with_a_dry_run_is_only_the_preview_and_asks_nothing(tmp_path: Path, doubles: Doubles) -> None:
+    run_new_command(arguments_for(tmp_path / "simplibs-demo", dry_run=True, force=True))
+
+    assert doubles.questions == []
+    assert doubles.scaffold_calls == [((tmp_path / "simplibs-demo").resolve(), True, True)]
 
 
 def test_files_that_were_skipped_are_explained_and_force_is_named(tmp_path: Path, doubles: Doubles, capsys: pytest.CaptureFixture[str]) -> None:

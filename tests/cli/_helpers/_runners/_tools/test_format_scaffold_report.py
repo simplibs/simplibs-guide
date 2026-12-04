@@ -33,13 +33,13 @@ def test_a_dry_run_says_what_would_happen() -> None:
         "  would create        README.md",
         "  would overwrite     pyproject.toml",
         "  would skip (exists) .gitignore",
-        "Dry run, nothing was written: 2 files created, 1 overwritten, 1 skipped.",
+        "Dry run, nothing was written: 2 files would be created, 1 would be overwritten, 1 would be skipped.",
     ]
 
 
 def test_an_empty_report_has_only_the_counts() -> None:
     assert format_scaffold_report(EMPTY, dry_run=False) == ["Done: 0 files created, 0 overwritten, 0 skipped."]
-    assert format_scaffold_report(EMPTY, dry_run=True) == ["Dry run, nothing was written: 0 files created, 0 overwritten, 0 skipped."]
+    assert format_scaffold_report(EMPTY, dry_run=True) == ["Dry run, nothing was written: 0 files would be created, 0 would be overwritten, 0 would be skipped."]
 
 
 @pytest.mark.parametrize("dry_run", [False, True])
@@ -69,7 +69,7 @@ def test_one_file_is_counted_as_one_file() -> None:
 def test_one_file_is_counted_as_one_file_in_a_preview_too() -> None:
     report: ScaffoldReport = {**EMPTY, "created": ["a"]}
 
-    assert format_scaffold_report(report, dry_run=True)[-1] == "Dry run, nothing was written: 1 file created, 0 overwritten, 0 skipped."
+    assert format_scaffold_report(report, dry_run=True)[-1] == "Dry run, nothing was written: 1 file would be created, 0 would be overwritten, 0 would be skipped."
 
 
 def test_several_files_are_counted_in_the_plural() -> None:

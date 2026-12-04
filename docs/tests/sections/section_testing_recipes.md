@@ -80,7 +80,7 @@ assert isinstance(caught.value, TypeError)                  # the built-in it al
   ([Functions that refuse](../README_GUIDE_TESTS_EXCEPTION_FUNCTION.md#functions-that-refuse)).
 * **When two arguments are wrong, say which is reported first only if the code documents it.** Otherwise a test freezes an implementation detail.
 * **A raiser that has no `error_name`** is a gap in the code, not in the test: say so in the observations, and until it is fixed pin the class and the `label`.
-* **Do not guess the error of another library.** The class and the `error_name` of a dependency's refusal are taken from its code or its README. Where
+* **Better not to guess the error of another library.** The class and the `error_name` of a dependency's refusal are taken from its code or its README. Where
   they disagree (the docstring of `register_all` named `StateError`, the README and the run `AlreadyExistsError`), assert what the run shows and say so in the
   observations; where neither names it, assert the general class only.
 
@@ -481,7 +481,7 @@ In `simplibs-extractor` it checks that:
 
 * the folders are layers in a fixed order (`annotations`, `constants`, `definitions`, `registry`, `logic`, …) and a layer imports only from layers **to its left**;
 * **every file is named after the one thing it defines** (`register_profile.py` defines `register_profile`);
-* **every file ends with its design notes** (`_DESIGN_NOTES` is the last statement);
+* **every file ends with its design notes** (`_DESIGN_NOTES` is the last statement), except the definition files named in `DEFINITION_FILES`;
 * **`tests/` mirrors `src/` in both directions**: every source file has its test file, and no test file is left behind after a rename.
 
 It is the mechanical half of this guide, and **every library has it**: the general checks always, the layer check only where the folders are layers

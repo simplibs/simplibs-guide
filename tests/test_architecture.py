@@ -1,4 +1,5 @@
 import ast
+import fnmatch
 import importlib
 from pathlib import Path
 
@@ -20,6 +21,10 @@ ROOT_FILES = {"__init__.py", "__main__.py"}
 # Test files that have no source file, by design, and folders whose tests are not mirrored one to one.
 EXTRA_TEST_FILES = {"test_public_api.py", "test_architecture.py"}
 UNMIRRORED_FOLDERS = {"integration"}
+
+# Files that only define a value or compose one from ready logic (code guide 3.4) may have no `_DESIGN_NOTES`: paths relative to
+# the package, as globs (`*` may also stand for more than one folder). A file listed here that has the notes still keeps them last.
+DEFINITION_FILES: list[str] = []  # e.g. ["collections/*/direct/*.py", "collections/*/parametrized/*.py"]
 
 
 def _sources() -> list[Path]:
@@ -103,12 +108,17 @@ def test_every_file_is_named_after_the_thing_it_defines() -> None:
     assert problems == []
 
 
+def _is_a_definition_file(path: Path) -> bool:
+    return any(fnmatch.fnmatchcase(_relative(path), pattern) for pattern in DEFINITION_FILES)
+
+
 def test_every_file_ends_with_its_design_notes() -> None:
     problems = []
     for path in _sources():
         tree = _parse(path)
         if "_DESIGN_NOTES" not in _top_level_names(tree):
-            problems.append(_relative(path))
+            if not _is_a_definition_file(path):
+                problems.append(_relative(path))
         elif path.name != "__main__.py" and not (
             isinstance(tree.body[-1], ast.Assign)
             and getattr(tree.body[-1].targets[0], "id", None) == "_DESIGN_NOTES"

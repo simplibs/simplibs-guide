@@ -1,6 +1,6 @@
-# 📦 The Sets for the Three Threads
+# 📦 The Sets of the Guide
 
-The guides of `simplibs-guide` are many, and a thread needs only some of them. This folder holds three ready zips, one for each thread of a library (code, tests, documentation). You download one file, hand it to an AI assistant, and the assistant has what the thread needs and nothing else.
+The guides of `simplibs-guide` are many, and a thread needs only some of them. This folder holds four ready zips: one for each thread of a library (code, tests, documentation) and one for the review of a library that already exists. You download one file, hand it to an AI assistant, and the assistant has what the thread needs and nothing else.
 
 [▲ Back to the entrance of the guides](../README_GUIDE.md)
 
@@ -8,7 +8,7 @@ The guides of `simplibs-guide` are many, and a thread needs only some of them. T
 
 ## 🧭 Table of Contents
 
-* [The three sets](#the-three-sets)
+* [The sets](#the-sets)
 * [How to use a set](#how-to-use-a-set)
 * [What is inside](#what-is-inside)
 * [Is a set up to date?](#is-a-set-up-to-date)
@@ -17,15 +17,16 @@ The guides of `simplibs-guide` are many, and a thread needs only some of them. T
 
 ---
 
-## The three sets
+## The sets
 
 | Thread | Zip | The work | Starts with |
 |---|---|---|---|
 | **Code** | [`guide-set-code.zip`](guide-set-code.zip) | the code of a library, `src/simplibs/<IMPORT>/` | the code guide |
 | **Tests** | [`guide-set-tests.zip`](guide-set-tests.zip) | the tests of a library, `tests/` | the tests guides |
 | **Documentation and upload** | [`guide-set-docs.zip`](guide-set-docs.zip) | the README, `docs/`, the project files, the CHANGELOG and the upload | the README guides and the release guide |
+| **Review** | [`guide-set-review.zip`](guide-set-review.zip) | an existing library brought in line with the guide: the audit and the corrections | the workflow guide (the chapter on correcting an existing library) and the structure guide |
 
-A library is made in three threads, one after another ([the threads](../README_GUIDE.md#a-library-in-three-threads)). The three sets are the table of that section made into files.
+A library is made in three threads, one after another ([the threads](../README_GUIDE.md#a-library-in-three-threads)). The first three sets are the table of that section made into files; the fourth holds the whole guide for a review.
 
 [▲ Back to top](#-table-of-contents)
 
@@ -38,7 +39,7 @@ A library is made in three threads, one after another ([the threads](../README_G
 
    > We are working on the micro-library system `simplibs`. In this thread we write the tests of a library. The attached zip is the guide for this work: please read `START_HERE.md` in it first, and then the guides it names. The code of the library is attached too.
 
-3. When the thread ends, start the next one with its own set. Do not hand over all three together: each set holds only the part of the guide that its thread uses, and the assistant reads only what it is given.
+3. When the thread ends, start the next one with its own set. It is better not to hand over all three together: each set holds only the part of the guide that its thread uses, and the assistant reads only what it is given, at the cost of the thread. A review needs all of the guide, and `guide-set-review.zip` holds it.
 
 The fuller first message and the hand-over between threads are in [`collaboration/templates/`](../collaboration/templates/).
 
@@ -64,6 +65,7 @@ And each set holds the part of **its thread**:
 | **code** | `docs/code/` (the code guide, its sections and templates), and the template `__init__.py.tmpl` |
 | **tests** | `docs/tests/` (the tests guides, their sections and templates), and the templates `test_architecture.py.tmpl`, `test_public_api.py.tmpl`, `tests.yml.tmpl` and `pyproject.toml.tmpl` |
 | **docs** | `docs/readme/` (the README guides, their templates and examples), and the whole of `src/simplibs/guide/templates/files/` with `MANIFEST.toml` |
+| **review** | `docs/code/`, `docs/tests/` and `docs/readme/` with all their sections and templates, and the whole of `src/simplibs/guide/templates/`: everything that the three sets hold together |
 
 What is **not** in the sets is the code of `simplibs-guide` itself, its own `docs/src/` and its tests: the sets are the manual for making another library, not the library of the manual.
 
@@ -79,7 +81,7 @@ The text files are packed with LF line endings, so a set is the same on every ma
 
 The first lines of `START_HERE.md` in every set say the **version** of `simplibs-guide` that the set was made from and a **contents id**: twelve characters that change with every change of any file of the set, even before a version changes. A set with an older version, or an id that the author does not recognize, is older than the guide.
 
-The author does not have to compare by eye: `python docs/zips/_create_guide_sets.py --check` compares the three zips with the folders and ends with `1` when one is missing or stale.
+The author does not have to compare by eye: `python docs/zips/_create_guide_sets.py --check` compares the zips with the folders and ends with `1` when one is missing or stale.
 
 The names of the zips do not carry the version on purpose: a name that never changes keeps the links to it working, and an old zip cannot stay behind.
 
@@ -102,7 +104,7 @@ python docs/zips/_create_guide_sets.py --check     compare the zips with the fol
 * Caches (`__pycache__`), the folders `_old` and the files of the system (`.DS_Store`, `Thumbs.db`) are never packed.
 * The same files give the same zip, byte for byte: the entries are sorted, and their time, rights and compression are fixed. Git stores a zip again only when something in it really changed.
 
-**When to make the sets again:** after any change of a guide or a template that a set holds, and always before a release; then the three zips are committed with the change. The checklist of the release has the step.
+**When to make the sets again:** after any change of a guide or a template that a set holds, and always before a release; then the zips are committed with the change. The checklist of the release has the step.
 
 [▲ Back to top](#-table-of-contents)
 
@@ -110,9 +112,9 @@ python docs/zips/_create_guide_sets.py --check     compare the zips with the fol
 
 ## Why the zips are in the repository
 
-They are a part of the library: a person who writes code for a library of `simplibs` does not have to work with `simplibs-guide` at all; the three zips are the guide, ready to hand over.
+They are a part of the library: a person who writes code for a library of `simplibs` does not have to work with `simplibs-guide` at all; the zips are the guide, ready to hand over.
 
-* The `.gitignore` of the root leaves out every `*.zip`. This folder has a `.gitignore` of its own with the line `!*.zip`, so the three zips are committed and the `.gitignore` of the root stays the same as its template.
+* The `.gitignore` of the root leaves out every `*.zip`. This folder has a `.gitignore` of its own with the line `!*.zip`, so the zips are committed and the `.gitignore` of the root stays the same as its template.
 * `simplibs-guide zip` leaves out every zip, in every folder, so the sets do not travel inside the zip of the library.
 * `docs/` is not part of the wheel, so the sets do not go to PyPI.
 

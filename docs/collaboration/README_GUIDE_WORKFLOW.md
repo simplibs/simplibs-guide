@@ -1,4 +1,4 @@
-# 🧪 Guide: Workflow, how tests and code are handed over and changed
+# 🧪 Guide: Workflow, how files are handed over and changed
 
 Status: 🟡 **in use**. It is among the collaboration guides because it applies to every file the assistant hands over, not to tests alone. Written from the way the `logger` tests were delivered and from the batches of this guide.
 The agreement around the mechanics (the start of a thread, one thing at a time, the hand-over) is in [README_GUIDE_COLLABORATION](README_GUIDE_COLLABORATION.md).
@@ -46,7 +46,7 @@ A batch is a text file. Every file in it starts with a **marker line**: the char
 | Rule | Why |
 |---|---|
 | The path is **relative** and has no `..` | the script refuses anything that could write outside the project |
-| A marker at the start of a line is **always a marker** | a file's content must never contain a line that starts like one; a document that must show a marker writes it inside a sentence |
+| A marker at the start of a line is **always a marker** | a file's content must never contain a line that starts like one, because the script would split the file at it; a document that must show a marker writes it inside a sentence |
 | Blank lines around the content are stripped, the file ends with **one** newline, written as UTF-8 with LF | the same bytes on every system |
 | **A path appears once per batch** | two files with one path would silently overwrite each other |
 | A later batch may contain a path of an earlier one **only on purpose** | it replaces that file; the reply says so |
@@ -72,12 +72,12 @@ The batch also goes **the other way**: a folder can be packed into one batch, in
 | hand a folder over as one text that `create-files` makes into files again | `simplibs-guide create-batch` (or `_create_batch.py`) | `<folder name>_batch.txt` |
 | let the assistant **read** the code and nothing else | `simplibs-guide create-bare-batch` (or `_create_bare_batch.py`) | `<folder name>_bare_batch.txt`: only the `.py` files, without comment lines, docstrings and design notes |
 
-* **A bare batch is for reading only.** It is lossy on purpose, so it is never unpacked into files; use `create-batch` for that ([the note on the bare batch](../src/logic/README_GUIDE_PACK_AND_UNPACK_BATCHES.md#a-note-on-the-bare-batch)).
+* **A bare batch is for reading only.** It is lossy on purpose, so it is not meant to be unpacked into files; use `create-batch` for that ([the note on the bare batch](../src/logic/README_GUIDE_PACK_AND_UNPACK_BATCHES.md#a-note-on-the-bare-batch)).
 * **What is packed is what a zip would pack:** the same lists leave out what git leaves out. A file that is not UTF-8 text, or has a line that starts with `# >>> `, is left out and **named with its reason** ([the note on what is left out](../src/logic/README_GUIDE_PACK_AND_UNPACK_BATCHES.md#a-note-on-what-is-left-out-and-that-it-is-said)).
 * **A batch of a folder holds the whole code, so it is never committed:** `.gitignore` leaves out `/*_batch.txt` in the root, and the output goes to the **current folder**, not into the folder that is packed (`-o` says another place).
 * **`--dry-run` lists and writes nothing**, and `--max-depth N` limits how deep the files lie (`0`: the files of the folder itself).
 
-These three go, like a zip, **from the author to the assistant**. What the assistant sends back is still only the files that changed: a batch of new files or an apply script ([what a reply contains](#what-a-reply-contains)).
+These three go, like a zip, **from the author to the assistant**. What the assistant sends back is usually only the files that changed: a batch of new files or an apply script ([what a reply contains](#what-a-reply-contains)); for a larger correction of an existing library it can also be a corrected zip ([correcting an existing library](#correcting-an-existing-library-audit-package-apply)).
 
 *Why:* a zip keeps the files as they are, a batch makes a folder one text, and a bare batch leaves the assistant a good deal less to read when only the signatures and the logic matter.
 
@@ -87,7 +87,7 @@ These three go, like a zip, **from the author to the assistant**. What the assis
 
 ## The change: an apply script
 
-When a file must change, the reply is **an apply script**, not a new file. Template: [`apply.py.tmpl`](../structure/templates/scripts/apply.py.tmpl).
+When a file changes in a few places, the reply is usually **an apply script**, not a new file; a file that changes in most of its lines is the exception, below. Template: [`apply.py.tmpl`](../structure/templates/scripts/apply.py.tmpl).
 It is named `apply_<topic>_<N>.py`.
 
 ```python
@@ -118,14 +118,16 @@ EDITS = {
 A library that exists is not rebuilt, it is **corrected**, in three steps that are kept apart:
 
 1. **Audit.** The assistant reads the code, the documents and the output of `simplibs-guide check` against the guide and lists what differs, each finding with its place and the rule it breaks. It changes nothing.
-2. **Package.** The findings are grouped into **batches** by topic, and every batch is [agreed before it is made](README_GUIDE_COLLABORATION.md#a-batch-is-agreed-before-it-is-made): what it will contain, and whether anything is still needed from the author. A batch is **one apply script** for edits of existing files (all documentation), or a **batch of files** for files that are new or rewritten heavily.
-3. **Apply.** The author runs one batch at a time (`--dry-run` first) and says that it went through; then comes the next one. Every reply lists **every change**, so the author keeps the overview.
+2. **Package.** The findings are grouped into **batches** by topic, and every batch is [agreed before it is made](README_GUIDE_COLLABORATION.md#a-batch-is-agreed-before-it-is-made): what it will contain, and whether anything is still needed from the author. A batch is **one apply script** for edits of existing files (all documentation), or a **batch of files** for files that are new or rewritten heavily. When the corrections are many or spread over the library, the result can instead be **one corrected zip** (see below).
+3. **Apply.** The author runs one batch at a time (`--dry-run` first) and says that it went through; then comes the next one. Every reply lists **every change**, so the author keeps the overview. With a corrected zip the author reads the diff first and then takes the files over.
 
 *Why three steps:* an audit that corrects while it reads leaves the author with changes that nobody agreed, and a correction made before the whole list is known may have to be made again.
 
 *Why one batch at a time:* the next batch is written against the state the author really has. An apply script checks that every old text occurs exactly once, so a script written for a state that no longer exists stops and writes nothing.
 
-The audit of a library with the whole guide is the case in which [the whole guide is handed over](README_GUIDE_COLLABORATION.md#threads-of-a-new-library).
+*The corrected zip.* When many files of an existing library change, the assistant can return the library as a zip, so nothing has to be copied file by file. The zip does not come alone: the reply lists **every change** (the file, what changed, why), and a **diff against the original** lies next to it as a separate file (for example `changes.diff`, not inside the zip, so it cannot end up in the library). *Why:* a bundle on its own hides what changed, and the author should always be able to see what moved. *When not:* documentation and small edits stay an apply script and a new library stays a batch; the author can ask for either form at any time, or turn the zip down.
+
+The audit of a library with the whole guide is the case in which [the whole guide is handed over](README_GUIDE_COLLABORATION.md#threads-of-a-new-library): `guide-set-review.zip` holds it.
 
 [▲ Back to top](#-table-of-contents)
 
@@ -230,7 +232,7 @@ The reply says plainly which of these were done. **The author's run is what prov
 
 For a new library the author hands over, in one thread, only these:
 
-1. **The set of the guide for the thread:** `guide-set-code.zip`, `guide-set-tests.zip` or `guide-set-docs.zip` from [`docs/zips/`](../zips/README_ZIPS.md), each with only the part of the guide that the thread needs.
+1. **The set of the guide for the thread:** `guide-set-code.zip`, `guide-set-tests.zip` or `guide-set-docs.zip` from [`docs/zips/`](../zips/README_ZIPS.md), each with only the part of the guide that the thread needs (for an audit `guide-set-review.zip`, which holds all of it).
 2. **The filled-in brief of the thread** ([`CODE_BRIEF`](../code/templates/CODE_BRIEF.md.tmpl), [`TESTS_BRIEF`](../tests/templates/TESTS_BRIEF.md.tmpl) or [`DOCS_BRIEF`](../readme/templates/DOCS_BRIEF.md.tmpl)).
 3. **The library's code** (`src/`) and its README.
 4. **The README of any testing tool** the library's types are tested with, if it is not in the guide's catalog.

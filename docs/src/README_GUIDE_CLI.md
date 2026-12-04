@@ -144,7 +144,7 @@ simplibs-guide new [folder] [-y] [--dry-run] [--force]
 | `folder` | the folder of the library, `simplibs-<name>`; default: the current folder |
 | `-y`, `--yes` | do not ask for confirmation |
 | `--dry-run` | only list what would be made; write nothing, and ask nothing |
-| `--force` | overwrite the files that exist; without it they are skipped |
+| `--force` | overwrite every file that exists, the README, `pyproject.toml` and `CHANGELOG.md` too; without it they are skipped. Without `--yes` it first lists the files it would overwrite and asks about them |
 
 **Exit code:** `0` when the files were made (or listed); `1` when the question was answered with no, and for an
 error such as a wrong name.
@@ -165,12 +165,12 @@ Library folder: /work/simplibs-text
   would create        LICENSE
   ...
   would create        __DOC__/_tools/_create_bare_batch.py
-Dry run, nothing was written: 17 files created, 0 overwritten, 0 skipped.
+Dry run, nothing was written: 17 files would be created, 0 would be overwritten, 0 would be skipped.
 ```
 
 The same without `--dry-run` asks `Make the files of the library here? [y/N]`. After the work it prints what to do
 next: a line about the files that were skipped (when there are some and `--force` is not given) and a line that
-sends the author to search the files for the marker of the templates and fill them in.
+sends the author to `simplibs-guide check`, which lists every marker of the templates that is still left.
 
 ```text
 $ simplibs-guide new simplibs-text < /dev/null
@@ -181,8 +181,11 @@ Library folder: /work/simplibs-text
 Make the files of the library here? [y/N] Nothing was written. Use --yes to skip the question.
 ```
 
-> 💡 With `--dry-run` the last line still says `17 files created`: the counts use the same words for the preview
-> and for the real run.
+> 💡 With `--dry-run` the verbs change in the lines and in the counts (`would create`, `17 files would be created`), so a preview cannot be taken for the real run.
+
+**With `--force`** the question names the files: a preview lists those that would be overwritten, and the question counts them (`Overwrite 17 existing files?`). `--force` replaces every file that exists, in an old library too, so it is meant for a folder where that is wanted.
+
+**To restore one file** of an existing library, delete it and run `new` again without `--force`: it makes only what is missing. The same refreshes a file that is out of date (a tool of `__DOC__/_tools/`, for example): delete it first.
 
 <details>
 <summary>🔍 Under the hood</summary>
@@ -200,7 +203,16 @@ print(f"  UPPER   {tokens['UPPER']}")
 
 # 3. Ask, unless the answer is not needed: `--yes` says it, `--dry-run` writes nothing
 if not (arguments.yes or arguments.dry_run):
-    if not ask_for_confirmation("Make the files of the library here?"):
+    question = "Make the files of the library here?"
+    if arguments.force:
+        # `--force` replaces what exists, so the question names the files: a preview says which ones
+        preview = scaffold_library(root, force=True, dry_run=True)
+        count = len(preview["overwritten"])
+        if count:
+            print("These existing files would be overwritten:")
+            print(*(f"  {path}" for path in preview["overwritten"]), sep="\n")
+            question = f"Overwrite {count} existing file{'' if count == 1 else 's'}?"
+    if not ask_for_confirmation(question):
         print("Nothing was written. Use --yes to skip the question.")
         return 1
 
@@ -212,7 +224,7 @@ print(*format_scaffold_report(report, dry_run=arguments.dry_run), sep="\n")
 if report["skipped"] and not arguments.force:
     print("Files that exist were left as they are; --force overwrites them.")
 if not arguments.dry_run and (report["created"] or report["overwritten"]):
-    print("Next: search the files for TODO(simplibs) and fill them in.")
+    print("Next: run `simplibs-guide check`; it lists every TODO(simplibs) that is still left.")
 
 return 0
 ```
@@ -252,7 +264,7 @@ Found 9 problems:
   ...
 
 To check by hand:
-  [ ] The CHANGELOG section of the version has a real date and the five fixed sections.
+  [ ] The CHANGELOG section of the version has a real date; a first release also has the five fixed sections.
   ...
 ```
 
@@ -549,7 +561,7 @@ new = commands.add_parser(
 new.add_argument("folder", nargs="?", default=".", help="the folder of the library (default: the current folder)")
 new.add_argument("-y", "--yes", action="store_true", help="do not ask for confirmation")
 new.add_argument("--dry-run", action="store_true", help="only list what would be made; write nothing")
-new.add_argument("--force", action="store_true", help="overwrite the files that exist")
+new.add_argument("--force", action="store_true", help="overwrite every file that exists, README.md, pyproject.toml and CHANGELOG.md too; asks first unless --yes is given")
 new.set_defaults(handler=run_new_command)
 
 # 3. `check`: what is not ready for the upload; it changes nothing
@@ -664,7 +676,10 @@ for label, key in zip(labels, ("folders", "created", "overwritten", "skipped")):
 # 3. The counts ("1 file created", "2 files created")
 made = len(report["created"])
 files = "1 file" if made == 1 else f"{made} files"
-counts = f"{files} created, {len(report['overwritten'])} overwritten, {len(report['skipped'])} skipped"
+would = "would be " if dry_run else ""
+counts = (
+    f"{files} {would}created, {len(report['overwritten'])} {would}overwritten, {len(report['skipped'])} {would}skipped"
+)
 lines.append(("Dry run, nothing was written: " if dry_run else "Done: ") + counts + ".")
 
 return lines

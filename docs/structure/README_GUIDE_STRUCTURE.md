@@ -400,6 +400,10 @@ is, after the author has done the thinking, the block above. If the `TODO` stays
 
 The lists that stand in several places are the reason for [chapter 7](#7-the-same-fact-in-several-places).
 
+### A library that already has releases
+
+A library that had releases before it was brought into the form of this guide (the step from `0.x` to `1.0.0`, for example) writes that release like any later one: a new section above the old ones, only what changed, and the five fixed sections are not repeated. A real change in those areas is an ordinary entry: a `py.typed` marker that was not there before is *Added*, a new dependency is *Added*, a rename of a public name is *Changed*. What the library contains today is told by the main README, not by the CHANGELOG. *Why:* the CHANGELOG is the record of how the library developed, and the reader of an older version wants to know what is different; a copy of the whole state would hide that. *When not:* when no earlier version was ever public, the first public release is a first release and has the full form.
+
 ### The legend
 
 The legend at the end explains the six emoji of the headings and is **a copy**: it is the same in every library. *When not:* the older changelogs wrap its lines and some use other section names (*Package Layout*, *Quality Assurance*); they are brought in line when each is next touched.
@@ -588,7 +592,7 @@ The code is the same job in two places, written out twice on purpose, and a comm
 
 *Why two:* a script needs no installation and no command to type, so there is nothing to mistype and the least to keep in mind: open the file, run it, find the result beside it. That suits a person who does not want to use a terminal. The command is for the moment when there is a terminal and the library is installed, and for the instructions to an assistant.
 
-A library can also keep **a script of its own** beside what it makes, outside `__DOC__`. `simplibs-guide` does so in `docs/zips/`: `_create_guide_sets.py` makes the sets for the three threads ([the sets](../zips/README_ZIPS.md)). It is committed, it is one file with only the standard library, and what it makes lies next to it. It is not a tool of the generator: `simplibs-guide new` does not copy it into another library.
+A library can also keep **a script of its own** beside what it makes, outside `__DOC__`. `simplibs-guide` does so in `docs/zips/`: `_create_guide_sets.py` makes the sets of the guide ([the sets](../zips/README_ZIPS.md)). It is committed, it is one file with only the standard library, and what it makes lies next to it. It is not a tool of the generator: `simplibs-guide new` does not copy it into another library.
 
 ### The commands of `simplibs-guide`
 
@@ -664,7 +668,7 @@ Two lists, for two moments: **when the skeleton of a new library is ready** and 
 - [ ] **Nothing is left to do:** a search of the whole repository for `TODO(simplibs)` finds nothing (in PyCharm *Find in Files*, `Ctrl+Shift+F`; in a terminal `grep -rn "TODO(simplibs)" .`), and the headers of the templates are deleted ([chapter 3](#3-five-kinds-of-file)).
 - [ ] The README has **no comment** (`<!--`) and **no `<PLACEHOLDER>`** left ([4.7](#47-readmemd)); the CHANGELOG has no comment left.
 - [ ] **Every row of the table in [chapter 7](#7-the-same-fact-in-several-places) agrees:** the Python versions, the name, the version, the dependencies, the error names, the licence, the public names, the helper READMEs, the typing marker, the tests badge.
-- [ ] `CHANGELOG.md` has the section of the version with **a real date** and the five fixed sections ([4.6](#46-changelogmd)).
+- [ ] `CHANGELOG.md` has the section of the version with **a real date**; a first release also has the five fixed sections ([4.6](#46-changelogmd)).
 - [ ] The tests pass on the author's machine with the floor met (`python -m pytest --cov --cov-report=term-missing`), and the CI is green in **all** its jobs ([4.4](#44-testsyml-and-the-tests-badge)).
 - [ ] `dist/`, `build/` and `*.egg-info/` were deleted **before** the build, and the wheel contains `py.typed` (`python -m build`, then `python -m zipfile -l dist/*.whl`).
 - [ ] The repository holds only the ten items; the working files are in `__DOC__/`, or in the root under names that `.gitignore` leaves out ([chapter 6](#6-outside-the-repository)).

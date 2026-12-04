@@ -4,8 +4,9 @@ Status: ✅ **complete**. The pilot on `simplibs-extractor-css` is done (66 file
 
 How the tests of a simplibs library are laid out, which tool tests which kind of code, what a test file
 must contain, and when the tests are done. The guide describes the **ideal way for a new library and for
-the repair of an old one**; where an existing library does it differently, the guide wins and the library
-is brought in line.
+the repair of an old one**; where an existing library does it differently, the guide shows where that library
+is going. Like the other guides it is a direction and not a law: a word like *must* below means the default
+that has worked and the reason for it.
 
 ---
 
@@ -50,7 +51,7 @@ A suite written from this guide is delivered as marker batches and verified on t
 | [section_testing_tools](sections/section_testing_tools.md) | the catalog of the other testing tools: when to reach for each, one example, a link to the library's README | 🟡 |
 | [section_testing_recipes](sections/section_testing_recipes.md) | what to cover per kind of code, environment and global state, threads and async, definition folders and their summary checks, the public API test, the architecture test | 🟡 |
 | [section_testing_setup](sections/section_testing_setup.md) | `pyproject.toml` (pytest, coverage, `py.typed`), `conftest.py`, `tests.yml`, badges | 🟡 |
-| [README_GUIDE_WORKFLOW](../collaboration/README_GUIDE_WORKFLOW.md) | how tests and code are handed over and changed: marker batches, `create_files`, apply scripts | 🟡 |
+| [README_GUIDE_WORKFLOW](../collaboration/README_GUIDE_WORKFLOW.md) | how files are handed over and changed: marker batches, `create_files`, apply scripts | 🟡 |
 | [TESTS_BRIEF.md.tmpl](templates/TESTS_BRIEF.md.tmpl) | what the author hands over for a new library, and what comes back | ✅ |
 | [templates/](templates/) | `conftest` (a menu of blocks) and the brief; `test_public_api`, `test_architecture`, `tests.yml` and the `pyproject` test block are among the templates of the skeleton in [src/simplibs/guide/templates/files/](../../src/simplibs/guide/templates/files/), `create_files` in its [scripts/](../../src/simplibs/guide/templates/scripts/) and `apply` in [structure/templates/scripts/](../structure/templates/scripts/) | ✅ |
 
@@ -90,8 +91,8 @@ Rules:
 * **`tests/integration/` is the one folder the mirror does not check** (`UNMIRRORED_FOLDERS` in `test_architecture.py`). It holds what belongs to no
   single file: the summary checks of a definition folder, the argument sweep, a run through several layers.
 * **`conftest.py` lives in the root of `tests/`.** Template: [`templates/conftest.py.tmpl`](templates/conftest.py.tmpl), a **menu of blocks**: copy only the blocks the library needs.
-  A library whose tests need nothing shared has no `conftest.py`; do not create an empty one.
-* **`test_public_api.py` and `test_architecture.py` are in every library.** The architecture test's general part (names, design notes, the mirror) is always on; its layer check only where the folders are layers. Templates: [`test_public_api.py.tmpl`](../../src/simplibs/guide/templates/files/test_public_api.py.tmpl), [`test_architecture.py.tmpl`](../../src/simplibs/guide/templates/files/test_architecture.py.tmpl); the rest of the setup is in [section_testing_setup](sections/section_testing_setup.md).
+  A library whose tests need nothing shared has no `conftest.py`; there is no need to create an empty one.
+* **`test_public_api.py` and `test_architecture.py` are in every library.** The architecture test's general part (names, design notes, the mirror) is always on; its layer check only where the folders are layers. A *definition file* (a file that only assigns a value or composes one from ready logic, with its docstring as the hover) may have no design notes when its path is named in the list `DEFINITION_FILES` of the test; the list is empty in a new library, so the exception is a decision of the author. The layer check counts the imports under `TYPE_CHECKING` like any other, and the files in the root of the package are listed in `ROOT_FILES`; where the folders are not layers (or the only cycle lies in the `TYPE_CHECKING` blocks), `LAYERS` stays empty and the check is skipped with a reason. Templates: [`test_public_api.py.tmpl`](../../src/simplibs/guide/templates/files/test_public_api.py.tmpl), [`test_architecture.py.tmpl`](../../src/simplibs/guide/templates/files/test_architecture.py.tmpl); the rest of the setup is in [section_testing_setup](sections/section_testing_setup.md).
 
 [▲ Back to top](#-table-of-contents)
 
@@ -156,7 +157,7 @@ The places where the suites written so far differ, **decided once**. Every libra
 | C4 | Asserting errors | The test of the **function that builds the card** (a raiser, or a `validate_…` with its error inside) asserts the whole card once (`assert_exception_function`). **Code that calls a raiser** asserts `ParamError` (or the documented class) and **`error_name`**; the wrapped built-in and the label only where they carry information. Never the message text. A refusal produced by `@validate_call` or `@validate_dataclass` is asserted by **class only** (`ValidationError`): its card belongs to the validate library and is pinned there. | `error_name` is the only thing that proves *which* raiser fired; the card itself is already pinned in the raiser's test. |
 | C5 | Raisers | One test file per raiser, and per `validate_…` that builds its own card, in the mirrored folder (`_validations/`, in the folder of its logic or of its helper). | Keeps the mirror rule without exceptions. |
 | C6 | Coverage | 100 % of lines **and** branches, enforced (`fail_under = 100`, [Coverage](#coverage)). | A missing line is either a missing test or dead code; the build decides it. |
-| C7 | `# pragma: no cover` | **Forbidden by default.** Allowed only for code that cannot run on that CI system (a Windows-only or POSIX-only branch) or an unreachable defensive line, always with the reason on the same line. | Without a reason a pragma hides a missing test; with 3 systems in CI a platform branch is otherwise a permanent gap. |
+| C7 | `# pragma: no cover` | **Not used by default.** It fits only code that cannot run on that CI system (a Windows-only or POSIX-only branch) or an unreachable defensive line, always with the reason on the same line. | Without a reason a pragma hides a missing test; with 3 systems in CI a platform branch is otherwise a permanent gap. |
 | C8 | Threads and waits | Every wait has a timeout and is released in `finally`. | A failing test must fail, not hang the run. |
 
 [▲ Back to top](#-table-of-contents)

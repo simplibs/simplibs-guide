@@ -138,7 +138,7 @@ The recipe behind each block is in [section_testing_recipes](section_testing_rec
   Template: [`test_public_api.py.tmpl`](../../../src/simplibs/guide/templates/files/test_public_api.py.tmpl); the generator fills in `PACKAGE_NAME`, and `EXPECTED` is written by hand.
   Until it is filled in the test fails, which is the reminder.
 * **`tests/test_architecture.py`** is in **every** library. The **general part** is mandatory: files named after what they define,
-  `_DESIGN_NOTES` as the last statement, the mirror of `src/` and `tests/` in both directions. The **layer check** only where the folders are layers
+  `_DESIGN_NOTES` as the last statement (except the definition files named in `DEFINITION_FILES`, empty by default), the mirror of `src/` and `tests/` in both directions. The **layer check** only where the folders are layers
   that import from the left: fill `LAYERS`; with an empty list the test is skipped **with a reason**.
   Template: [`test_architecture.py.tmpl`](../../../src/simplibs/guide/templates/files/test_architecture.py.tmpl).
 

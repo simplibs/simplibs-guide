@@ -51,7 +51,7 @@ The levels say what a library builds on; they are a help for the map, not a rule
 
 ## A library in three threads
 
-A new library is made in **three threads, one after another**. A thread that holds code, tests and documentation at once cannot finish any of them cleanly, and a long thread gets dearer with every message ([the agreement](collaboration/README_GUIDE_COLLABORATION.md#threads-of-a-new-library)).
+A new library is made in **three threads, one after another**. A long thread gets dearer with every message, because everything in it is read again, and a thread that holds code, tests and documentation at once tends to finish none of them cleanly ([the agreement](collaboration/README_GUIDE_COLLABORATION.md#threads-of-a-new-library)). It is a recommendation: the author decides how the work is split.
 
 | Thread | The work | Attach from the guide | Brief | The thread ends with |
 |---|---|---|---|---|
@@ -59,10 +59,10 @@ A new library is made in **three threads, one after another**. A thread that hol
 | **2. Tests** | the content of `tests/` | the tests guides with their templates; the workflow and collaboration guides; the `src/` of this library | [`TESTS_BRIEF`](tests/templates/TESTS_BRIEF.md.tmpl) | a run with the coverage floor reached |
 | **3. Documentation and upload** | the README, `docs/`, the project files (`pyproject.toml`, `LICENSE`, `.gitignore`, `.gitattributes`, `tests.yml`), the CHANGELOG, a check of all the files, and the upload | the README guides with their templates; the structure guide, with the templates and `MANIFEST.toml` of `src/simplibs/guide/templates/`; the release guide; the workflow and collaboration guides | [`DOCS_BRIEF`](readme/templates/DOCS_BRIEF.md.tmpl) | the library on PyPI |
 
-**Reviewing an older library** is the case where the whole guide is handed over.
+**Reviewing an older library** is the case where the whole guide is handed over: `guide-set-review.zip` holds it ([the sets](zips/README_ZIPS.md)).
 
 Every thread opens with a [first message](collaboration/templates/FIRST_MESSAGE.md.tmpl) and ends with a [hand-over](collaboration/templates/HANDOVER.md.tmpl) for the next one.
-Attach the guide **fresh** in every thread, not an older copy, and attach only what the thread needs: a large file is read at the cost of the thread. The three sets in [`zips/`](zips/README_ZIPS.md) are made for this: one for each thread, each with only the part of the guide that the thread needs.
+Attach the guide **fresh** in every thread, not an older copy, and attach only what the thread needs: a large file is read at the cost of the thread. The sets in [`zips/`](zips/README_ZIPS.md) are made for this: one for each thread, each with only the part of the guide that the thread needs, and one with the whole guide for a review.
 
 *When not:* a very small library can go through in one thread, if the author keeps the pieces apart.
 
@@ -81,7 +81,7 @@ docs/
 ├── readme/                         the README guides: templates/, examples/
 ├── structure/                      the structure and release guides, templates/scripts/ (the apply script)
 ├── collaboration/                  workflow and collaboration, templates/
-├── zips/                           the three sets for the three threads (zips), their README and the script that makes them
+├── zips/                           the four sets of the guide (zips), their README and the script that makes them
 └── src/                            the helper READMEs of the code of this library, a mirror of src/simplibs/guide/
 ```
 

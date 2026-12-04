@@ -162,7 +162,7 @@ Consequences that matter when you write a test:
 |---|---|---|
 | **Substring accepts extra text** | A card that gained a sentence still passes a test holding the old text; a partial `error_name` passes a longer one. | Paste the whole text again whenever the raiser changes (R7); when a test must prove equality or absence, use `exact_match=True` in that one call. |
 | **`None` and `""` check nothing in the default mode** | `label=None` normalizes to `""`, and `""` is contained in every text, so the check always passes. | To assert "no label", use `exact_match=True`. |
-| **A tuple equals its joined text** | `problem=("a", "b")` and `problem="a b"` are the same to the comparison. | Do not rely on the tuple-versus-string shape being checked. |
+| **A tuple equals its joined text** | `problem=("a", "b")` and `problem="a b"` are the same to the comparison. | It is safer not to rely on the tuple-versus-string shape being checked. |
 | **`exact_match` is all or nothing** | It applies to every string field of the call; you cannot mix modes per field. | Pass each pinned field in full; fields you leave out are skipped. |
 | **`value` and `exception` are not text** | `value` is compared with `==` (NaN-safe: two NaNs are equal); `exception` with `==`, so `exception=ValueError` compares classes. | Pass the real object, not a string form of it. |
 | **`skip_locations` is a prefix check** | The real value is a superset (class, global and system blacklists are merged in). | Pass only your own entries. |

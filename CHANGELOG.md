@@ -5,6 +5,50 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-04
+
+### ✨ Added
+
+#### templates
+
+* `DEFINITION_FILES: list[str]` in `test_architecture.py` — paths relative to the package, as globs, of the files that only define a value or compose one from ready logic and may have no `_DESIGN_NOTES`; a file in the list that has notes still keeps them last
+
+#### zips
+
+* A fourth set, `guide-set-review.zip`, holds the whole guide (without `docs/src/` and `docs/zips/`) for the review of a library that already exists; the guides and `README_ZIPS.md` speak of "the sets", not of three
+
+### 🔄 Changed
+
+#### cli
+
+* `new --dry-run` says `would be created / overwritten / skipped` in the counts too, so a preview cannot be taken for the real run
+* `new --force` without `--yes` first lists the files it would overwrite and asks `Overwrite N existing files?`; the help of `--force` says that it overwrites every existing file
+* `new` points to `simplibs-guide check` after the writing, instead of telling the author to search the files for the marker of the templates
+
+#### check
+
+* The manual point about the CHANGELOG tells a first release (with the five fixed sections) from a later one
+
+#### Documentation
+
+* The guides are worded as recommendations with their reasons, not as commands: the tests guide and the main README guide say that they are a direction and not a law; "forbidden by default" for `# pragma: no cover` became "not used by default"; a few "never" and "do not" in the workflow, README, tests and zips guides were softened or got their reason; the helper README templates give the reason for "not pseudocode"
+* An assistant may return a corrected zip of an existing library, always together with the list of changes and a diff against the original; the workflow guide is described as "how files are handed over and changed"
+* The three threads of a library are a recommendation with their reason (a long thread is read again at every message); one thread is fine where the reading stays small, and the smoke tests of the code go into the hand-over for the tests
+* A library that already has releases writes its first release in the form of the guide like any later one: only what changed; the checklist asks for the five fixed sections in a first release only
+* The tests guides, the code guide (3.4) and the architecture test say how definition files are exempt from the design notes; the tests guide tells that imports under `TYPE_CHECKING` count in the layer check
+* The README of `new` describes the question with `--force`, the counts of a dry run and how to restore one file
+* The names of folders in the code guide (11.5) follow a principle instead of a rule: a name lets the reader guess what is inside, in one short word where the context says the rest and in two or three words for a kind of thing or where the context does not (`keep/`, `base_class/`, `check_library/`), in the plural for many things of one kind and in the singular for one concept; the table of folders (2.4) gains `base_class/`, `containers/`, `definitions/` and `protocols/`, the row of `types/` says that it holds classes that only stand for a type as well, and the text under the table says that `logic/` and `actions/` belong to libraries of functions
+
+### 🐛 Fixed
+
+#### templates
+
+* `.gitignore` of the guide agrees with its template: the tools copied into the root of the library are ignored as `/_create_files.py` and `/_create_code_zip.py`, not as paths in `/__DOC__/` where no such files lie; `simplibs-guide check` no longer reports the file as different from the template
+
+#### Documentation
+
+* The index says that `docs/` is part of the skeleton, as the structure guide and the manifest do
+
 ---
 
 ## [0.1.0] - 2026-12-01

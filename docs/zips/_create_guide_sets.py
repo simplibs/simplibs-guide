@@ -1,7 +1,9 @@
-"""Makes the three sets of the guide for the three threads of a library: code, tests and documentation.
+"""Makes the sets of the guide: one for each of the three threads of a library (code, tests and documentation) and one
+for the review of a library that already exists.
 
-The sets are the zips beside this script (`guide-set-code.zip`, `guide-set-tests.zip`, `guide-set-docs.zip`). Each holds only the
-part of the guide that one thread needs, so that the author hands over one file and the assistant reads nothing it has no use for.
+The sets are the zips beside this script (`guide-set-code.zip`, `guide-set-tests.zip`, `guide-set-docs.zip` and
+`guide-set-review.zip`). Each of the first three holds only the part of the guide that one thread needs, so that the author
+hands over one file and the assistant reads nothing it has no use for; the review set holds the whole guide.
 What goes into which set is the table `SETS` below, the one place to change.
 
 Where it lives: in `docs/zips/` of the library `simplibs-guide`, next to the zips it makes. It finds the root of the library from its
@@ -32,7 +34,7 @@ from pathlib import Path
 # ======================================================================================================================
 
 # Increase it when the text of `START_HERE.md` changes in a way that the contents do not show: the zips then count as stale.
-FORMAT = 1
+FORMAT = 2
 
 TEMPLATES = "src/simplibs/guide/templates"
 
@@ -76,7 +78,7 @@ SETS = {
         "read": [
             ("docs/README_GUIDE.md", "the entrance: the three threads and where to start"),
             ("docs/collaboration/README_GUIDE_COLLABORATION.md", "how the author and the assistant work together"),
-            ("docs/collaboration/README_GUIDE_WORKFLOW.md", "how tests and code are handed over and changed"),
+            ("docs/collaboration/README_GUIDE_WORKFLOW.md", "how files are handed over and changed"),
             ("docs/tests/README_GUIDE_TESTS.md", "the tests guide, with its sections"),
             ("docs/tests/README_GUIDE_TESTS_EXCEPTION_FUNCTION.md", "testing raisers and refusing functions"),
             ("docs/tests/templates/TESTS_BRIEF.md.tmpl", "the brief of this thread"),
@@ -98,6 +100,33 @@ SETS = {
             ("docs/readme/README_GUIDE_HELPER_READMES.md", "the helper READMEs"),
             ("docs/readme/templates/DOCS_BRIEF.md.tmpl", "the brief of this thread"),
             ("docs/structure/README_GUIDE_STRUCTURE.md", "the files around the code, which are copied and which filled in"),
+            ("docs/structure/README_GUIDE_RELEASE.md", "the upload to GitHub and PyPI"),
+        ],
+    },
+    "review": {
+        "title": "the set for the review of an existing library",
+        "thread": "the review of a library that already exists",
+        "about": (
+            "This set holds the whole guide, because a review (the audit of a library that already exists, and the corrections "
+            "that follow) looks at every part of it: the code, the tests, the documentation and the upload. The sets for the "
+            "three threads of a new library are smaller; this one is for work that reads everything."
+        ),
+        "paths": [
+            "docs/code",
+            "docs/tests",
+            "docs/readme",
+            TEMPLATES,
+        ],
+        "read": [
+            ("docs/README_GUIDE.md", "the entrance: the three threads and where to start"),
+            ("docs/collaboration/README_GUIDE_COLLABORATION.md", "how the author and the assistant work together"),
+            ("docs/collaboration/README_GUIDE_WORKFLOW.md", "how files are handed over and changed, and the chapter on correcting an existing library"),
+            ("docs/structure/README_GUIDE_STRUCTURE.md", "the files and folders around the code, and the names"),
+            ("docs/code/README_GUIDE_CODE.md", "the code guide, with its sections"),
+            ("docs/tests/README_GUIDE_TESTS.md", "the tests guide, with its sections"),
+            ("docs/tests/README_GUIDE_TESTS_EXCEPTION_FUNCTION.md", "testing raisers and refusing functions"),
+            ("docs/readme/README_GUIDE_MAIN_README.md", "the main README"),
+            ("docs/readme/README_GUIDE_HELPER_READMES.md", "the helper READMEs"),
             ("docs/structure/README_GUIDE_RELEASE.md", "the upload to GitHub and PyPI"),
         ],
     },
@@ -197,8 +226,11 @@ def make_start(key: str, spec: dict, version: str, ident: str, contents: dict[st
         f"Contents id: {ident}",
         "",
         "These are the guides of `simplibs-guide`, the manual for making a library of the micro-library system `simplibs`. "
-        f"This set holds what the thread for {spec['thread']} needs. The two other threads have sets of their own, "
-        "so what belongs only to them is not here.",
+        + spec.get(
+            "about",
+            f"This set holds what the thread for {spec['thread']} needs. The two other threads have sets of their own, "
+            "so what belongs only to them is not here.",
+        ),
         "",
         "## Where to start",
         "",
@@ -275,7 +307,7 @@ def size_kb(number: int) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Make the three sets of the guide, one for each thread of a library.")
+    parser = argparse.ArgumentParser(description="Make the sets of the guide: one for each thread of a library and one for a review.")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="list what would be packed, write nothing")
     mode.add_argument("--check", action="store_true", help="compare the zips with the folders; end with 1 when one is missing or stale")

@@ -2,7 +2,7 @@ from typing import Final
 
 
 MANUAL_CHECKS: Final[tuple[str, ...]] = (
-    "The CHANGELOG section of the version has a real date and the five fixed sections.",
+    "The CHANGELOG section of the version has a real date; a first release also has the five fixed sections.",
     "The tests pass here with the floor met (python -m pytest --cov --cov-report=term-missing), and the CI is green in all its jobs.",
     "dist/, build/ and *.egg-info/ were deleted before the build, and the wheel contains py.typed (python -m build, then python -m zipfile -l dist/*.whl).",
     "The rows of the table in chapter 7 of the structure guide that no check covers agree: the dependencies, the error names, the public names, the helper READMEs, the tests badge.",

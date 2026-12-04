@@ -29,7 +29,7 @@ def build_parser() -> argparse.ArgumentParser:
     new.add_argument("folder", nargs="?", default=".", help="the folder of the library (default: the current folder)")
     new.add_argument("-y", "--yes", action="store_true", help="do not ask for confirmation")
     new.add_argument("--dry-run", action="store_true", help="only list what would be made; write nothing")
-    new.add_argument("--force", action="store_true", help="overwrite the files that exist")
+    new.add_argument("--force", action="store_true", help="overwrite every file that exists, README.md, pyproject.toml and CHANGELOG.md too; asks first unless --yes is given")
     new.set_defaults(handler=run_new_command)
 
     # 3. `check`: what is not ready for the upload; it changes nothing

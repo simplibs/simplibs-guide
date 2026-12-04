@@ -87,7 +87,7 @@ This guide is about the agreement around them.
 
 ## What a reply delivers
 
-* **Only the files that changed**, not the whole project and not a zip. *Why:* the author applies files by hand, and a bundle hides what changed. A zip goes only from the author to the assistant, as a hand-over; the assistant never returns one.
+* **Usually only the files that changed**, not the whole project. *Why:* the author applies files by hand, and a bundle on its own hides what changed. *The idea behind it:* the author can always see what moved. When many files of an existing library change, a **corrected zip** is a good fit, because there is nothing to copy one by one; it goes together with the list of changes below and a diff against the original ([the correcting chapter](README_GUIDE_WORKFLOW.md#correcting-an-existing-library-audit-package-apply)), so the bundle hides nothing.
 * **A full list of all changes** (the file, what changed, why). *Why:* the author can review the work without opening every file.
 * **New and heavily rewritten files as a numbered batch, small edits as a numbered apply script.** The mechanics are in [the workflow](README_GUIDE_WORKFLOW.md#the-batch-many-files-in-one-text).
 * **Observations and deviations from the guide**, each with its reason ([what a reply contains](README_GUIDE_WORKFLOW.md#what-a-reply-contains)).
@@ -149,11 +149,13 @@ A hand-over holds:
 A new library is made in three threads, **one after another**: **code** (the content of `src/`), **tests**, and **documentation with the upload** (the README, `docs/`, the project files, the CHANGELOG, a check of all the files, and the upload at the end).
 Each gets only its own parts of the guide and a brief: [`CODE_BRIEF`](../code/templates/CODE_BRIEF.md.tmpl), [`TESTS_BRIEF`](../tests/templates/TESTS_BRIEF.md.tmpl) and [`DOCS_BRIEF`](../readme/templates/DOCS_BRIEF.md.tmpl).
 What to attach to which thread is in [the table of the guide](../README_GUIDE.md#a-library-in-three-threads). A thread opens with a [first message](templates/FIRST_MESSAGE.md.tmpl) and ends with a [hand-over](templates/HANDOVER.md.tmpl).
-Reviewing an older library is the case where the whole guide is handed over.
+Reviewing an older library is the case where the whole guide is handed over: the set `guide-set-review.zip` holds it.
 
-*Why:* one library per thread keeps the reading small, and a thread that holds code, tests and documentation at once cannot finish any of them cleanly.
+*Why:* a long thread gets dearer with every message, because everything in it is read again, and one library per thread keeps that reading small. A thread that holds code, tests and documentation at once also tends to finish none of them cleanly.
 
-*When not:* a very small library can go through in one thread, if the author keeps the pieces apart.
+*When not:* the three threads are a way to save reading, not a rule. A very small library, or work on a library that already exists (bringing an older one in line with the guide, for example), can go through in one thread when the author keeps the pieces apart; the whole guide, or the set for a review, is handed over then, and the order stays the same: code, then tests, then documentation.
+
+*Smoke tests:* when the assistant tries the code in its own sandbox while writing it, what it tried is worth keeping. It goes into the hand-over for the tests, as a short list of what was tried and what came out, so that the tests do not start from nothing. In one thread the same list is the beginning of the tests.
 
 [▲ Back to top](#-table-of-contents)
 

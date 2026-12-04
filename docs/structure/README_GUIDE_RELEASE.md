@@ -152,8 +152,8 @@ It asks for the user name (`__token__`) and the password (the token). When it en
 
 The same order, shorter. For the version `X.Y.Z`:
 
-1. **Edit:** the code, the `version` in `pyproject.toml`, and a new section `## [X.Y.Z] - YYYY-MM-DD` at the top of `CHANGELOG.md` ([4.6](README_GUIDE_STRUCTURE.md#46-changelogmd)). The checklist is ready ([chapter 8](README_GUIDE_STRUCTURE.md#8-checklists)).
-   A library that keeps **generated files** in the repository renews them in this step and commits them with the edit. `simplibs-guide` keeps the three sets of [`docs/zips/`](../zips/README_ZIPS.md): `python docs/zips/_create_guide_sets.py --check` says whether they are stale, and the script without `--check` makes them again.
+1. **Edit:** the code, the `version` in `pyproject.toml`, and a new section `## [X.Y.Z] - YYYY-MM-DD` at the top of `CHANGELOG.md` ([4.6](README_GUIDE_STRUCTURE.md#46-changelogmd)). The checklist is ready ([chapter 8](README_GUIDE_STRUCTURE.md#8-checklists)). A library that comes into the form of this guide after earlier releases writes the section like any later one: only what changed ([4.6](README_GUIDE_STRUCTURE.md#a-library-that-already-has-releases)).
+   A library that keeps **generated files** in the repository renews them in this step and commits them with the edit. `simplibs-guide` keeps the sets of [`docs/zips/`](../zips/README_ZIPS.md): `python docs/zips/_create_guide_sets.py --check` says whether they are stale, and the script without `--check` makes them again.
 2. **Commit and push:** `chore: bump to X.Y.Z` (in PyCharm: *Commit* and *Push*).
 3. **Build and check the wheel:** as in [3.3](#33-the-build).
 4. **Tag:**

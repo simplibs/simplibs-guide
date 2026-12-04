@@ -34,7 +34,16 @@ def run_new_command(
 
     # 3. Ask, unless the answer is not needed: `--yes` says it, `--dry-run` writes nothing
     if not (arguments.yes or arguments.dry_run):
-        if not ask_for_confirmation("Make the files of the library here?"):
+        question = "Make the files of the library here?"
+        if arguments.force:
+            # `--force` replaces what exists, so the question names the files: a preview says which ones
+            preview = scaffold_library(root, force=True, dry_run=True)
+            count = len(preview["overwritten"])
+            if count:
+                print("These existing files would be overwritten:")
+                print(*(f"  {path}" for path in preview["overwritten"]), sep="\n")
+                question = f"Overwrite {count} existing file{'' if count == 1 else 's'}?"
+        if not ask_for_confirmation(question):
             print("Nothing was written. Use --yes to skip the question.")
             return 1
 
@@ -46,7 +55,7 @@ def run_new_command(
     if report["skipped"] and not arguments.force:
         print("Files that exist were left as they are; --force overwrites them.")
     if not arguments.dry_run and (report["created"] or report["overwritten"]):
-        print("Next: search the files for TODO(simplibs) and fill them in.")
+        print("Next: run `simplibs-guide check`; it lists every TODO(simplibs) that is still left.")
 
     return 0
 
@@ -61,4 +70,9 @@ noticed before any question; the question comes next, so nothing is written on a
 ## No Logic of Its Own
 It calls `derive_name_tokens` to show the names and `scaffold_library` to do the work. Which files exist and what is
 in them is decided in `logic/scaffold_library`.
+
+## The Question with `--force`
+`--force` replaces every file that exists, in an old library too (README, pyproject, CHANGELOG come back as in the
+templates). So without `--yes` a preview (`dry_run=True`, nothing written) lists the files that would be overwritten, and
+the question counts them. When nothing would be overwritten, the question is the usual one.
 """

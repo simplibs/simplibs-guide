@@ -218,11 +218,15 @@ text/
 
 | Folder                   | What lives there                                                                                    |
 |:-------------------------|:----------------------------------------------------------------------------------------------------|
-| `logic/`                 | The functions, grouped by domain. A domain folder is named after what its logic does: a verb with its object (`check_library/`, `keep/`, `clean/`). |
+| `logic/`                 | The functions, grouped by domain. A domain folder is named by its topic, in one short word where the context is clear, or by what the logic does where it is not (`keep/`, `clean/`, `check_library/`; 11.5). |
 | `actions/`               | The `Action` wrappers of those functions, with the same domain folders.                             |
 | `rules/`                 | `Rule` classes (in domain libraries).                                                               |
+| `base_class/`            | The base class of a hierarchy of the library (`Rule`, `Action`, `StyleDefiner`), with its own `_helpers/` and `_validations/`. |
+| `containers/`            | Classes that hold or combine other objects of the library (`AllOf` and `Not` in `rules`, `Document` and `Table` in `markdown`). |
+| `definitions/`           | Records and named definitions that the library works with (`Entry`, `FileReport`, `LoggerLevel`). |
+| `protocols/`             | `Protocol` classes that say what a part of the library expects (`SimpleExceptionProtocol`). |
 | `annotations/`           | Validated types built with `Annotated`, one per file.                                               |
-| `types/`                 | Shapes of data (typed dictionaries) that appear in the signatures of the library (below).          |
+| `types/`                 | Types of the library's own that appear in its signatures: typed dictionaries and classes that only stand for a type (`SentinelType`) (below).          |
 | `presets/`, `constants/` | Ready values.                                                                                       |
 | `testing/`               | Assertion tools for testing code built on the library.                                              |
 | `exceptions/`            | The library's own exception classes, one per file (`GuideError` in `simplibs-guide`).               |
@@ -246,6 +250,8 @@ lets out, and a type that appears in a public signature is public even if nobody
 (the return type of a public function). A folder of its kind is made even for one file: a single public type lies in
 `types/` and a single public constant in `constants/` (`Finding` and `MANUAL_CHECKS` in `check_library/`), so every kind is
 found in the same place and nothing moves when a second one comes.
+
+The table lists the kinds that occur in several libraries, and a kind that appears in several of them gets its row here. `logic/` and `actions/` belong to libraries of functions (`text`, `file`, `path`); libraries of classes (`regex`, `markdown`, `style`, `logger`) keep their domain folders in the root of the package and name them by the same principle (11.5).
 
 **A folder is its main logic plus its helpers.** The main logic lies loose in the folder, and everything
 that serves it lies in underscore folders of the kinds above. When the main logic comes as a family (the
@@ -564,6 +570,10 @@ files, and that text belongs in the library README.
 *When not:* the same question decides for every kind of file. A constant, an annotation of a domain library
 (`RecursionDepth` carries a decision) and a preset get notes when they have something to explain that their
 docstring does not (`CLEANUP_WHITESPACE` explains how it is meant to be used); a plain composition goes without.
+
+A **parametrized** one is the same: a function whose only job is to compose a value from ready logic (`dict_length(exact)` returns `Annotated[dict, has_length(exact)]`) is a definition file, and its docstring is the hover.
+
+*The architecture test knows them.* `tests/test_architecture.py` asks for the notes in every file, except in the files named in its list `DEFINITION_FILES`: paths relative to the package, written as globs (for example `collections/*/direct/*.py`). The list is empty in a new library, so the exception is a decision of the author, written in one place. A file in the list that does have notes still keeps them as the last statement.
 
 A **type** (a typed dictionary that carries data between functions, such as `Finding` or `ArchiveReport`) is a
 definition file as well. The class has a docstring with a `Keys:` list, which is its hover. It gets notes by the
@@ -1853,18 +1863,32 @@ it matter more than the count of words.
 
 ### 11.5 Names of folders
 
-**The name of a folder answers the question that is asked at its level.** At the top of a library the question
-is *what is this part?*, and a short noun is the answer: `cli/`, `exceptions/`, `logic/`, `templates/`. Inside
-`logic/` the question is *what does this logic do?*, so a domain folder is named by what it does, a verb with its
-object: `check_library/`, `archive_library/`, `load_manifest/`, `derive_library_names/`. Below that, the path
-already carries the description, so the names of inner folders and files may be shorter.
+**A name of a folder should let the reader guess what is inside without opening it.** Folders ask for it in two ways,
+and most of the time the library already does half of the work. At the top of a library the answer to *what is this
+part?* is a short noun: `cli/`, `exceptions/`, `logic/`, `templates/`.
 
-*Why:* a name that is a noun and a verb at once (`check`, `archive`, `scaffold`) makes the reader decide how to
-read it, and a bare noun (`manifest`, `names`) does not say what the logic does. A verb with an object is read
-the same way every time, and `logic/` reads like a table of contents.
+*A folder of a domain* (a topic of the library: `colors/`, `prompts/`, `keep/`, `inspection/`) is named by that topic.
+Where the subject of the library is clear, one short word is enough: in `text` the folders `keep/`, `clean/` and
+`remove/` need no object, and neither do `read/`, `write/` and `render/` in `extractor`. Where the context does not
+say what the logic does, two or three words do: a verb with its object (`check_library/`, `archive_library/`,
+`derive_library_names/`). Below that, the path already carries the description, so the names of inner folders and files
+may be shorter.
 
-*When not:* a folder of one narrow verb in a domain library (`keep/`, `clean/`, `remove/` in `text`) is already
-clear in its context, and the object may stay out of the name.
+*A folder of a kind* (a sort of thing that the library holds, not a topic) is named by the kind, in as many words as it
+takes to say which one: `base_class/`, not `base/`; `file_rules/`, not `rules/`, where `rules/` is already taken for the
+`Rule` classes. The kinds that this guide defines (`actions/`, `rules/`, `annotations/`, `exceptions/`, `presets/`) are
+clear from their definition, and the same kind keeps the same name in every library (the table in 2.4).
+
+*Number.* A folder that holds many things of one kind is in the plural (`validators/`, `presets/`); a folder that holds one
+concept with its parts is in the singular (`base_class/`, `compiler/`, `plugin/`).
+
+*Why:* a name that has to be opened to be understood costs a click every time, and a long name where the context is clear
+costs a little on every line. So the context decides: the more the library already says, the shorter the name; where the
+name has to carry the meaning alone, it says it in words. A name that is a noun and a verb at once (`check`, `archive`)
+makes the reader decide how to read it. `base` is a name that nobody can guess, `base_class` says what is inside.
+
+*When not:* a word that is well known in the field of the library is clearer than a long description (`registry/`,
+`handlers/`).
 
 ### 11.6 Checklist
 
@@ -1873,7 +1897,7 @@ Look at whether:
 * [ ] The call reads like a sentence; a beginner would not be lost.
 * [ ] The case follows the kind; a leading underscore means the thing stays inside its parent folder (2.5).
 * [ ] The prefix says what the function does.
-* [ ] A domain folder in `logic/` is named by what its logic does (a verb with its object).
+* [ ] The name of a folder lets the reader guess what is inside: one short word where the context says the rest, two or three words for a kind of thing or where the context does not.
 
 ---
 
@@ -2011,7 +2035,7 @@ Look at whether:
 **Notes and names**
 * [ ] The notes describe the current state and were rewritten together with the code.
 * [ ] The call reads like a sentence.
-* [ ] A domain folder in `logic/` is named by what its logic does.
+* [ ] The name of a folder lets the reader guess what is inside (11.5).
 
 ### 14.2 Templates
 

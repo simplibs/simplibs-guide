@@ -31,7 +31,10 @@ def format_scaffold_report(
     # 3. The counts ("1 file created", "2 files created")
     made = len(report["created"])
     files = "1 file" if made == 1 else f"{made} files"
-    counts = f"{files} created, {len(report['overwritten'])} overwritten, {len(report['skipped'])} skipped"
+    would = "would be " if dry_run else ""
+    counts = (
+        f"{files} {would}created, {len(report['overwritten'])} {would}overwritten, {len(report['skipped'])} {would}skipped"
+    )
     lines.append(("Dry run, nothing was written: " if dry_run else "Done: ") + counts + ".")
 
     return lines
@@ -42,5 +45,6 @@ _DESIGN_NOTES = """
 
 ## Purpose
 The report has the same four lists with and without `--dry-run`; only the verbs change ("created" and "would
-create"), so the preview reads like the real run.
+create", "2 files created" and "2 files would be created"), so the preview
+reads like the real run.
 """

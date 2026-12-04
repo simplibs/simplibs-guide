@@ -28,3 +28,7 @@ def test_the_points_the_checklist_keeps_for_a_person_are_there() -> None:
     assert "py.typed" in joined
     assert "secret" in joined
     assert "CI is green" in joined
+
+
+def test_the_point_about_the_changelog_tells_a_first_release_from_a_later_one() -> None:
+    assert "a first release also has the five fixed sections" in MANUAL_CHECKS[0]

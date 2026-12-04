@@ -188,7 +188,7 @@ command prints it, and a caller who wants it takes it from `simplibs.guide.logic
 
 | # | The point |
 |---|---|
-| 1 | the CHANGELOG section of the version has a real date and the five fixed sections |
+| 1 | the CHANGELOG section of the version has a real date; a first release also has the five fixed sections |
 | 2 | the tests pass with the floor met, and the CI is green in all its jobs |
 | 3 | `dist/`, `build/` and `*.egg-info/` were deleted before the build, and the wheel contains `py.typed` |
 | 4 | the rows of the table of facts that no check covers agree: the dependencies, the error names, the public names, the helper READMEs, the tests badge |
@@ -200,7 +200,7 @@ command prints it, and a caller who wants it takes it from `simplibs.guide.logic
 
 ```python
 MANUAL_CHECKS: Final[tuple[str, ...]] = (
-    "The CHANGELOG section of the version has a real date and the five fixed sections.",
+    "The CHANGELOG section of the version has a real date; a first release also has the five fixed sections.",
     "The tests pass here with the floor met (python -m pytest --cov --cov-report=term-missing), and the CI is green in all its jobs.",
     "dist/, build/ and *.egg-info/ were deleted before the build, and the wheel contains py.typed (python -m build, then python -m zipfile -l dist/*.whl).",
     "The rows of the table in chapter 7 of the structure guide that no check covers agree: the dependencies, the error names, the public names, the helper READMEs, the tests badge.",
