@@ -333,7 +333,7 @@ a library uses **one** of them throughout. The default is the first.
   folder contains.
 * A description is one sentence with a full stop; the parameters follow in parentheses, required ones
   first, defaults written as `flags=0`, keyword-only ones introduced by `keyword-only:`.
-* The link appears **once**, below the table.
+* The link appears **once**, below the table. A folder whose elements each have a helper README (several folders such as `core/`, `exceptions/`, `modes/`) has **one link per helper**, each in its own paragraph with a blank line between them: two trailing spaces for a line break are lost in editors, and a single newline is no break on GitHub or PyPI.
 * A **large family** (about fifteen names or more: thirty constants, thirteen profiles) is shown as its **groups with their counts**
   (*thirty constants in six groups*) and the complete table stays in the helper README. The main README is a map; it is not
   made longer by a list that the helper README already has in full.

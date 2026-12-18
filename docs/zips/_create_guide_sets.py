@@ -1,9 +1,10 @@
 """Makes the sets of the guide: one for each of the three threads of a library (code, tests and documentation) and one
-for the review of a library that already exists.
+for the whole guide, which any work that reads everything uses (the review of a library that already exists, among others).
 
 The sets are the zips beside this script (`guide-set-code.zip`, `guide-set-tests.zip`, `guide-set-docs.zip` and
-`guide-set-review.zip`). Each of the first three holds only the part of the guide that one thread needs, so that the author
-hands over one file and the assistant reads nothing it has no use for; the review set holds the whole guide.
+`guide-set-all.zip`). Each of the first three holds only the part of the guide that one thread needs, so that the author
+hands over one file and the assistant reads nothing it has no use for; the set `all` holds the whole guide, the templates and the documentation of
+the tool, but not the code of `src/`.
 What goes into which set is the table `SETS` below, the one place to change.
 
 Where it lives: in `docs/zips/` of the library `simplibs-guide`, next to the zips it makes. It finds the root of the library from its
@@ -103,18 +104,21 @@ SETS = {
             ("docs/structure/README_GUIDE_RELEASE.md", "the upload to GitHub and PyPI"),
         ],
     },
-    "review": {
-        "title": "the set for the review of an existing library",
-        "thread": "the review of a library that already exists",
+    "all": {
+        "title": "the set of the whole guide",
+        "thread": "any work that reads the whole guide: the review of a library that already exists, an audit, a question across the chapters",
         "about": (
-            "This set holds the whole guide, because a review (the audit of a library that already exists, and the corrections "
-            "that follow) looks at every part of it: the code, the tests, the documentation and the upload. The sets for the "
-            "three threads of a new library are smaller; this one is for work that reads everything."
+            "This set holds the whole guide: every guide, every template and the documentation of the tool, without the code of "
+            "`src/`. It is for work that reads everything, such as the audit of a library that already exists and the corrections "
+            "that follow, or a question that crosses the chapters. The sets for the three threads of a new library are smaller; "
+            "use one of them when the work belongs to one thread."
         ),
         "paths": [
             "docs/code",
             "docs/tests",
             "docs/readme",
+            "docs/src",
+            "docs/zips/README_ZIPS.md",
             TEMPLATES,
         ],
         "read": [

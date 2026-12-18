@@ -1,0 +1,200 @@
+import argparse
+import shutil
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parent
+
+# Run this script in the folder that holds the files it changes.
+# Order: 1. moves, 2. new files, 3. deletes, 4. edits, 5. empty folders are removed.
+# Everything is checked first; when anything does not fit, nothing is written.
+
+# Files to move: old path -> new path. EDITS and SECTIONS use the NEW path of a moved file.
+RENAMES: dict[str, str] = {
+    "old/path/file.py": "new/path/file.py",
+}
+
+# New files: path -> text. A new file written here is for the case when it has to arrive together with the moves and
+# the edits in one step; a larger body of new code is still sent as a batch. The files are written with `\n`.
+NEW_FILES: dict[str, str] = {}
+
+# Files to delete (a missing file counts as already deleted).
+DELETES: list[str] = []
+
+# Folders to remove when they are empty after the moves and deletes (their `__pycache__` goes with them).
+CLEAN_DIRS: list[str] = []
+
+# For every file (relative to this script): a list of (old text, new text). Each old text must occur exactly once.
+# One place, one edit: several new lines under one anchor are ONE edit, because two edits that start from the same old
+# text would apply again on a second run. The script refuses such a pair.
+EDITS: dict[str, list[tuple[str, str]]] = {
+    "new/path/file.py": [
+        ("old text, exactly as it is now", "new text"),
+    ],
+}
+
+# For every file, optionally: sections to replace as a whole, (heading line, new section text).
+# A section runs from its heading to the next line that is exactly `---`.
+SECTIONS: dict[str, list[tuple[str, str]]] = {}
+
+
+def fit(text: str, eol: str) -> str:
+    """Write a text with the line endings of the file it is searched in."""
+    return text.replace("\r\n", "\n").replace("\n", eol)
+
+
+def edit(text: str, old: str, new: str, where: str, problems: list[str]) -> tuple[str, str]:
+    """Return the new text and a status: 'done', 'skipped' (already applied) or 'failed' (the miss goes to `problems`)."""
+    found = text.count(old)
+
+    if new and new in text:
+        if old in new or found == 0:
+            return text, "skipped"
+        problems.append(f"{where}: both the old and the new text are in the file: {old[:60]!r}")
+        return text, "failed"
+
+    if found == 1:
+        return text.replace(old, new), "done"
+
+    problems.append(f"{where}: expected the old text exactly once, found {found}x: {old[:60]!r}")
+    return text, "failed"
+
+
+def replace_section(text: str, heading: str, new_body: str, eol: str, where: str, problems: list[str]) -> tuple[str, str]:
+    if text.count(heading) != 1:
+        problems.append(f"{where}: expected exactly one heading {heading[:60]!r}, found {text.count(heading)}")
+        return text, "failed"
+    start = text.index(heading)
+    end = text.find(f"{eol}---{eol}", start)
+    if end == -1:
+        problems.append(f"{where}: no `---` line after {heading[:60]!r}")
+        return text, "failed"
+    if text[start:end] == new_body:
+        return text, "skipped"
+    return text[:start] + new_body + text[end:], "done"
+
+
+def remove_empty_folder(folder: Path) -> str:
+    """Remove a folder with its `__pycache__` folders when nothing else is in it; say what happened."""
+    if not folder.exists():
+        return "already gone"
+    for cache in sorted(folder.rglob("__pycache__"), reverse=True):
+        shutil.rmtree(cache, ignore_errors=True)
+    for sub in sorted((p for p in folder.rglob("*") if p.is_dir()), reverse=True):
+        if not any(sub.iterdir()):
+            sub.rmdir()
+    if any(folder.iterdir()):
+        return "NOT removed: it still holds " + ", ".join(sorted(p.name for p in folder.iterdir()))
+    folder.rmdir()
+    return "removed"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Apply the moves, new files, deletes and edits listed at the top of this script.")
+    parser.add_argument("--dry-run", action="store_true", help="report what would happen, write nothing")
+    arguments = parser.parse_args()
+
+    problems: list[str] = []
+    lines: list[str] = []
+    results: dict[Path, str] = {}
+
+    # 1. Moves: planned first, so that the edits know where to read a moved file from.
+    planned_moves: list[tuple[Path, Path]] = []
+    read_from: dict[str, Path] = {}
+    moved = already_moved = 0
+    for old_name, new_name in RENAMES.items():
+        old, new = ROOT / old_name, ROOT / new_name
+        if old.exists() and not new.exists():
+            planned_moves.append((old, new))
+            read_from[new_name] = old
+            moved += 1
+        elif new.exists() and not old.exists():
+            already_moved += 1
+        elif old.exists() and new.exists():
+            problems.append(f"{old_name} and {new_name}: both exist, cannot move")
+        else:
+            problems.append(f"{old_name} and {new_name}: neither exists")
+    lines.append(f"moves: {moved} to do, {already_moved} already moved")
+
+    # 2. New files
+    planned_new: list[tuple[Path, str]] = []
+    for name, text in NEW_FILES.items():
+        path = ROOT / name
+        if name in RENAMES.values():
+            problems.append(f"{name}: is a new file and also the target of a move")
+        elif path.exists():
+            if path.read_bytes().decode("utf-8").replace("\r\n", "\n") != text:
+                problems.append(f"{name}: exists with another text, cannot create")
+            else:
+                lines.append(f"{name}: already created")
+        else:
+            planned_new.append((path, text))
+            lines.append(f"{name}: will be created")
+
+    # 3. Deletes
+    planned_deletes = [ROOT / name for name in DELETES if (ROOT / name).exists()]
+    lines.append(f"deletes: {len(planned_deletes)} to do, {len(DELETES) - len(planned_deletes)} already gone")
+
+    # 4. Edits and sections: every file is checked before any is written.
+    for name in [*EDITS, *(name for name in SECTIONS if name not in EDITS)]:
+        path = ROOT / name
+        if name in DELETES:
+            problems.append(f"{name}: is edited and also deleted")
+            continue
+        source = read_from.get(name, path)
+        if not source.exists():
+            problems.append(f"{name}: the file does not exist")
+            continue
+
+        original = source.read_bytes().decode("utf-8")
+        eol = "\r\n" if "\r\n" in original else "\n"
+        text, counts = original, {"done": 0, "skipped": 0, "failed": 0}
+
+        olds = [fit(old, eol) for old, _ in EDITS.get(name, [])]
+        for old in sorted({old for old in olds if olds.count(old) > 1}):
+            problems.append(f"{name}: two edits start from the same old text, make them one edit: {old[:60]!r}")
+
+        for old, new in EDITS.get(name, []):
+            text, status = edit(text, fit(old, eol), fit(new, eol), name, problems)
+            counts[status] += 1
+        for heading, body in SECTIONS.get(name, []):
+            text, status = replace_section(text, fit(heading, eol), fit(body, eol), eol, name, problems)
+            counts[status] += 1
+
+        lines.append(f"{name}: {counts['done']} done, {counts['skipped']} already applied")
+        if text != original:
+            results[path] = text
+
+    # Nothing is written while anything is wrong.
+    if problems:
+        print("Nothing was written. Problems:")
+        for problem in problems:
+            print(f"  - {problem}")
+        return 1
+
+    print("\n".join(lines))
+    if arguments.dry_run:
+        print("\nDry run, nothing written.")
+        return 0
+
+    for old, new in planned_moves:
+        new.parent.mkdir(parents=True, exist_ok=True)
+        old.rename(new)
+    print(f"Moved: {len(planned_moves)} files")
+    for path, text in planned_new:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(text.encode("utf-8"))
+        print(f"Created: {path.relative_to(ROOT)}")
+    for path in planned_deletes:
+        path.unlink()
+        print(f"Deleted: {path.relative_to(ROOT)}")
+    for path, text in results.items():
+        path.write_bytes(text.encode("utf-8"))
+        print(f"Patched: {path.relative_to(ROOT)}")
+    for name in CLEAN_DIRS:
+        print(f"Folder {name}: {remove_empty_folder(ROOT / name)}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

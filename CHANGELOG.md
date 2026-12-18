@@ -5,6 +5,43 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-19
+
+### ✨ Added
+
+#### templates
+* `apply_with_moves.py.tmpl` (in `docs/structure/templates/scripts/`): an apply script that also moves files, creates new ones, deletes files and removes empty folders (`RENAMES`, `NEW_FILES`, `DELETES`, `CLEAN_DIRS`), with `SECTIONS`; everything is checked first, nothing is written when anything does not fit, a second run writes nothing
+* `ALLOWED_UPWARD_IMPORTS` in `test_architecture.py.tmpl`: a circle of imports that cannot be cut may let one file import from a higher layer, with a reason; a line that no import uses any more fails the test
+* `SETTINGS_MODULES` in `test_architecture.py.tmpl`: a settings module that defines several names on purpose is excused from "named after what it defines"
+* Six tests of rules that a script can measure in `test_architecture.py.tmpl`: an `__init__.py` in every folder with sources, a complete registry in every `__init__.py`, `-> NoReturn` on every `raise_…`, no one-element tuple in `problem`, `context` and `how_to_fix`, step numbers in comments that never go down, and the use of an underscore name only from the folder that holds it and from below
+* A commented extra `testing` in `pyproject.toml.tmpl`, for libraries with a `testing` sub-package
+
+#### zips
+* The set `guide-set-all.zip` replaces `guide-set-review.zip`: the whole guide, all templates and the documentation of the tool (`docs/src/`, `README_ZIPS.md`), without the code of `src/`; it is no longer tied to a review
+
+### 🔄 Changed
+
+#### Documentation
+* Code guide 7.4 and the section on validations: the condition stands in the caller (one condition with a `raise_…`, several conditions as one chain with a `validate_…` for each), and a `validate_…` may also stand alone; a recommendation, and the example is a real pair of this library
+* Code guide 2.5: code reaches up and never down into private folders; a folder with an underscore holds only what stays in its parent; a table of who uses what; the folder `shared_api/` as the one exception
+* Code guide 7.5 to 7.8: the types of the card fields, `message` and `context`, a string is one line and a tuple is several, the forms of `exception=`, `error_name` as a code of a category for a shared validation, and a new item in the checklist
+* New chapter 4.5 on circles of imports (structure, a mark on the class, `TYPE_CHECKING`, a local import with a comment and a **Local Import** note) and the trap of a file named like its function
+* The form of delivery is the author's choice (a script, a batch, a zip of the changed files, a complete zip); only the list of every change in the reply is required (collaboration, workflow, code 13.3 and the templates `FIRST_MESSAGE` and `HANDOFF`)
+* The names of helper READMEs no longer repeat the name of the library (`README_REMOVE.md`); older libraries keep theirs, one link per helper README in the main README, and an example in the guide is a real README
+* Rules for the examples in a README: *Under the hood* is compared and never run, a block with `def test_` runs under pytest, results are generated and not copied by hand
+* Tests guide: new rules C9 to C12 (a test does not record a broken contract, the worst order for threads, a renamed validator keeps its test, tests of protocol files), the first tests to fill in after `new`, the extra `testing`
+* Workflow: the rule "one place, one edit" for apply scripts, moving and deleting files, and the steps of trying a script before it is handed over
+* Classes and docstrings: a mixin exported from the root is an external element, a family of libraries may have its own conventions, dunder methods of a public class may have `Raises`
+* Folders: a public `tools/` in the root is as vague as `utils/`; working notes belong outside the package; a re-export is not a file; no `return` after a `raise_…`; fail fast; the tables of a registry need not be aligned
+* The README of the guide says it plainly: a departure from the guide is the author's call, and the check only points it out
+
+#### check
+* The pattern of `placeholder-left` knows the names that Python prints in angle brackets (`<string>`, `<module>`, `<frozen runpy>` and others), so a CHANGELOG may quote a traceback
+
+#### templates
+* `raiser.py.tmpl` follows the new recommendation about where the condition stands
+* `test_architecture.py.tmpl` tells the layer test that every import counts, also one inside a function and one under `TYPE_CHECKING`
+
 ## [0.2.0] - 2026-12-04
 
 ### ✨ Added

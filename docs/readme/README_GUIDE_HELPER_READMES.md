@@ -38,6 +38,8 @@ that the reader can still find their way, and that the crossing is a decision, n
 the accidents of its time; the guide is the attempt to keep what is good in them. If the example is better, that is a sign
 the guide should change — say so.
 
+An example in the guide is a **real README of a real library**, copied after the checks of that library have passed, not a text written for the guide (a text written for a guide drifts from the code it describes). `EXAMPLE_SINGLE_EXCEPTION_RAISE_LOCATION_OFFSET.md` is the exception: it was written for the guide and has drifted from the real decorator, so it is to be replaced by the README that `simplibs-exception` ships for it.
+
 **To write a helper README** you need the code of the domain, this guide, and the template that fits:
 
 | You are writing | Take |
@@ -76,14 +78,14 @@ describes the areas of the library, and each area getting its own page.
 
 ```
 src/simplibs/path/                       docs/
-├── actions/                             ├── README_PATH_ACTIONS.md
-├── annotations/                         ├── README_PATH_ANNOTATIONS.md
+├── actions/                             ├── README_ACTIONS.md
+├── annotations/                         ├── README_ANNOTATIONS.md
 ├── logic/                               ├── logic/
-│   ├── checks/                          │   ├── README_PATH_CHECKS.md
-│   ├── ensure/                          │   ├── README_PATH_ENSURE.md
-│   ├── scanners/                        │   ├── README_PATH_SCANNERS.md
-│   └── transformers/                    │   └── README_PATH_TRANSFORMERS.md
-└── rules/                               └── README_PATH_RULES.md
+│   ├── checks/                          │   ├── README_CHECKS.md
+│   ├── ensure/                          │   ├── README_ENSURE.md
+│   ├── scanners/                        │   ├── README_SCANNERS.md
+│   └── transformers/                    │   └── README_TRANSFORMERS.md
+└── rules/                               └── README_RULES.md
 ```
 
 *Where things live:* the domains tied closely to the earlier libraries (`actions/`, `annotations/`, `rules/`, `presets/`) are in the
@@ -92,7 +94,7 @@ root of `docs/`; the library's **own** logic is in `docs/logic/`, as it is in th
 The library of the guides is the one exception: its `docs/` also holds the guides, so the helper READMEs of its code lie one level lower, in `docs/src/` (and `docs/src/logic/` for `logic/`).
 
 *A sub-folder of a domain* (`logic/templates/` beside the other folders of `logic/`) is the first situation of the table below: it has
-its own README, `README_<LIB>_TEMPLATES.md`, and the README stands in the folder of its parent (`docs/logic/`), not in a folder of its
+its own README, `README_TEMPLATES.md`, and the README stands in the folder of its parent (`docs/logic/`), not in a folder of its
 own. The main README gives the sub-folder a section of its own, `` ## 🧾 `logic/templates/` — … ``, after the section of its parent.
 
 ### Four situations
@@ -101,24 +103,33 @@ The mirror is a starting point; these are the cases seen so far and what suited 
 
 | Situation in the code | What the documentation does | Seen in |
 |---|---|---|
-| A folder with its own elements | **one README with contents and cards** | `logic/remove` → `README_TEXT_REMOVE` |
+| A folder with its own elements | **one README with contents and cards** | `logic/remove` → `README_REMOVE` |
 | A folder that only groups (`logic/`) or is private (`_commons/`, `_helpers/`, `_validations/`, `_constants/`, `_types/`, `_tools/`, and every folder inside them) | **no README of its own** | `logic/`, `_common/` |
 | Several tiny folders of one kind | **one README** for the group, a table of the members | the six `*_errors/` folders → `README_EXCEPTIONS` |
 | A folder of independent, distinctive elements | **a README per element** ([single](#the-readme-of-a-single-element)); optionally an [overview](#the-overview-readme) | `validators/`, `exception/tools/` |
 
 A **class** is a unit of its own when it is large (`SimpleLogger`, `StyleDefiner`): it gets a README with contents and cards,
-one card per method or group of methods, named after the class (`README_LOGGER_SIMPLELOGGER`).
+one card per method or group of methods, named after the class (`README_SIMPLELOGGER`).
 
 ### Names
 
-* **File:** `README_<LIB>_<DOMAIN>.md`, upper case, the library's short name first (`README_TEXT_REMOVE.md`,
-  `README_PATH_ENSURE.md`). A single element is named after the element (`README_EXCEPTION_RAISE_LOCATION_OFFSET.md`).
-  The main README is the one exception and is just `README.md`.
+* **File:** `README_<DOMAIN>.md`, upper case, **without the name of the library**: `README_REMOVE.md`, `README_ENSURE.md`,
+  `README_SIMPLELOGGER.md`. A single element is named after the element (`README_RAISE_LOCATION_OFFSET.md`).
+  The main README is the one exception and is just `README.md`. Without the prefix the one word carries the whole meaning,
+  so it helps when it names the **element** and not a role (`README_ASSERT_EXCEPTION_CLASS` says more out of context than
+  `README_CLASS`); a long chain of words is not a goal, and it is decided case by case.
 * **First line:** `` # <emoji> `<lib>/<folder>` — <Short title> `` (`` # 🎁 `style/presets` — Ready-Made Styles ``); a single element
   uses its path, `` # 🧩 `exception/tools/raise_location_offset` ``.
 
-*Why the library in the name:* when a README is opened out of context — from a search, a tab, a link — it should say by itself
-which library and which part it belongs to. The same goes for the file name in a list of open files.
+*Why no library in the name:* file names are read all the time (the file tree, the tabs, the list of open files), and a long
+technical prefix on every file takes the air out of a folder. The library is already named three times without it: by
+the folder the file lies in, by the first line of the README and by the URL. The first line keeps answering what a README
+opened out of context has to say, which library and which part.
+
+*Older libraries* keep the names they have (`README_TEXT_REMOVE.md`) until someone touches their documentation. A mass
+rename would break the links in READMEs that are already published, because PyPI freezes the README at the release.
+`simplibs-guide check` looks that the links resolve and not at the form of the name, so both forms pass. The files in
+`examples/` are real READMEs of their time and keep the names they had.
 
 ---
 
@@ -374,7 +385,7 @@ with its list and links.
 * **`---`** between the major parts, and before each card's `Back to top`: a line is a visual anchor too.
 * **`[▲ Back to top](#-table-of-contents)`** at the end of every card; the anchor comes from `## 🧭 Table of Contents`.
 * **The link back to the main README**: under the contents and at the end ([above](#section-by-section)).
-* **Links between helper READMEs** are **relative** (`README_TEXT_ANNOTATIONS.md#pattern`, `../README_PATH_RULES.md#hassuffix`),
+* **Links between helper READMEs** are **relative** (`README_ANNOTATIONS.md#pattern`, `../README_RULES.md#hassuffix`),
   because the helper READMEs live on GitHub only; links to other libraries are their PyPI address.
 * **Headings in a card** are `` ### `name` ``: backticks, no emoji. A heading in words (`### Errors of this package`) is fine for a part that is not an element.
 * **Tables** have a header, are aligned if that costs nothing, and say the same thing in every row.
@@ -435,6 +446,18 @@ is right the first time, because each page is written once, from what already ex
 | The *Under the hood* blocks | the sources: every line has to be found there, once the spaces are normalized |
 | The About block of the main README | the template |
 
+**What a check of the examples has to know**, so that the script of every author means the same thing:
+
+* A block under a heading *Under the hood*, and a block that follows a line `**Under the hood:**`, is a **copy of the source**: it is compared
+  with the source line by line and is **never run** (it holds decorators and imports of its own file).
+* A `python` block that contains `def test_` is **a test**, not a snippet: it is a complete file (imports, the class or function under test, the test)
+  and is run by **pytest** as a file of its own. The `text` block that follows it (the console output) is **taken from that run** (`pytest -v`,
+  without the percent column) and not written by hand, because a hand-written output drifts.
+* `# -> value` is compared with the real result, and `# -> raises: …` requires that the statement raises.
+* The volatile parts of a README (code copies, results, signatures) are best **generated**: the script cuts a function or a class out of the source
+  without its docstring, takes the real signature and the real output of a run, and fails when an example does not pass. The author writes the
+  prose and never copies a result by hand. A tool for this is not part of `simplibs-guide` yet.
+
 An example that uses a library which is not installed where the README is written is run **later, with the real library, before
 the upload** — a stand-in only proves that the example is written consistently. The links are the first that `simplibs-guide check` follows (the check `link-broken`), and the other
 checks are planned. Until they exist, the author of the README does them with a script of their own and
@@ -456,7 +479,7 @@ lists the result ([the brief](templates/DOCS_BRIEF.md.tmpl), *What comes back*).
 
 ## Checklist
 
-- [ ] The file name is `README_<LIB>_<DOMAIN>.md`; the first line names the library and the folder.
+- [ ] The file name is `README_<DOMAIN>.md`, without the library, and names the element; the first line names the library and the folder.
 - [ ] The README stands where the code stands (the mirror), and every element of the folder has a card, a row, or its own README.
 - [ ] The introduction says what the folder is, in one sentence, and shows the import.
 - [ ] A "which for what" table, if there are several similar elements.

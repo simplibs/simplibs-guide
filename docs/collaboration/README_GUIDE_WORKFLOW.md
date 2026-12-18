@@ -77,7 +77,7 @@ The batch also goes **the other way**: a folder can be packed into one batch, in
 * **A batch of a folder holds the whole code, so it is never committed:** `.gitignore` leaves out `/*_batch.txt` in the root, and the output goes to the **current folder**, not into the folder that is packed (`-o` says another place).
 * **`--dry-run` lists and writes nothing**, and `--max-depth N` limits how deep the files lie (`0`: the files of the folder itself).
 
-These three go, like a zip, **from the author to the assistant**. What the assistant sends back is usually only the files that changed: a batch of new files or an apply script ([what a reply contains](#what-a-reply-contains)); for a larger correction of an existing library it can also be a corrected zip ([correcting an existing library](#correcting-an-existing-library-audit-package-apply)).
+These three go, like a zip, **from the author to the assistant**. What the assistant sends back is in the form the author chooses: a batch of new files, an apply script ([what a reply contains](#what-a-reply-contains)), a zip of the changed files, or a complete zip ([correcting an existing library](#correcting-an-existing-library-audit-package-apply)). Every form comes with the list of all changes in the reply.
 
 *Why:* a zip keeps the files as they are, a batch makes a folder one text, and a bare batch leaves the assistant a good deal less to read when only the signatures and the logic matter.
 
@@ -103,11 +103,24 @@ EDITS = {
   A text that is neither the old nor the new one is still an error. (A deletion cannot be recognised as done, because there is no new text to find.)
 * **All files are checked before any is written**, so a failing script leaves everything as it was, and `--dry-run` prints what would happen and writes nothing.
 * **Line endings are kept** (LF or CRLF): only the replaced text changes.
-* **A whole new file** is not a patch; it goes in a batch.
+* **One place, one edit.** Several new lines under one anchor are written as **one** edit. Two edits that start from the same old text would apply again on a second run and double the lines; the template refuses such a pair before anything is written.
+* **A whole new file** is not a patch; it goes in a batch (the second template below is the exception).
 * **To replace a whole section** of a Markdown file, `SECTIONS` uses the heading and the next `---` line as its limits.
 * **Scripts are numbered** (`apply_tests_4.py`) and run in order; the reply says in which order.
 
 *When not:* a file that changes in most of its lines is clearer as a whole file in a batch, **on purpose**: the reply says that it replaces the file.
+
+### When files also move or go
+
+A change that moves folders, deletes files and creates a few new ones as well as editing is done in **one step** with the second template, [`apply_with_moves.py.tmpl`](../structure/templates/scripts/apply_with_moves.py.tmpl). It holds the same
+`EDITS` and `SECTIONS`, and the blocks `RENAMES`, `NEW_FILES`, `DELETES` and `CLEAN_DIRS`. The same rules hold: everything is checked first and nothing is written when anything does not fit, and the second run writes nothing. The order is
+moves, new files, deletes, edits, empty folders (with their `__pycache__`). An edit of a moved file is written under the **new** path and read from the old one. The script also refuses a new file that is the target of a move, and an edited file that is also deleted.
+It is a recommendation for the day it saves the author three separate steps; the default stays: new code in a batch, small edits in a script. New files made by the script have `\n` line endings; `_fix_line_endings.py` of the release guide makes them match the project.
+
+### Before the script is handed over
+
+When the assistant has the library (a zip), it is tried on a clean copy before it goes out: `--dry-run` (every edit found exactly once); the real run; a **second run that writes nothing** (everything is "already applied");
+`python -m compileall`; a check that every relative import points at a file that exists; and, where it is possible, a short run of the changed behaviour, best as a **comparison of the old and the new state**. The last step found in practice what reading did not (a race on the first creation, a keyword used as a name). When the assistant has no library, the reply says that the script was not tried.
 
 [▲ Back to top](#-table-of-contents)
 
@@ -125,9 +138,9 @@ A library that exists is not rebuilt, it is **corrected**, in three steps that a
 
 *Why one batch at a time:* the next batch is written against the state the author really has. An apply script checks that every old text occurs exactly once, so a script written for a state that no longer exists stops and writes nothing.
 
-*The corrected zip.* When many files of an existing library change, the assistant can return the library as a zip, so nothing has to be copied file by file. The zip does not come alone: the reply lists **every change** (the file, what changed, why), and a **diff against the original** lies next to it as a separate file (for example `changes.diff`, not inside the zip, so it cannot end up in the library). *Why:* a bundle on its own hides what changed, and the author should always be able to see what moved. *When not:* documentation and small edits stay an apply script and a new library stays a batch; the author can ask for either form at any time, or turn the zip down.
+*The zip.* When many files of an existing library change, the assistant can return the library as a zip, so nothing has to be copied file by file: a zip of **only the changed files**, or a **complete zip** of the folder, as the author prefers. The zip does not come alone: the reply lists **every change** (the file, what changed, why). A diff against the original (for example `changes.diff`, as a separate file and not inside the zip, so that it cannot end up in the library) is a possible addition when the author wants to read the changes in that form, not a condition. *Why:* a bundle on its own hides what changed, so the list in the reply is what makes it safe; the author should always be able to see what moved. *When not:* the author can ask for any other form at any time, or turn the zip down; a new library stays a batch.
 
-The audit of a library with the whole guide is the case in which [the whole guide is handed over](README_GUIDE_COLLABORATION.md#threads-of-a-new-library): `guide-set-review.zip` holds it.
+The audit of a library with the whole guide is the case in which [the whole guide is handed over](README_GUIDE_COLLABORATION.md#threads-of-a-new-library): `guide-set-all.zip` holds it.
 
 [▲ Back to top](#-table-of-contents)
 
@@ -232,7 +245,7 @@ The reply says plainly which of these were done. **The author's run is what prov
 
 For a new library the author hands over, in one thread, only these:
 
-1. **The set of the guide for the thread:** `guide-set-code.zip`, `guide-set-tests.zip` or `guide-set-docs.zip` from [`docs/zips/`](../zips/README_ZIPS.md), each with only the part of the guide that the thread needs (for an audit `guide-set-review.zip`, which holds all of it).
+1. **The set of the guide for the thread:** `guide-set-code.zip`, `guide-set-tests.zip` or `guide-set-docs.zip` from [`docs/zips/`](../zips/README_ZIPS.md), each with only the part of the guide that the thread needs (for an audit, or any work that reads everything, `guide-set-all.zip`, which holds all of it).
 2. **The filled-in brief of the thread** ([`CODE_BRIEF`](../code/templates/CODE_BRIEF.md.tmpl), [`TESTS_BRIEF`](../tests/templates/TESTS_BRIEF.md.tmpl) or [`DOCS_BRIEF`](../readme/templates/DOCS_BRIEF.md.tmpl)).
 3. **The library's code** (`src/`) and its README.
 4. **The README of any testing tool** the library's types are tested with, if it is not in the guide's catalog.

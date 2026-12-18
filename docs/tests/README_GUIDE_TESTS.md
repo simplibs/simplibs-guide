@@ -102,8 +102,7 @@ Rules:
 
 * **Every code file** that holds logic or a value: constants, patterns, helpers, classes, public functions,
   actions, rules.
-* **Every validation raiser** (`raise_*_error.py`), and every `validate_…` that builds its own error card (one condition, one
-  error: code guide 7.4), gets **its own test file**, written with
+* **Every validation raiser** (`raise_*_error.py`), and every `validate_…` that builds its own error card (code guide 7.4), gets **its own test file**, written with
   [`assert_exception_function`](README_GUIDE_TESTS_EXCEPTION_FUNCTION.md). Four libraries (`text`, `path`, `file`, `extractor`)
   already do it this way, one file per raiser in the mirrored folder of the raiser (`_validations/`, in the folder of its logic or of its helper).
   *Why:* the mirror rule stays without exceptions, and a missing raiser test is visible in the tree.
@@ -159,6 +158,10 @@ The places where the suites written so far differ, **decided once**. Every libra
 | C6 | Coverage | 100 % of lines **and** branches, enforced (`fail_under = 100`, [Coverage](#coverage)). | A missing line is either a missing test or dead code; the build decides it. |
 | C7 | `# pragma: no cover` | **Not used by default.** It fits only code that cannot run on that CI system (a Windows-only or POSIX-only branch) or an unreachable defensive line, always with the reason on the same line. | Without a reason a pragma hides a missing test; with 3 systems in CI a platform branch is otherwise a permanent gap. |
 | C8 | Threads and waits | Every wait has a timeout and is released in `finally`. | A failing test must fail, not hang the run. |
+| C9 | The contract of a parameter | A test never records a **break** of the contract of a parameter as the expected behaviour (a result shorter than `min_length` "without an error", a silent fallback to `None`). First the code is put right, then the test. | A test that fixes a fault in place makes the fault permanent. |
+| C10 | Concurrency | A test of a state shared by threads (a shared context manager) uses the **worst order** (not the LIFO one), and does not repeat the lucky order many times. | The lucky order passes by chance; the unlucky one shows the real fault. |
+| C11 | A renamed validator | When a validator is renamed because its meaning changed (`is_float` → `is_numeric`), its mirrored test is **renamed**, not deleted and written anew. | The mirror and the history of the test stay. |
+| C12 | Protocols | A file of `typing.Protocol` classes has a test: a real class is accepted by the `runtime_checkable` protocol, an object without the required attributes is refused, and the annotated members agree with the class (`issubclass` cannot be used for a protocol with data members, so the check goes through the MRO or through `isinstance` of an instance). | A protocol that no longer matches its class is a quiet risk. |
 
 [▲ Back to top](#-table-of-contents)
 

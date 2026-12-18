@@ -24,9 +24,9 @@ The guides of `simplibs-guide` are many, and a thread needs only some of them. T
 | **Code** | [`guide-set-code.zip`](guide-set-code.zip) | the code of a library, `src/simplibs/<IMPORT>/` | the code guide |
 | **Tests** | [`guide-set-tests.zip`](guide-set-tests.zip) | the tests of a library, `tests/` | the tests guides |
 | **Documentation and upload** | [`guide-set-docs.zip`](guide-set-docs.zip) | the README, `docs/`, the project files, the CHANGELOG and the upload | the README guides and the release guide |
-| **Review** | [`guide-set-review.zip`](guide-set-review.zip) | an existing library brought in line with the guide: the audit and the corrections | the workflow guide (the chapter on correcting an existing library) and the structure guide |
+| **All** | [`guide-set-all.zip`](guide-set-all.zip) | everything that reads the whole guide: an existing library brought in line with it (the audit and the corrections), or a question across the chapters; it also holds the templates and the documentation of the tool, but not the code of `src/` | the workflow guide (the chapter on correcting an existing library) and the structure guide |
 
-A library is made in three threads, one after another ([the threads](../README_GUIDE.md#a-library-in-three-threads)). The first three sets are the table of that section made into files; the fourth holds the whole guide for a review.
+A library is made in three threads, one after another ([the threads](../README_GUIDE.md#a-library-in-three-threads)). The first three sets are the table of that section made into files; the fourth holds the whole guide, for any work that reads everything.
 
 [▲ Back to top](#-table-of-contents)
 
@@ -39,7 +39,7 @@ A library is made in three threads, one after another ([the threads](../README_G
 
    > We are working on the micro-library system `simplibs`. In this thread we write the tests of a library. The attached zip is the guide for this work: please read `START_HERE.md` in it first, and then the guides it names. The code of the library is attached too.
 
-3. When the thread ends, start the next one with its own set. It is better not to hand over all three together: each set holds only the part of the guide that its thread uses, and the assistant reads only what it is given, at the cost of the thread. A review needs all of the guide, and `guide-set-review.zip` holds it.
+3. When the thread ends, start the next one with its own set. It is better not to hand over all three together: each set holds only the part of the guide that its thread uses, and the assistant reads only what it is given, at the cost of the thread. Work that needs all of the guide (a review, an audit, a question across the chapters) takes `guide-set-all.zip`, which holds it.
 
 The fuller first message and the hand-over between threads are in [`collaboration/templates/`](../collaboration/templates/).
 

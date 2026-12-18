@@ -304,6 +304,8 @@ The shared folder is `commons`, in the plural, as the kinds are named (`_constan
 underscore is again a matter of reach: in `pack_and_unpack_batches/_helpers/` it is `commons/` without one, because
 `create_batch.py`, which lies above `_helpers/`, calls `pack_batch` in it.
 
+**What is not in the package, and what is not a file.** Working notes (a file such as `!!!!!`) belong outside the package, for example into `docs/`; what lies in the package is shipped. A re-export from another library is done in the `__init__.py` by an import from its public path, not by a file that only forwards a name: such a file breaks the rule "file = what it defines", has no notes and is a reason to ask whether it is needed.
+
 ### 2.5 Underscore means: does not leave the parent folder
 
 A leading underscore is a mark of **reach**. It is used the same way on files and on folders, at every level
@@ -317,6 +319,33 @@ of the tree:
 An underscore is therefore relative to the parent and can differ along one path: `_helpers/` has one (it
 serves its domain), the family `checks/` inside it has none (`check_library.py`, above `_helpers/`, uses it),
 and `_constants/` inside the family has one again (only the checks next to it use it).
+
+**Code reaches up, never down.** A file imports from the private folders of its own folder and of the folders above
+it; the IDE accepts that. It does not import from a private folder nested in another branch, for example
+`from .metadata._validations import …` written in a file of the root: the IDE marks it, and the tree says the same,
+because that folder is private to `metadata/`. When a file of the root needs what `metadata/_validations/` also
+serves, the thing is **shared**, and a shared thing lives at the **highest level where it is used** (here a
+`_validations/` in the root, and the nested code reaches up to it). Two sibling folders that need one helper (`set/`
+and `dict/` sharing `max_attempts`) share it one level up, in their parent, with an underscore.
+
+| Used by | Lives in | Mark |
+|:--|:--|:--|
+| only the files of its folder and below | that folder | underscore |
+| the files of two sibling folders | their parent | underscore |
+| something outside the parent folder | a folder with an ordinary name; the file that leaves it has none | none |
+
+A folder with an underscore holds only what stays in its parent. What is used more widely lives in a folder with an
+ordinary name that says what it holds (`tools/`, `property_builders/`), not in a vague `_helpers/`; inside it a file
+that does not leave the folder has an underscore and a file that leaves it has none. A file exported from a folder
+with an underscore is therefore a sign that the folder or the file lies in the wrong place.
+
+This is the picture the guide aims at, not a law: a library that departs from it for a reason of its own (a case that
+nobody foresaw) is the author's call, and a check only points the departure out.
+
+**The one exception is `shared_api/`.** When other libraries of the same family need the same private elements, the
+root holds a folder `shared_api/` whose `__init__.py` only re-exports them and has an `__all__` of its own. The
+root `__init__.py` does not propagate it, so it is reachable only on request, for that one purpose
+(`from simplibs.<IMPORT>.shared_api import …`).
 
 A name without an underscore is not by that fact public. `checks/` still lies in `_helpers/` and never
 leaves the library; what leaves the library is told by the folders of the root and by the `__init__.py`
@@ -720,7 +749,32 @@ renamed without touching the code that uses it. What is not in the face is not m
 *When not:* where going through the folder would make a circle (the `__init__.py` imports the very file
 that imports from it), import from the file.
 
-### 4.5 Checklist
+### 4.5 When two files need each other
+
+A circle of imports (A needs B, B needs A) is most often a sign that a third thing is missing. The cures, in the
+order the guide prefers them:
+
+1. **Cut the circle by structure.** The part both need moves to a file that lies lower, and both import it. With
+   files as small as these, this is usually enough.
+2. **A mark on the class instead of an import.** When the import is there only to ask "is this one of ours?", the
+   class carries a marker (`__core_class__`) and a property of the metaclass reads it (`inner.is_core_class`), so
+   nothing is imported.
+3. **`TYPE_CHECKING` for annotations.** A circle that exists only in type hints is imported under
+   `if TYPE_CHECKING:` (anchor `# Annotations`) and costs nothing at run time.
+4. **A local import, as the last resort.** The import stands inside the function, at its beginning, with a comment
+   that names the circle (`# Local import: breaks the circle registry -> randomizers -> registry`), and the notes of
+   the file have a section **Local Import** with the reason. The layer test lists it as an allowed exception, with
+   the same reason (see the tests guide).
+
+*Why:* a local import hides a circle instead of removing it, so it is allowed only where the circle is real and the
+reason is written down.
+
+*A trap:* when a file has the name of the function it defines (`tools/raise_location_offset.py`) and the
+`__init__.py` imports the function, the name `raise_location_offset` in the package is the **function**, and
+`import pkg.tools.raise_location_offset` no longer gives the module. A test that patches or reloads the module goes
+through `sys.modules["pkg.tools.raise_location_offset"]`.
+
+### 4.6 Checklist
 
 Look at whether:
 
@@ -729,6 +783,7 @@ Look at whether:
 * [ ] `# Outers` has more than one dot, `# Inners` exactly one; what exists only for type analysis stands
   under `# Annotations`.
 * [ ] What a folder exports is imported through the folder; an internal file it does not export, from the file.
+* [ ] A circle of imports is cut by structure, a mark or `TYPE_CHECKING`; a local import has a comment naming the circle and a **Local Import** section in the notes.
 
 ---
 
@@ -776,6 +831,8 @@ pull in different directions, so the docstring depends on who reads it.
 | Content  | a short description, `Args`, `Returns`                  | the first sentence says everything; then `Args`, `Returns`, `Raises`, `Example` where it helps |
 | Length   | as short as the contract allows                         | as long as it is useful to the user                                                            |
 | `Raises` | not listed                                              | only errors specific to the course of the code                                                 |
+
+A class exported from the root (for example a mixin that the user puts into their own declarative class) is **external**: its hover shows what it brings, what it requires and what to take care of; its dunder methods stay internal. A dunder method of a **public** class that the user triggers by syntax (`registry[...]`, `del registry[...]`) may have `Raises`, because the user meets those errors.
 
 The sections follow the Google style: `Args:`, `Returns:`, `Raises:` and `Yields:`, with `Example:` where it
 helps. The definition files of validated types (3.4) add two sections of their own, `Init Params:` and
@@ -1052,6 +1109,8 @@ Look at whether:
 
 ### 6.1 The class is a shop window
 
+A family of libraries may have conventions of its own for its building blocks (the mixins of `base`); they are described in the documentation of that library and take precedence. Where they are not described, ask instead of reading them from the neighbouring files.
+
 **A class file keeps the constructor, the interface and the methods of one expression or a few lines. A longer
 method becomes a plain function in a `_methods/` folder, and the method in the class only calls it, passing the
 state in as arguments.**
@@ -1251,23 +1310,26 @@ a sentence, so one line in the code says what happens: `raise_duplicate_paramete
 As everywhere, a file has an underscore when only the files of its folder use it (2.5):
 `_raise_check_ignore_invalid_error.py`.
 
-**A validation with one condition and one error is one file.** The `validate_…` function holds the condition
-and builds the card itself. A `validate_…` that only checks and then calls a `raise_…` that nobody else uses is
-one function cut in two: the only difference between the halves is that one has the condition and the other
-raises, so the second file adds a jump and a name and saves nothing.
+**One condition, one error: the condition stays in the caller.** `if not matches:` and under it
+`raise_batch_empty_error()`. The reader sees what is checked without opening a file, and the card
+(a dozen lines of `ParamError(...)`) is kept out of the code.
 
-A `raise_…` gets a file of its own when it pays for it:
+**Several conditions: one chain, and `validate_…` under it.** The conditions are written as one condition (the
+fast path, 7.2); when it fails, `validate_…` calls follow, each holding one of the conditions of the chain, and the
+first that finds the fault raises. The condition lives twice on purpose: in the chain for the reader, and in each
+`validate_…` for the exact message.
 
-* **It has no condition of its own.** The caller decides when to raise (after a `try`, in a state), and the
-  error has to be written once.
-* **One validation has several branches.** Each ends in another error, or all of them share one card with a
-  different `problem`. A separate raiser keeps the validation short, and each condition stands out.
-* **Several callers raise the same error.**
+**A `validate_…` may also stand alone**, without a chain in the caller, as usual. This is a recommendation, not a rule:
+the code that describes itself better wins.
 
-*Why:* the message of an error is written in **one place**, and the code that detects the problem stays clean.
-A raiser pays for its file by taking noise or repetition out of the code; a raiser used once under a one-line
-condition does neither. Full examples, with the three cases side by side, are in
-[section_code_validation_exceptions](sections/section_code_validation_exceptions.md#when-a-validation-is-one-file-and-when-two).
+After a call of a `raise_…` **no `return` follows**: `NoReturn` already ends the flow, and a branch behind it is dead code to be deleted.
+
+A `raise_…` is a file of its own with no condition inside. It is shared when several callers or several branches
+raise the same card, and it is used once when only the caller's condition has to stay on view.
+
+*Why:* the message of an error is written in **one place**, the condition stays in sight, and the code that detects
+the problem stays clean. Full examples are in
+[section_code_validation_exceptions](sections/section_code_validation_exceptions.md#where-the-condition-stands).
 
 *When not:* a validator that many callers share (`validate_param_is_integer`) is not split either: it is one
 validation and builds its card inside.
@@ -1284,9 +1346,10 @@ in simplibs code the **fullest sensible form** is the norm:
 | `label`      | what was checked                                 |
 | `value`      | the value that failed                            |
 | `expected`   | what was expected                                |
-| `problem`    | what is wrong                                    |
-| `how_to_fix` | steps that help                                  |
-| `exception`  | a class (or a caught error) added to the parents |
+| `problem`    | what is wrong: a string, or a tuple for several lines |
+| `how_to_fix` | steps that help: a string, or a tuple            |
+| `exception`  | a class, a caught error, or a tuple of them, added to the parents |
+| `message`, `context` | a free-text line, and extra data when it helps |
 
 *Why:* an error that explains and advises saves the one who reads it a search of the code. The details of the
 fields and of the card are in
@@ -1302,6 +1365,8 @@ less code to write. `exception=ValueError` (or `TypeError`) is added to the pare
 still works. The price is that a single library cannot be caught on its own, which was accepted; the way out is
 a class of the library's own, passed as `exception=`. The categories are in the
 [section](sections/section_code_validation_exceptions.md#which-exception).
+
+*The exception library itself* cannot raise its own cards (a circular import), so it has internal errors of its own with a plain message; the rest of the rules stays. A library of level 00 with a class of its own keeps the field types of that class (`GuideError.how_to_fix` is always a tuple of steps).
 
 *When not:* a library that stands before `exception` (level 00, such as `simplibs-guide`, which has no dependencies at all) defines its own base error with a plain-text message (in `simplibs-guide` it is `GuideError`). The rest of the rules stays: a `validate_…` or `raise_…` in `_validations/`, and a message that says what happened and what to do next. *Why:* a tool that sets the other libraries up cannot depend on them.
 
@@ -1331,10 +1396,11 @@ Look at whether:
 * [ ] Fast code uses the chain of conditions; the rest uses `@validate_call`.
 * [ ] A repeated check is skipped with `_validate_call=False`.
 * [ ] Each error is raised by a `raise_…` or `validate_…` function in `_validations/`, one per file.
-* [ ] A validation with one condition and one error is a single file; a separate `raise_…` exists only when it
-  has no condition of its own, or serves several branches or callers.
+* [ ] One condition: it stands in the caller, with a `raise_…` under it; several conditions: one chain with `validate_…`
+  under it (a recommendation; a `validate_…` may also stand alone).
 * [ ] The error card has the fullest sensible form and an exception from `simplibs-exception`.
 * [ ] `error_name` is a code (`UPPER_SNAKE_CASE`) and the keyword arguments of the call have no spaces around `=`.
+* [ ] The class named in `Raises:` is the class the code really raises, and a one-line `problem` is a string, not a tuple.
 
 ---
 
@@ -1768,7 +1834,7 @@ Look at whether:
 ## 10. `_DESIGN_NOTES`
 
 The notes are a cover letter to the code. They hold what a reader would otherwise have to guess: why it is
-built this way, what was rejected, how it relates to its neighbours. They describe the code **as it is** (3.5).
+built this way, what was rejected, how it relates to its neighbours. They describe the code **as it is** (3.5). They are written for the author of the future and for whoever reads the code, not for the user of the library.
 
 ### 10.1 The shape
 
@@ -1799,7 +1865,10 @@ A list of what the notes can hold. None of it is required, and each one is used 
 | Relationship to Siblings, Integration | how it fits its neighbours                                 | anywhere                 |
 | Order, Scope Boundary, Logging        | the details that decide behaviour                          | as needed                |
 | What It Refuses                       | the cases the code does not handle, on purpose             | validators               |
+| Local Import                          | the circle a local import breaks, and why no other cure fits | files with a local import |
 | Findings from tests                   | what the tests showed, and why the code is the way it is   | any, added later         |
+
+The tables of the registry need not be aligned by spaces: a long name does not ask for the other rows to be reformatted.
 
 A step-by-step explanation of an orchestrator or a class also belongs here. It is what would otherwise be
 comments inside the code, and the code stays quiet.
@@ -1873,6 +1942,8 @@ Where the subject of the library is clear, one short word is enough: in `text` t
 say what the logic does, two or three words do: a verb with its object (`check_library/`, `archive_library/`,
 `derive_library_names/`). Below that, the path already carries the description, so the names of inner folders and files
 may be shorter.
+
+*A vague folder.* A **public** folder `tools/`, `utils/`, `common/` or `base/` in the root says nothing about its content and invites everything; it is named by what it holds (`property_builders/`, `automate_creators/`). Only a private `_tools/` (small steps of logic shared by siblings) is a kind of folder. A domain folder of a library of classes lies in the root; a folder that serves one domain only lies inside it. `shared_api/` (2.5) is the fixed exception.
 
 *A folder of a kind* (a sort of thing that the library holds, not a topic) is named by the kind, in as many words as it
 takes to say which one: `base_class/`, not `base/`; `file_rules/`, not `rules/`, where `rules/` is already taken for the
@@ -1975,7 +2046,7 @@ sides. It is a working agreement and, like the rest, a direction and not a law.
   ([the mechanics](../collaboration/README_GUIDE_WORKFLOW.md)).
 * **The notes**, written or rewritten together with the code (3.5).
 * **No `TODO` comments** in code. Remarks about tests or documentation go into the chat, as text.
-* **A full list of changes**, and not a bundle of the whole project: by default only the files that changed.
+* **A full list of changes** in every form of delivery (a script, a batch, a zip of the changed files or a complete zip); the form is the author's choice.
 * **Small edits and documentation** as one `apply_*.py` script: each searched text matches exactly once,
   nothing is written unless everything matches, files already changed are skipped, and `--dry-run` shows what
   would happen. The template is [`apply.py.tmpl`](../structure/templates/scripts/apply.py.tmpl).
@@ -2025,7 +2096,7 @@ Look at whether:
 
 **Validation and errors**
 * [ ] Entrances are validated, internal code is not; a repeated check is skipped with `_validate_call=False`.
-* [ ] Each error has its `raise_…` or `validate_…` in `_validations/`, with the fullest sensible card; a validation with one condition and one error is a single file.
+* [ ] Each error has its `raise_…` or `validate_…` in `_validations/`, with the fullest sensible card; the condition stands in the caller when it is a single one (7.4).
 
 **Definitions and the public face**
 * [ ] Rules keep the order of their areas; an annotation exists only for what a plain type cannot say.

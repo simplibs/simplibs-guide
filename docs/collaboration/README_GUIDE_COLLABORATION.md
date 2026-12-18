@@ -87,7 +87,14 @@ This guide is about the agreement around them.
 
 ## What a reply delivers
 
-* **Usually only the files that changed**, not the whole project. *Why:* the author applies files by hand, and a bundle on its own hides what changed. *The idea behind it:* the author can always see what moved. When many files of an existing library change, a **corrected zip** is a good fit, because there is nothing to copy one by one; it goes together with the list of changes below and a diff against the original ([the correcting chapter](README_GUIDE_WORKFLOW.md#correcting-an-existing-library-audit-package-apply)), so the bundle hides nothing.
+* **The form of delivery is the author's choice, per thread or per batch**; the guide recommends, it does not forbid
+  any form. The usual ones are: an **`apply_*.py` script** (small edits, documentation), a **`# >>> path` batch** (new
+  or heavily rewritten code and tests), a **zip of only the changed files** (with the list of changes, and a diff next
+  to it if the author wants one), and a **complete zip** of the folder when many files change and there is no reason
+  to do it otherwise. *Why:* the author applies the work by hand, and a project differs from what the assistant may
+  assume, so what suits the day is decided by the one who applies it. *The idea behind it:* the author can always see
+  what moved, whatever the form. When many files of an existing library change, a zip saves copying them one by one
+  ([the correcting chapter](README_GUIDE_WORKFLOW.md#correcting-an-existing-library-audit-package-apply)).
 * **A full list of all changes** (the file, what changed, why). *Why:* the author can review the work without opening every file.
 * **New and heavily rewritten files as a numbered batch, small edits as a numbered apply script.** The mechanics are in [the workflow](README_GUIDE_WORKFLOW.md#the-batch-many-files-in-one-text).
 * **Observations and deviations from the guide**, each with its reason ([what a reply contains](README_GUIDE_WORKFLOW.md#what-a-reply-contains)).
@@ -149,7 +156,7 @@ A hand-over holds:
 A new library is made in three threads, **one after another**: **code** (the content of `src/`), **tests**, and **documentation with the upload** (the README, `docs/`, the project files, the CHANGELOG, a check of all the files, and the upload at the end).
 Each gets only its own parts of the guide and a brief: [`CODE_BRIEF`](../code/templates/CODE_BRIEF.md.tmpl), [`TESTS_BRIEF`](../tests/templates/TESTS_BRIEF.md.tmpl) and [`DOCS_BRIEF`](../readme/templates/DOCS_BRIEF.md.tmpl).
 What to attach to which thread is in [the table of the guide](../README_GUIDE.md#a-library-in-three-threads). A thread opens with a [first message](templates/FIRST_MESSAGE.md.tmpl) and ends with a [hand-over](templates/HANDOVER.md.tmpl).
-Reviewing an older library is the case where the whole guide is handed over: the set `guide-set-review.zip` holds it.
+Reviewing an older library is the case where the whole guide is handed over: the set `guide-set-all.zip` holds it (it serves any work that reads everything).
 
 *Why:* a long thread gets dearer with every message, because everything in it is read again, and one library per thread keeps that reading small. A thread that holds code, tests and documentation at once also tends to finish none of them cleanly.
 
@@ -186,7 +193,7 @@ Where an *Open question* applies, or the project has its own exception classes, 
 * [ ] The first message says the purpose, the language, the tone, how to ask, and what is attached.
 * [ ] One thing is open at a time, and a reply has at most one question.
 * [ ] A batch is agreed before it is made, and the assistant says whether anything is still needed.
-* [ ] A reply holds only the changed files and a full list of changes.
+* [ ] The form of delivery is the one the author chose, and the reply lists every change.
 * [ ] Batches and apply scripts are numbered, and a number is not used twice.
 * [ ] The report says what was seen and what was verified.
 * [ ] Before a long reading one sentence says what is read; a batch is finished in whole, or the reply says which part is done.

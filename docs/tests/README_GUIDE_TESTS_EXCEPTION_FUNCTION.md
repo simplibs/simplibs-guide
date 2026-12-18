@@ -51,7 +51,7 @@ If step 3 catches the wrong class, the call fails at once with a `[Framework Gua
 
 ## The shape of a raiser test
 
-A `validate_…` that builds its own error card (one condition, one error: code guide 7.4) is tested the same way: its
+A `validate_…` that builds its own error card (code guide 7.4) is tested the same way: its
 rows are the values that make the condition fail, and `valid_params` covers the quiet return.
 
 The golden shape, one file per raiser ([README_GUIDE_TESTS](README_GUIDE_TESTS.md), C5). Taken from

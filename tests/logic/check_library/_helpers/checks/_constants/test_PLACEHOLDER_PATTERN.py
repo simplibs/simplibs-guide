@@ -83,3 +83,21 @@ def test_a_word_that_only_begins_like_a_known_tag_is_a_placeholder(tag: str) -> 
 @pytest.mark.parametrize("word", ["a", "s", "q", "source", "caption", "cite", "mark", "figure"])
 def test_a_tag_that_is_also_a_word_for_a_placeholder_is_not_on_the_list(word: str) -> None:
     assert PLACEHOLDER_PATTERN.search(f"<{word}>") is not None
+
+
+PYTHON_NAMES = ["string", "module", "lambda", "stdin", "frozen", "listcomp", "dictcomp", "setcomp", "genexpr"]
+
+
+@pytest.mark.parametrize("name", PYTHON_NAMES)
+def test_a_name_that_python_prints_in_angle_brackets_is_not_a_placeholder(name: str) -> None:
+    assert PLACEHOLDER_PATTERN.search(f"<{name}>") is None
+
+
+def test_a_traceback_line_with_a_frozen_module_is_not_a_placeholder() -> None:
+    assert PLACEHOLDER_PATTERN.search("File <frozen runpy>, line 198, in _run_module_as_main") is None
+    assert PLACEHOLDER_PATTERN.search('File "<string>", line 1, in <module>') is None
+
+
+@pytest.mark.parametrize("name", PYTHON_NAMES)
+def test_a_word_that_only_begins_like_a_python_name_is_a_placeholder(name: str) -> None:
+    assert PLACEHOLDER_PATTERN.search(f"<{name}x>") is not None

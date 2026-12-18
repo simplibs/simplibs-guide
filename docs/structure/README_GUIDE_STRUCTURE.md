@@ -105,7 +105,7 @@ A library has **one name**, and the name is written in three shapes. The author 
 |---|---|---|
 | `NAME` | `extractor-python` | `simplibs-<NAME>` is the name on PyPI, on GitHub and of the folder; `pip install simplibs-<NAME>`; `name` in `pyproject.toml`; URLs and badges; the text of the READMEs |
 | `IMPORT` | `extractor_python` | the folder `src/simplibs/<IMPORT>/`; `from simplibs.<IMPORT> import …`; `source` and `package-data` in `pyproject.toml`; the command's entry point; `PACKAGE_NAME` in the tests |
-| `UPPER` | `EXTRACTOR_PYTHON` | the prefix of the error names (`EXTRACTOR_PYTHON_…`); the names of the helper READMEs (`README_EXTRACTOR_PYTHON_<DOMAIN>.md`) |
+| `UPPER` | `EXTRACTOR_PYTHON` | the prefix of the error names (`EXTRACTOR_PYTHON_…`) |
 
 *Why two spellings of one name:* a hyphen cannot be part of a Python name, so `import simplibs.extractor-python` is a syntax error; the import needs an underscore.
 The distribution (what is installed) keeps the hyphens, because that is how packages are named on PyPI. PyPI treats `-`, `_` and `.` as the same character, so no one is
@@ -489,7 +489,7 @@ The marker works only when **three things** agree:
 |---|---|---|
 | `test_public_api.py` | with the skeleton | it passes while `__all__` is empty, so the first test run is green, and it fails the moment a name enters `__all__` without being listed |
 | `test_architecture.py` | when the library has more than one source file | its first check wants more than the `__init__.py` to look at |
-| `conftest.py` | only if some test needs what several files share | an empty `conftest.py` is never created ([tests guide](../tests/sections/section_testing_setup.md#conftestpy)) |
+| `conftest.py` | only if some test needs what several files share | an empty `conftest.py` is not needed ([tests guide](../tests/sections/section_testing_setup.md#conftestpy)) |
 
 `test_architecture.py` reads the sources with `ast` and checks the layout of the library: the general part (names, design
 notes, the mirror of `src/` in `tests/`) is always on, and the layer check is filled in only where the folders are layers.
@@ -505,13 +505,13 @@ What it checks and how it is written is in the [tests guide](../tests/README_GUI
 |---|---|
 | Kind | the author |
 | Template | the [helper README guide](../readme/README_GUIDE_HELPER_READMES.md) has them |
-| Becomes | `docs/README_<UPPER>_<DOMAIN>.md` |
+| Becomes | `docs/README_<DOMAIN>.md` |
 
 **What it is:** the helper READMEs: one detailed reference per area of the library, which the main README links.
 
 **The rule:** `docs/` **is part of the skeleton**: the generator makes the folder, and the first helper README is its first file, because git does not keep an empty folder. *Why in the skeleton:* the helper READMEs live there from the first day, so every library has the folder in the same place. *Why no placeholder file in it:* the helper READMEs describe code and are written from the code; a frame would only be something to delete.
 
-* The names use `UPPER`: `README_EXTRACTOR_PYTHON_<DOMAIN>.md` ([chapter 2](#2-names-one-name-three-shapes)). In this library `UPPER` is `GUIDE`, so a helper README is `README_GUIDE_<DOMAIN>.md`, the same shape as a guide; the folder tells the two apart.
+* The names do **not** repeat the name of the library: `README_<DOMAIN>.md` ([the helper guide](../readme/README_GUIDE_HELPER_READMES.md#names)). The older libraries keep their prefixed names until their documentation is next touched; in this library the seven helper READMEs of `docs/src/` (`README_GUIDE_<DOMAIN>.md`) are such a case.
 * The folders of `docs/` follow the domains of the code: the files of a sub-package lie in a sub-folder of the same name (`docs/logic/` for `logic/`). The one exception is the library of the guides, where `docs/` also holds the guides: its helper READMEs lie in `docs/src/` and `docs/src/logic/`, and their link back to the main README has one `../` more ([the helper guide](../readme/README_GUIDE_HELPER_READMES.md#the-mirror-principle)).
 * Every link from the main README to a helper README is a full internet address ([main README guide](../readme/README_GUIDE_MAIN_README.md#1-every-link-is-a-full-internet-address)).
 

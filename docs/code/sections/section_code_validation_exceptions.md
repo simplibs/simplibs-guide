@@ -9,7 +9,7 @@ the rules; this page shows each piece in a real file and lists the fields and ca
 
 * [A `raise_…` function](#a-raise_-function)
 * [A `validate_…` function](#a-validate_-function)
-* [When a validation is one file, and when two](#when-a-validation-is-one-file-and-when-two)
+* [Where the condition stands](#where-the-condition-stands)
 * [The fast path](#the-fast-path)
 * [`@validate_call` and `_validate_call=False`](#validate_call-and-_validate_callfalse)
 * [The error card](#the-error-card)
@@ -23,8 +23,8 @@ the rules; this page shows each piece in a real file and lists the fields and ca
 
 ## A `raise_…` function
 
-It has no condition. It builds the message and raises. It is a file of its own when it pays for it (see
-[below](#when-a-validation-is-one-file-and-when-two)). `signature/collector/_methods/_validations/
+It has no condition. It builds the message and raises. It is a file of its own, and the caller shows the condition above it (see
+[below](#where-the-condition-stands)). `signature/collector/_methods/_validations/
 raise_duplicate_parameter_error.py`:
 
 ```python
@@ -161,49 +161,64 @@ def validate_param_is_integer(
 
 Both kinds live one per file in a `_validations/` folder next to the logic that uses them (or
 `_init_validators/`, in rules). The name reads as a sentence: *raise a duplicate-parameter error*, *validate that
-the parameter is an integer*. This validator builds its card inside, and the next part says when that is the
-rule.
+the parameter is an integer*. This validator is shared by many callers and builds its card inside; the next part
+says where the condition stands in other cases.
 
-## When a validation is one file, and when two
+## Where the condition stands
 
 The only difference between a `raise_…` and a `validate_…` is the condition: one raises at once, the other
-checks first. Three cases follow from that.
+checks first. What follows is a **recommendation**, not a rule. The idea behind it: *code reads best when the
+condition is on view in the caller, so that nothing has to be opened to see what is checked, and the card of the
+error (a dozen lines) is kept out of the way.*
 
-**One condition, one error: one file.** `logic/check_library/_validations/validate_library_folder_exists.py`
-checks one thing and builds its card itself. A `raise_check_folder_missing_error.py` beside it would be called
-from this one line and from nowhere else:
+**One condition, one error: the condition in the caller, the card in a `raise_…`.** A real pair of this library: in
+`pack_and_unpack_batches/_helpers/plan_batch/split_batch.py` the condition stands in the code and the raiser holds the card:
 
 ```python
-from pathlib import Path
-# Outers
-from ....exceptions import GuideError
+    # 1. Without a marker there is no file; a text of another kind must not pass quietly
+    matches = list(MARKER_PATTERN.finditer(text))
+    if not matches:
+        raise_batch_empty_error()
+```
 
+and `_validations/raise_batch_empty_error.py` holds nothing but the card:
 
-def validate_library_folder_exists(
-    folder: Path,
-) -> None:
-    """Check that the folder to check exists.
-
-    Args:
-        folder: The folder of the library.
+```python
+def raise_batch_empty_error() -> NoReturn:
+    """Raise the error for a text with no marker line.
 
     Raises:
-        GuideError: If the path does not exist or is not a folder.
+        GuideError: Always.
     """
 
-    # 1. A path that is not a folder cannot be checked
-    if not folder.is_dir():
-        raise GuideError(
-            error_name="GUIDE_CHECK_FOLDER_MISSING_ERROR",
-            what="The folder to check does not exist or is not a folder.",
-            value=str(folder),
-            expected="the folder of a library, `simplibs-<name>`",
-            how_to_fix=(
-                "Give the path of the folder of the library: `simplibs-guide check <folder>`.",
-                "Or run the command inside that folder, without an argument.",
-            ),
-        )
+    # 1. Raise the error with the way out; nothing of the batch has been written yet
+    raise GuideError(
+        error_name="GUIDE_BATCH_EMPTY_ERROR",
+        what="The batch has no marker line, so it holds no file.",
+        expected="at least one line `# >>> relative/path`",
+        how_to_fix=(
+            "Start every file of the batch with a line `# >>> relative/path` and put its content under it.",
+            "Check that the right file was given and that it is not empty.",
+        ),
+    )
 ```
+
+The reader sees *what* is checked and *what happens*; the card with its `how_to_fix` lives in the file named after
+the error.
+
+**Several conditions: one chain in the caller, and `validate_…` under it.** The conditions are written one after
+another as a single condition (the fast path, below). When everything holds, nothing else runs; when anything
+fails, the `validate_…` calls under the chain follow, each with **one** of the conditions (the same one as in the
+chain), and the first that finds the fault raises its card. The condition therefore lives twice, on purpose: in
+the chain, for the reader of the caller, and inside each `validate_…`, which says what exactly was wrong. A
+`validate_…` is here not to save files but to let several conditions be written as one. When a condition changes,
+it changes in both places; otherwise a failed chain could fall through without an error.
+
+**A `validate_…` may also stand alone**, as code is usually written: a validator that many callers share
+(`validate_param_is_integer`), a single check that is called once (`validate_library_folder_exists`), or one that calls several checks one after another and is itself called always (for
+example `validate_instance` in a stepper). Its name is true, because it really validates, and splitting it into a
+chain and separate validators would make the code harder to read, not easier. The criterion is the same as
+everywhere: the code that describes itself better wins.
 
 **No condition: a raiser.** When the caller decides when to raise, the error is written once in a `raise_…`
 (the example in [A `raise_…` function](#a-raise_-function): `add_param` and flat mode both raise it).
@@ -237,9 +252,8 @@ def validate_ignore_rules(
         …
 ```
 
-*Why:* a file pays for itself by what it removes from the code. A raiser that serves one condition removes
-nothing, and the reader has to open a second file to see what the first one says. A raiser that serves six
-conditions removes six cards.
+*Why:* a raiser takes the card out of the code and leaves the condition on view; a `validate_…` lets several
+conditions be written as one chain. Neither is there to count files.
 
 ## The fast path
 
@@ -268,7 +282,10 @@ only when the chain failed, so they always end in an exception and their time do
 ```
 
 Two habits keep it readable: the calls under the condition follow the order of the conditions, and every
-condition has its `validate_*` that says what exactly was wrong.
+condition has its `validate_*` that says what exactly was wrong. Each `validate_*` holds **one** of the conditions
+of the chain, so the condition is written twice, and both places change together. A condition of the chain must **never raise by itself** (`start <= end` for a naive and an aware date, `math.isfinite(10**400)`); where it could, the guard goes into the `validate_…` and the chain is not used.
+
+**Everything is checked before the work (fail fast).** When a run builds a result from many parts (every element type needs a randomizer), the whole check comes first, as a shared validation, so that no half result is made. A shared validation takes the name of the calling function as a parameter (`type_name`), because a card that names one function would be wrong for the other callers.
 
 ## `@validate_call` and `_validate_call=False`
 
@@ -310,16 +327,24 @@ An error of `simplibs-exception` is a card that describes what happened, passes 
 fix it. Only filled fields are printed, so one `message` is enough for a plain error; in the author's own code
 the fullest sensible form is the norm.
 
-| Field | What it holds |
-| :--- | :--- |
-| `error_name` | The name of the error in the banner (see below). |
-| `label` | What was checked: a parameter, an attribute, `Rule.param`. |
-| `value` | The value that failed. `None` counts as a value; "not given" is a separate sentinel. |
-| `expected` | What was expected, in a few words. |
-| `problem` | What is wrong. A string, or a tuple for several lines. |
-| `how_to_fix` | Steps that help, one per line, shown as a checklist. |
-| `exception` | A class to add to the parents, or a caught error (see below). |
-| `message`, `context` | A free-text line, and extra data (ids, paths) when they help. |
+| Field | Type | What it holds |
+| :--- | :--- | :--- |
+| `error_name` | `str` | The name of the error in the banner (see below). |
+| `label` | `str` | What was checked: a parameter, an attribute, `Rule.param`. |
+| `value` | any | The value that failed. `None` counts as a value; "not given" is a separate sentinel. |
+| `expected` | `str` | What was expected, in a few words. |
+| `problem` | `str`, or a tuple of `str` | What is wrong. |
+| `how_to_fix` | `str`, or a tuple of `str` | Steps that help, one per line, shown as a checklist. |
+| `exception` | class, caught error, or a tuple of them | What to add to the parents, or the caught error (see below). |
+| `message` | `str` | A free-text line; one is enough for a plain error. |
+| `context` | `str`, or a tuple of `str` | Extra data (ids, paths) when it helps. |
+
+**A string is one line, a tuple is several.** In the `PRETTY` mode the items of a tuple stand under each other,
+aligned; in `ONELINE` and `LOG` they are joined by a space. So a tuple is a tool for a line break, not a way to
+write a long text: a long one-line text is written as a string, split in the source by implicit concatenation
+inside parentheses (no comma). **A one-element tuple (`problem=("text",)`) is written as a plain string**: the
+library flattens it, so it works, but it only adds noise. A tuple of two or more items is right where the
+lines are meant to stay apart (`how_to_fix` is the usual case).
 
 The card, fully filled, looks like this:
 
@@ -361,9 +386,18 @@ every library. A library defines its own class only for a failure that fits none
 ## `exception=`: a class or a caught error
 
 * **A class** (`exception=ValueError`) is added to the parents of the raised error, so `except ValueError`
-  still catches it. In the libraries the targets are mostly `ValueError` (56 uses) and `TypeError` (32).
-* **A caught error** (`exception=e`) gives its class to the parents, and its text is printed at the bottom of
-  the card, so `from e` is not needed.
+  still catches it. In the libraries the targets are mostly `ValueError` (56 uses) and `TypeError` (32). A class
+  that a protocol demands works the same way (`exception=KeyError` for `__getitem__`): the card is a `KeyError`,
+  and its text is not wrapped in quotes, because the card prints itself.
+* **A caught error** (`exception=e`, taken from `except X as e`) gives its class to the parents, becomes the
+  `__cause__`, and its text is printed at the bottom of the card, so `from e` is not needed. An instance belongs
+  only to a caught error; where there is none, a class is passed.
+* **A tuple** of classes (and errors) adds all of them. This is the way for a library to give its errors a mark of
+  its own: a class `class SomeError(ValueError): ...` is passed once (or set as the default of a subclass), and it
+  is merged with what the call passes; a class that is already a parent of another one in the list is dropped.
+
+A native exception stays in the code only where a framework needs exactly that class and nothing else (for example
+`AssertionError` in a test helper), and the notes of the file say why.
 
 *Trade-off, accepted:* since the errors come from `exception`, a single library cannot be caught on its own;
 everything is caught as `SimpleException` or by its category. If it is ever needed, the library defines
@@ -377,6 +411,10 @@ it is easy to find with a search. If a reader prefers spaces, the display may sh
 
 A name carries the prefix of its library (`UPPER` of [chapter 2 of the structure guide](../../structure/README_GUIDE_STRUCTURE.md#2-names-one-name-three-shapes), or a shorter one that the library chooses once), then the domain of the code that raises it, then what happened, and ends with `_ERROR`: `GUIDE_NAMES_INVALID_NAME_ERROR`. Keyword arguments of the call
 have no spaces around `=` (`error_name="..."`), as in PEP 8.
+
+*A shared validation* (one validator that serves many parameters, such as "is not an `int`") may keep **one code
+for the category**, and the `label` says which parameter failed. A code per parameter would only multiply names
+that carry the same fault.
 
 *When not:* a name that has to match an outside code (a standard, a status) may keep the form of that code.
 

@@ -3,10 +3,13 @@
 # Save as <library>/<folder>/_validations/raise_<error>.py or validate_<param>_is_<what>.py; the file name starts
 # with an underscore when only the files of that folder use it (2.5).
 # Keep ONE of the three parts, replace every <PLACEHOLDER>, delete these comments.
-#   A  raise_<error>        no condition of its own: the caller decides when to raise.
-#   B  validate_…, alone    ONE condition, ONE error: the card is built in the validation (the usual case).
+#   A  raise_<error>        no condition of its own. With ONE condition the caller writes `if <condition>:` and calls it
+#                           under it, so the condition stays on view and the card stays out of the code (the usual case).
+#   B  validate_…, alone    the condition and the card in one file: a validator that many callers share, or one that
+#                           checks several things one after another. With a chain of conditions in the caller, one
+#                           validate_… stands under it for each condition (the same condition as in the chain).
 #   C  validate_… + raise_… several branches, or several callers, share the card (a raiser that thins the code).
-# Do not split B into two files: a raiser used once under one condition removes nothing.
+# This is a recommendation: the code that describes itself better wins.
 
 # ---------------------------------------------------------------- A: raise_<error>.py
 from typing import NoReturn
@@ -65,7 +68,7 @@ def validate_<param>_is_<what>(
         ParamError: If <the value is not fine>.
     """
 
-    # 1. Quick guard for the happy path
+    # 1. Quick guard for the happy path (under a chain in the caller it is the same condition as in the chain)
     if <condition that is fine>:
         return
 

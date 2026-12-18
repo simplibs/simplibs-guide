@@ -3,7 +3,7 @@
 Status: 🟡 **in use**. The entrance to the guides; the details are in the guides themselves. The status at the top of a guide is ✅ settled or 🟡 in use (tested on new libraries, small additions expected).
 
 `simplibs-guide` is the library of level **00**: the texts of the guides, the templates and the tools (the command `simplibs-guide`) for making the libraries of `simplibs`. It holds no library code that other libraries import.
-Everything in it is a way that has worked, **not a law**: where a guide says *usually*, it means it, and where it names an exception (*when not*), the exception is as much a part of the advice as the rule.
+Everything in it is a way that has worked, **not a law**: where a guide says *usually*, it means it, and where it names an exception (*when not*), the exception is as much a part of the advice as the rule. A library that departs from a guide for a reason of its own (a case nobody foresaw, or a reason that has not been written down yet) is the author's call: the check only points the departure out, and the author decides whether to keep it or to bring the code in line. The guide is there to give wings, not to put on shackles.
 
 ---
 
@@ -59,7 +59,7 @@ A new library is made in **three threads, one after another**. A long thread get
 | **2. Tests** | the content of `tests/` | the tests guides with their templates; the workflow and collaboration guides; the `src/` of this library | [`TESTS_BRIEF`](tests/templates/TESTS_BRIEF.md.tmpl) | a run with the coverage floor reached |
 | **3. Documentation and upload** | the README, `docs/`, the project files (`pyproject.toml`, `LICENSE`, `.gitignore`, `.gitattributes`, `tests.yml`), the CHANGELOG, a check of all the files, and the upload | the README guides with their templates; the structure guide, with the templates and `MANIFEST.toml` of `src/simplibs/guide/templates/`; the release guide; the workflow and collaboration guides | [`DOCS_BRIEF`](readme/templates/DOCS_BRIEF.md.tmpl) | the library on PyPI |
 
-**Reviewing an older library** is the case where the whole guide is handed over: `guide-set-review.zip` holds it ([the sets](zips/README_ZIPS.md)).
+**Reviewing an older library**, or any work that reads the whole guide, is the case where all of it is handed over: `guide-set-all.zip` holds it ([the sets](zips/README_ZIPS.md)).
 
 Every thread opens with a [first message](collaboration/templates/FIRST_MESSAGE.md.tmpl) and ends with a [hand-over](collaboration/templates/HANDOVER.md.tmpl) for the next one.
 Attach the guide **fresh** in every thread, not an older copy, and attach only what the thread needs: a large file is read at the cost of the thread. The sets in [`zips/`](zips/README_ZIPS.md) are made for this: one for each thread, each with only the part of the guide that the thread needs, and one with the whole guide for a review.

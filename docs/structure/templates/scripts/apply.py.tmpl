@@ -5,6 +5,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 
 # For every file (relative to this script): a list of (old text, new text). Each old text must occur exactly once.
+# One place, one edit: several new lines under one anchor are ONE edit, because two edits that start from the same old
+# text would apply again on a second run. The script refuses such a pair.
 EDITS: dict[str, list[tuple[str, str]]] = {
     "path/to/file.md": [
         ("old text, exactly as it is now", "new text"),
@@ -70,6 +72,10 @@ def main() -> int:
         original = path.read_bytes().decode("utf-8")
         eol = "\r\n" if "\r\n" in original else "\n"
         text, counts = original, {"done": 0, "skipped": 0, "failed": 0}
+
+        olds = [fit(old, eol) for old, _ in EDITS.get(name, [])]
+        for old in sorted({old for old in olds if olds.count(old) > 1}):
+            problems.append(f"{name}: two edits start from the same old text, make them one edit: {old[:60]!r}")
 
         for old, new in EDITS.get(name, []):
             text, status = edit(text, fit(old, eol), fit(new, eol), name, problems)

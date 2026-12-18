@@ -19,6 +19,7 @@ except the package name**, and each part has a template, linked in the table bel
 * [Running the tests locally](#running-the-tests-locally)
 * [`.gitignore`](#gitignore)
 * [Checklist for a new library](#checklist-for-a-new-library)
+* [A library with a `testing` sub-package](#a-library-with-a-testing-sub-package)
 * [Open questions](#open-questions)
 
 [⬅️ Back to README_GUIDE_TESTS](../README_GUIDE_TESTS.md)
@@ -139,7 +140,13 @@ The recipe behind each block is in [section_testing_recipes](section_testing_rec
   Until it is filled in the test fails, which is the reminder.
 * **`tests/test_architecture.py`** is in **every** library. The **general part** is mandatory: files named after what they define,
   `_DESIGN_NOTES` as the last statement (except the definition files named in `DEFINITION_FILES`, empty by default), the mirror of `src/` and `tests/` in both directions. The **layer check** only where the folders are layers
-  that import from the left: fill `LAYERS`; with an empty list the test is skipped **with a reason**.
+  that import from the left: fill `LAYERS`; with an empty list the test is skipped **with a reason**. The test sees **every** import of a file, also one inside a function and one under `TYPE_CHECKING`. A circle that cannot be cut (code guide 4.5) is allowed by a line in `ALLOWED_UPWARD_IMPORTS`: the file, the layer it imports from, and the reason. A line that no import uses any more fails the test.
+  The rules of the code guide that a script can measure are checked too: every folder with sources has an `__init__.py`; the registry of every
+  `__init__.py` lists everything inside the folder; every `raise_…` is annotated `-> NoReturn`; a card field with one line is a string and not a one-element
+  tuple; the step numbers in the comments of a function never go down; a name with an underscore is reached only from the folder that holds it and from below
+  (a `shared_api/` folder may reach into it). What needs judgement (style, spelling, the language of comments) is left to the author.
+  A **settings module**, where the user overrides a hook as an attribute of the module (`constant/settings/logging.py`), defines several names on purpose: it is listed in `SETTINGS_MODULES` and is excused from the rule "named after what it defines".
+  When `new` is run on an existing library, `test_architecture.py` and `test_public_api.py` come with `TODO`s and are the **first** tests to fill in: they are the source of truth about the layout and the public API.
   Template: [`test_architecture.py.tmpl`](../../../src/simplibs/guide/templates/files/test_architecture.py.tmpl).
 
 [▲ Back to top](#-table-of-contents)
@@ -288,11 +295,17 @@ The `cli` library has a `.coverage` file in its root: check that it is ignored a
 
 ---
 
+## A library with a `testing` sub-package
+
+A library with a `testing` sub-package (`exception`, `serialize`, `regex`, …) ships it in the wheel, and the tools import `pytest`. It keeps **two extras**: `dev` is the one of the template (with `pytest-cov`) for the people who work
+on the library, and `testing` (`pip install simplibs-<NAME>[testing]`) names `pytest` for the users of the tools. The root of the package must **not** import `testing` (the layer check keeps `testing` as the right-most layer).
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
 ## Open questions
 
-* **A library with a `testing` sub-package** (`exception`, `serialize`, `regex`, …) ships it in the wheel, and the tools import `pytest`. `pytest` stays in the `dev` extra
-  and the root of the package must **not** import `testing` (the layer check keeps `testing` as the right-most layer). Whether the extra should also be offered to users of
-  the tools (`pip install simplibs-<NAME>[testing]`) is undecided.
 * **The older libraries** still have the older `tests.yml` (`@v4`, `@v5`, three Pythons, the package name in the command) and a `pyproject.toml` without `fail_under`; they are brought in line
   when each is next touched.
 * **A publishing workflow** (build and upload to PyPI) is not covered; no library has one yet.
