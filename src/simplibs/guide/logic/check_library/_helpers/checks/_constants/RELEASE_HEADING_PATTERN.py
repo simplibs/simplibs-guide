@@ -11,5 +11,5 @@ _DESIGN_NOTES = """
 
 ## Purpose
 The heading `## [version] - date`. The date is optional (`None` until it is written), so a release that is not dated
-yet is still read. The newest release stands first, so `search` gives the one that matters.
+yet is still read. The newest release stands first and the first release last: `search` gives the newest (the version), the last match the first (the year of `LICENSE`).
 """

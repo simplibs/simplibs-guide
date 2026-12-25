@@ -110,7 +110,7 @@ nothing left is only its marker line, and the marker line of every file is follo
 * [How a folder is packed](#how-a-folder-is-packed)
 * [Errors of this package](#errors-of-this-package)
 
-[⬅️ Back to main README](../../../README.md#-logicpack_and_unpack_batches--make-the-files-of-a-batch)
+[⬅️ Back to main README](../../../README.md#️-logicpack_and_unpack_batches--make-the-files-of-a-batch)
 
 ---
 
@@ -711,4 +711,4 @@ first file is written, except `GUIDE_BATCH_WRITE_FAILED_ERROR`, which can come f
 
 ---
 
-[⬅️ Back to main README](../../../README.md#-logicpack_and_unpack_batches--make-the-files-of-a-batch)
+[⬅️ Back to main README](../../../README.md#️-logicpack_and_unpack_batches--make-the-files-of-a-batch)

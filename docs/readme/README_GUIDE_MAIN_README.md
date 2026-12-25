@@ -260,6 +260,9 @@ visible on the import line. The reader must know this before the first import.
 (signature and the properties, with a comment on each), a table of "what the constructor accepts" or
 "what calling does", and a link to the helper README. Used by `style`, `rules`, `actions`, `regex`, `markdown`.
 
+**A library of definitions** (a catalogue of types or patterns) has no functions to list. Its table is one row per family,
+`Types | Count | What it covers | Reference`.
+
 ### 17. ⚠️ Exceptions
 
 One paragraph, then a table that lists **every** error of the library (the same names that are in the
@@ -267,7 +270,8 @@ code and in the helper READMEs; a check compares them; see the open question at 
 
 The paragraph says: the library defines no exceptions of its own, or which it defines; that every
 error is a structured [`simplibs.exception`](https://pypi.org/project/simplibs-exception/) card; and the
-prefix of the error names.
+way the error names are formed, and the mark `Simplibs<Name>Error` if the library has one, with what it does not
+catch (a refusal by `@validate_call`).
 
 **Shape A — the library names its cards** (the usual one):
 

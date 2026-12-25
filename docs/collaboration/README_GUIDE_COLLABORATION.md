@@ -16,6 +16,7 @@ This guide is about the agreement around them.
 * [Why an agreement](#why-an-agreement)
 * [The start of a thread](#the-start-of-a-thread)
 * [One thing at a time](#one-thing-at-a-time)
+* [What needs a talk, and what does not](#what-needs-a-talk-and-what-does-not)
 * [A batch is agreed before it is made](#a-batch-is-agreed-before-it-is-made)
 * [What a reply delivers](#what-a-reply-delivers)
 * [Names that do not repeat](#names-that-do-not-repeat)
@@ -68,6 +69,23 @@ This guide is about the agreement around them.
   *Why:* every decision has its reason on record, and the next thread starts from the decisions and not from the talk.
 
 *When not:* choices that decide each other (one answer changes the next question) can come as a short list in one reply.
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+## What needs a talk, and what does not
+
+**The assistant works on its own where the answer is clear, and asks where the author may have a reason it cannot see.**
+
+| Done and listed in the reply | Asked first |
+|:--|:--|
+| a proven fault with one obvious fix, a typo, a broken link, an outdated example, tests of an agreed change | a change of behaviour, of public names or of the meaning of a rule; removing something; a change that reaches every library (copied templates, new checks) |
+
+A departure of a library from the guide that its notes explain is left as it is. One without an explanation is asked
+about (*is this intended?*) and not "corrected". An audit changes nothing.
+
+*Why:* the guide is a collection of ways that have worked, not a law, and the next author may have reasons of their own.
 
 [▲ Back to top](#-table-of-contents)
 
@@ -183,6 +201,9 @@ Where an *Open question* applies, or the project has its own exception classes, 
 * **A batch is finished in whole before the reply stops.** Half a batch is two things to keep track of; when the budget of the thread ends first,
   the reply says exactly which part is done.
 * **After a break (a renewed budget) the work goes on from the last agreed step**, without reading again what is already known, and the first line says where.
+* **Each phase of a long work ends with the files (a zip) and a short state:** what is done, what remains, which commands were not run. A new assistant goes on from it and does not redo the history.
+* **Long output of a tool** (tests, scans) is summed up in a line.
+* **A whole batch at once** is a good way when the budget is tight: findings first, batches agreed second, nothing changed during the audit. Each batch ends with the tests on a clean copy and, for a new check, a try that breaks the thing and sees the test fail.
 
 [▲ Back to top](#-table-of-contents)
 

@@ -244,6 +244,8 @@ what is inside. The kind can be read from the file names too (2.3).
 | `_validations/`| `validate_…` and `raise_…` functions of this logic (chapter 7).   | `snake_case`   |
 | `_tools/`      | The small functions the logic calls as its steps.                 | `snake_case`   |
 
+A folder of a kind holds its files directly: `_constants/` has no sub-folders for groups of constants, the names tell them apart.
+
 `_tools/` is the kind by exclusion: not a value, not a shape, not a check. A new kind is not invented for
 one file. The same kinds without an underscore are public: `constants/` and `types/` hold what the library
 lets out, and a type that appears in a public signature is public even if nobody imports it by name
@@ -255,7 +257,7 @@ The table lists the kinds that occur in several libraries, and a kind that appea
 
 **A folder is its main logic plus its helpers.** The main logic lies loose in the folder, and everything
 that serves it lies in underscore folders of the kinds above. When the main logic comes as a family (the
-eleven `check_…` functions of one library check, the commands of a command line), the family gets a folder
+sixteen `check_…` functions of one library check, the commands of a command line), the family gets a folder
 of its own, named after the concept, and that folder has the same shape inside: its logic loose, its helpers
 in underscore folders. A trimmed example, the folder `logic/check_library/` of `simplibs-guide`:
 
@@ -388,7 +390,12 @@ A note on the spelling: libraries written earlier have `_common/`. That is fine 
 test checks it; new code writes `commons`, so that the folders of one tree are all plural.
 
 A check of the main logic lies in `_validations/` next to it; a check that only a helper uses lies beside
-that helper.
+that helper. A raiser or
+validator shared by sibling families lies in `_validations/` at their lowest common node (the kind of the file decides
+the folder); other shared bricks go to `_commons/`.
+
+A helper that a sibling element needs (`validate_dataclass` uses helpers of `validate_call`) is re-exported through the
+`__init__.py` of its owner, and the registry says for whom (*Re-exported for `validate_dataclass`*).
 
 *Why:* a brick placed at the right level is found where it is expected, and nothing is duplicated. The place
 is not a matter of feel: when a second user appears in another branch of the tree, the brick moves up to the
@@ -602,7 +609,7 @@ docstring does not (`CLEANUP_WHITESPACE` explains how it is meant to be used); a
 
 A **parametrized** one is the same: a function whose only job is to compose a value from ready logic (`dict_length(exact)` returns `Annotated[dict, has_length(exact)]`) is a definition file, and its docstring is the hover.
 
-*The architecture test knows them.* `tests/test_architecture.py` asks for the notes in every file, except in the files named in its list `DEFINITION_FILES`: paths relative to the package, written as globs (for example `collections/*/direct/*.py`). The list is empty in a new library, so the exception is a decision of the author, written in one place. A file in the list that does have notes still keeps them as the last statement.
+*The architecture test knows them.* `tests/test_architecture.py` asks for the notes in every file, except in the files named in its list `DEFINITION_FILES`: paths relative to the package, written as globs (for example `collection/*/direct/*.py`). The list is empty in a new library, so the exception is a decision of the author, written in one place. A file in the list that does have notes still keeps them as the last statement.
 
 A **type** (a typed dictionary that carries data between functions, such as `Finding` or `ArchiveReport`) is a
 definition file as well. The class has a docstring with a `Keys:` list, which is its hover. It gets notes by the
@@ -820,6 +827,9 @@ helpers). Options that must be named come after `*`, and a catch-all `**override
 *When not:* two short parameters in an internal helper may stay on one line when that reads better.
 This is a preference, not a rule.
 
+One parameter per line holds for inner functions too (`wrapper(*args, **kwargs)`, an override of a method of the
+standard library).
+
 ### 5.2 The docstring: two worlds
 
 The docstring has to tell a user what they need, and it should not push the code away. These two goals
@@ -836,7 +846,8 @@ A class exported from the root (for example a mixin that the user puts into thei
 
 The sections follow the Google style: `Args:`, `Returns:`, `Raises:` and `Yields:`, with `Example:` where it
 helps. The definition files of validated types (3.4) add two sections of their own, `Init Params:` and
-`Validation pipeline:`, for what a hover has to show there.
+`Validation pipeline:`, for what a hover has to show there. An explanation that does not fit into the pipeline may go
+into an optional `Detailed description:`, after `Validation pipeline:` and before `Example:`.
 
 *When not:* a one-line docstring needs no sections, and an `Args` entry that only repeats the name of the
 parameter is noise (1.1).
@@ -851,6 +862,7 @@ Further points:
   missing path, `AccessError` for a locked file.
 * **`Example` is added when it saves the reader from reading the code,** not by default.
 * **A generator has `Yields:`** in place of `Returns:`.
+* **A `raise_…` and a `validate_…` keep `Raises:`** although they are internal, because raising is what they do.
 * **The "why" belongs to `_DESIGN_NOTES`**, so the docstring stays about what and how to use.
 
 An internal docstring from `path/logic/checks/_helpers/to_path.py`:
@@ -959,6 +971,8 @@ def is_blank(line: str) -> bool:
     # 1. Whitespace only
     return line.strip() == ""
 ```
+
+A raiser that has nothing to prepare has one step, and it is still numbered (`# 1. Raise the card`).
 
 ### 5.4 When a function becomes an orchestrator
 
@@ -1180,7 +1194,7 @@ The whole file is in [section_code_classes](sections/section_code_classes.md).
 _methods/
 ├── __init__.py                  ◄── exports only the entry functions
 ├── add_param.py                 ◄── named after the method; the entry function
-├── _find_colliding_name.py      ◄── its private parts, with an underscore
+├── _find_colliding_names.py      ◄── its private parts, with an underscore
 └── _validations/                ◄── the errors of the class (raisers)
 ```
 
@@ -1357,18 +1371,30 @@ fields and of the card are in
 
 ### 7.6 Which exception
 
-Every library after `exception` raises through it. General errors come from there, and a library defines its own
-only for a failure that fits none of them. `ParamError` is by far the most common.
+Every library after `exception` raises through it. General errors come from there, and a library defines its own error
+class only for a failure that fits none of them. `ParamError` is by far the most common.
 
 *Why:* the libraries do not define the same errors again with slightly different names and shapes, and there is
 less code to write. `exception=ValueError` (or `TypeError`) is added to the parents so that the stdlib catch
-still works. The price is that a single library cannot be caught on its own, which was accepted; the way out is
-a class of the library's own, passed as `exception=`. The categories are in the
-[section](sections/section_code_validation_exceptions.md#which-exception).
+still works. The categories are in the [section](sections/section_code_validation_exceptions.md#which-exception).
+
+**The mark of the library.** A library whose errors are cards of `simplibs-exception` usually defines one class of its
+own, `Simplibs<Name>Error`, and passes it in every card: `exception=(SimplibsSignatureError, ValueError)`.
+
+* It lies in `exceptions/Simplibs<Name>Error.py`, **inherits only from `Exception`**, holds nothing but its docstring
+  and is exported from the root.
+* A test keeps it so ([the template](../tests/templates/test_exception_origin.py.tmpl)).
+* `except SimpleError` catches the errors of all the libraries; `except SimplibsSignatureError` catches those that
+  **this library raised from its own cards**. A refusal by `@validate_call` is raised by the rules behind the decorator
+  and does **not** carry the mark; the README says so where it matters. That is the price of libraries built on
+  one another.
+
+*When not:* a library with an exception hierarchy of its own solves this in its own way, and a library without cards
+of its own needs no mark.
 
 *The exception library itself* cannot raise its own cards (a circular import), so it has internal errors of its own with a plain message; the rest of the rules stays. A library of level 00 with a class of its own keeps the field types of that class (`GuideError.how_to_fix` is always a tuple of steps).
 
-*When not:* a library that stands before `exception` (level 00, such as `simplibs-guide`, which has no dependencies at all) defines its own base error with a plain-text message (in `simplibs-guide` it is `GuideError`). The rest of the rules stays: a `validate_…` or `raise_…` in `_validations/`, and a message that says what happened and what to do next. *Why:* a tool that sets the other libraries up cannot depend on them.
+A library that stands before `exception` (level 00, such as `simplibs-guide`, which has no dependencies at all) defines its own base error with a plain-text message (in `simplibs-guide` it is `GuideError`). The rest of the rules stays: a `validate_…` or `raise_…` in `_validations/`, and a message that says what happened and what to do next. *Why:* a tool that sets the other libraries up cannot depend on them.
 
 ### 7.7 `error_name`
 
@@ -1381,7 +1407,13 @@ that is the reason for the form:
 * if a reader prefers spaces, the display may show `_` as a space (a banner can do it); the stored name
   stays the code, and the way back from a text with spaces to a code is not safe.
 
-A name carries the **prefix of its library** (`UPPER` of [chapter 2 of the structure guide](../structure/README_GUIDE_STRUCTURE.md#2-names-one-name-three-shapes), or a shorter one that the library chooses once), then **the domain** of the code that raises it, then what happened, and ends with `_ERROR`: `GUIDE_NAMES_INVALID_NAME_ERROR`. The shorter examples of this guide leave the prefix out.
+**Readability decides.** A name should say at a glance what went wrong: usually the subject and the problem, with
+`_ERROR` at the end (`VALIDATE_CALL_NOT_CALLABLE_ERROR`, `INVALID_PARAMETER_SOURCE_ERROR`). The name of the library or of
+the domain in front is a choice: it helps when it makes the name clearer (`GUIDE_NAMES_INVALID_NAME_ERROR`), and it goes
+when it turns the name into a long chain that no longer gives a clear signal. Where the library has a mark (7.6), the
+origin does not have to be read from the name. One library keeps one style, and a name is written as a **literal**,
+so that a search finds it.
+
 In the call, keyword arguments are written without spaces around `=` (`error_name="..."`), as PEP 8 has it.
 A signature that has both an annotation and a default value keeps its spaces (`encoding: str = "utf-8"`).
 
@@ -1399,6 +1431,7 @@ Look at whether:
 * [ ] One condition: it stands in the caller, with a `raise_…` under it; several conditions: one chain with `validate_…`
   under it (a recommendation; a `validate_…` may also stand alone).
 * [ ] The error card has the fullest sensible form and an exception from `simplibs-exception`.
+* [ ] A library with cards of its own passes its mark `Simplibs<Name>Error` in every card, and a test checks it (7.6).
 * [ ] `error_name` is a code (`UPPER_SNAKE_CASE`) and the keyword arguments of the call have no spaces around `=`.
 * [ ] The class named in `Raises:` is the class the code really raises, and a one-line `problem` is a string, not a tuple.
 
@@ -1578,6 +1611,20 @@ def dict_length(exact: int) -> Any:
 The docstring is what the hover shows. An annotation of a domain library has notes as well (in `path`, `file`
 and `text` every one of them does), because each carries a decision, here *why `bool` stands beside `int`*. Only
 the plain compositions of `simplibs-types`, such as `dict_not_empty`, are definition files without notes (3.4).
+
+**A factory is not wrapped again.** `Annotated[str, str_length_range(3, 20)]` looks like a help for the type checker,
+but the factory already returns an `Annotated` type, and wrapped in another one its rule is **silently not checked**.
+Where the checker needs a plain name, give it one only for the checker:
+
+```python
+if TYPE_CHECKING:
+    Username = str
+else:
+    Username = str_length_range(3, 20)
+```
+
+**`bool` is a subclass of `int`.** `Annotated[int, gt(0)]` accepts `True`. A numeric type that should refuse it says so:
+`is_integer & gt(0)`, and for `int | float` `is_primitive_number & gt(0)`.
 
 ### 8.3 Actions
 
@@ -1887,7 +1934,7 @@ Notes grow with the code, also after the first test run. When the code changes, 
 
 Look at whether:
 
-* [ ] A title with the name (the phrase is optional), then `## Purpose`.
+* [ ] A title with the name (the phrase is optional), usually followed by `## Purpose`.
 * [ ] Only what is worth keeping, and what is not obvious from the code or its docstring.
 * [ ] The current state; a former way only as the reason for the present one.
 
@@ -1935,6 +1982,9 @@ it matter more than the count of words.
 **A name of a folder should let the reader guess what is inside without opening it.** Folders ask for it in two ways,
 and most of the time the library already does half of the work. At the top of a library the answer to *what is this
 part?* is a short noun: `cli/`, `exceptions/`, `logic/`, `templates/`.
+
+A folder is not named like a module of the standard library (`collections`, `logging`, `typing`): inside the package and in the
+mirrored tests such a name can hide the module. `collection/` says the same and hides nothing.
 
 *A folder of a domain* (a topic of the library: `colors/`, `prompts/`, `keep/`, `inspection/`) is named by that topic.
 Where the subject of the library is clear, one short word is enough: in `text` the folders `keep/`, `clean/` and
@@ -2153,7 +2203,6 @@ Paths are written from the root of the library (`library/path`).
 
 Things seen but not decided.
 
-* **An empty anchor.** `ParameterCollector.py` has `# Outers` with nothing under it, against 4.2; to tidy.
 * **Library numbers** (01-…, 02-…) differ between some sources for a few libraries, so this guide
   names only the level and its role.
 

@@ -101,3 +101,13 @@ def test_a_traceback_line_with_a_frozen_module_is_not_a_placeholder() -> None:
 @pytest.mark.parametrize("name", PYTHON_NAMES)
 def test_a_word_that_only_begins_like_a_python_name_is_a_placeholder(name: str) -> None:
     assert PLACEHOLDER_PATTERN.search(f"<{name}x>") is not None
+
+
+@pytest.mark.parametrize("text", ["(?P<name>)", r"`(?P<year>\d{4})`", "a (?P<library name>)"])
+def test_the_name_of_a_regex_group_is_not_a_placeholder(text: str) -> None:
+    assert PLACEHOLDER_PATTERN.search(text) is None
+
+
+@pytest.mark.parametrize("text", ["(<name>)", "?P<name>", "P<name>"])
+def test_only_the_whole_opening_of_a_named_group_excuses_the_brackets(text: str) -> None:
+    assert PLACEHOLDER_PATTERN.search(text) is not None

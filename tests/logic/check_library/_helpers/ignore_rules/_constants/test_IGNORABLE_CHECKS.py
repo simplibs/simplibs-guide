@@ -2,7 +2,7 @@ from simplibs.guide.logic.check_library._helpers.ignore_rules._constants import 
 
 
 def test_the_checks_that_a_rule_may_name() -> None:
-    assert IGNORABLE_CHECKS == ("token-left", "todo-left", "comment-left", "placeholder-left", "link-broken")
+    assert IGNORABLE_CHECKS == ("token-left", "todo-left", "comment-left", "placeholder-left", "link-broken", "typing-differs", "coverage-differs", "keyword-missing", "legend-missing", "dependency-differs")
 
 
 def test_the_names_cannot_be_changed() -> None:

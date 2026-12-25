@@ -1,6 +1,6 @@
 # TEMPLATE of an __init__.py. Rules and reasons: README_GUIDE_CODE.md (chapter 9,
 # section_code_design_notes.md). Keep the variant that fits, replace every <PLACEHOLDER>, delete the rest
-# and these comments. Variants: A) a sub-package, B) a standalone domain, C) the root.
+# and these comments. Variants: A) a sub-package, A2) a folder that only groups, B) a standalone domain, C) the root.
 
 # ---------------------------------------------------------------- A) a sub-package: plain re-imports, no __all__
 from .<file_one> import <file_one>
@@ -24,6 +24,21 @@ _DESIGN_NOTES = """
 
 ## Layering & Design
 <Optional: how it relates to its neighbours.>
+"""
+
+
+# ---------------------------------------------------------------- A2) a folder that only groups sub-packages: notes, no imports
+_DESIGN_NOTES = """
+# <Name> Sub-Package
+
+## Purpose
+<What the sub-packages have in common.>
+
+## Internal Components Registry
+
+| Component  | Type   | Description    |
+| :--------- | :----- | :------------- |
+| `<folder>` | Folder | <What it holds.> |
 """
 
 
@@ -83,4 +98,7 @@ _DESIGN_NOTES = """
 
 ## `__all__`
 <Defined here and in the domain folders only.>
+
+## Internal Components Registry
+<OPTIONAL: a map of the folders of the root, the same table as in A.>
 """

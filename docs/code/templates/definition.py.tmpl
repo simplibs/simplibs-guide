@@ -1,7 +1,7 @@
 # TEMPLATE of a definition file. Rules and reasons: README_GUIDE_CODE.md (chapters 3.4 and 8).
 # Keep the one variant that fits, replace every <PLACEHOLDER>, delete the rest and these comments.
 # Variants: A) annotation, B) action, C) constant or preset, D) a plain composition without notes,
-# E) a type (a typed dictionary).
+# D2) a parametrized factory, E) a type (a typed dictionary).
 
 # ---------------------------------------------------------------- A) <library>/annotations/<TypeName>.py
 from typing import Annotated
@@ -86,6 +86,27 @@ Example:
     @validate_call
     def process(data: <type_name>): ...
 """
+
+
+# ---------------------------------------------------------------- D2) a parametrized factory: a function that only composes a value
+from typing import Annotated, Any
+from simplibs.rules import <rule>
+
+
+def <type_name>(<param>: <type>) -> Any:
+    """<Validated type for ... >
+
+    Init Params:
+        <param>: <Meaning and limits.>
+
+    Validation pipeline:
+        1. <First condition.>
+
+    Example:
+        @validate_call
+        def process(data: <type_name>(<value>)): ...
+    """
+    return Annotated[<type>, <rule>(<param>)]
 
 
 # ---------------------------------------------------------------- E) <library>/types/<TypeName>.py  (or _types/ next to the logic that alone uses it)

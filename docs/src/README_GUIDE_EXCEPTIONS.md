@@ -35,7 +35,7 @@ apart, and a caller who wants one case compares that code.
 * [`GuideError`](#guideerror)
 * [All the errors of the library](#all-the-errors-of-the-library)
 
-[⬅️ Back to main README](../../README.md#-exceptions)
+[⬅️ Back to main README](../../README.md#️-exceptions)
 
 ---
 
@@ -164,4 +164,4 @@ where the rest of its elements are described.
 
 ---
 
-[⬅️ Back to main README](../../README.md#-exceptions)
+[⬅️ Back to main README](../../README.md#️-exceptions)

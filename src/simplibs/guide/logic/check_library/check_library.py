@@ -1,10 +1,11 @@
 from datetime import date
 from pathlib import Path
 # Outers
+from ..derive_library_names import derive_name_tokens
 from ..load_manifest import load_manifest
 from ..scaffold_library import plan_scaffold
 # Inners
-from ._helpers.checks import check_files_exist, check_files_match_template, check_license_year_agrees, check_links_resolve, check_namespace_has_no_init, check_no_comments_left, check_no_placeholders_left, check_no_todo_left, check_no_tokens_left, check_python_agrees, check_version_agrees
+from ._helpers.checks import check_coverage_agrees, check_dependencies_listed, check_files_exist, check_files_match_template, check_keyword_present, check_legend_present, check_license_year_agrees, check_links_resolve, check_namespace_has_no_init, check_no_comments_left, check_no_placeholders_left, check_no_todo_left, check_no_tokens_left, check_python_agrees, check_typing_agrees, check_version_agrees
 from ._helpers.ignore_rules import apply_ignore_rules, find_unused_ignore_rules, read_ignore_rules
 from ._helpers.repository import iter_repository_files, read_repository_texts
 from ._validations import validate_library_folder_exists
@@ -37,6 +38,8 @@ def check_library(
     plan = plan_scaffold(root.name, date.today().year, templates_root)
     kinds = dict(zip(plan["files"], (entry["kind"] for entry in load_manifest(templates_root)["templates"])))
 
+    import_name = derive_name_tokens(root.name)["IMPORT"]
+
     # 3. The files of the folder, and the text of those that are text, read once for all the checks
     files = iter_repository_files(root)
     texts = read_repository_texts(root)
@@ -56,6 +59,11 @@ def check_library(
         *check_version_agrees(texts),
         *check_python_agrees(texts),
         *check_license_year_agrees(texts),
+        *check_typing_agrees(apply_ignore_rules(texts, rules, "typing-differs"), import_name),
+        *check_coverage_agrees(apply_ignore_rules(texts, rules, "coverage-differs"), import_name),
+        *check_keyword_present(apply_ignore_rules(texts, rules, "keyword-missing"), root.name),
+        *check_legend_present(apply_ignore_rules(texts, rules, "legend-missing")),
+        *check_dependencies_listed(apply_ignore_rules(texts, rules, "dependency-differs")),
         *check_links_resolve(apply_ignore_rules(texts, rules, "link-broken"), texts, files),
         *find_unused_ignore_rules(texts, rules),
     ]

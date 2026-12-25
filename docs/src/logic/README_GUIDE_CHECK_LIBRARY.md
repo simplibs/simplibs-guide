@@ -20,7 +20,7 @@ Every block of examples below starts from a library made just before by
 
 ## A note on what a check is
 
-One check is **one function** that returns a list of findings. `check_library` runs all eleven in a fixed order,
+One check is **one function** that returns a list of findings. `check_library` runs all sixteen in a fixed order,
 joins the lists and adds the findings of the rules that matched nothing, so the findings come in the order of the checks and, inside a check, of the paths. An empty list
 means that no check found anything.
 
@@ -39,7 +39,7 @@ every check, with or without findings. A point leaves that list when a check sta
 
 * **An exception is a rule with a reason.** What the author leaves out of the checks of a text (the four searches for something left, and the links) is
   written in `pyproject.toml`, each rule with its `reason`; [the rules of the author](#the-rules-of-the-author) say
-  how. A deviation of the skeleton itself (a missing file, a file that differs from its template) cannot be left out.
+  how. The checks of typing, coverage, keyword, legend and dependencies can be left out too. A deviation of the skeleton itself (a missing file, a file that differs from its template) cannot.
 * **The searches for a token and for the `TODO` marker read every text file that no rule leaves out,** also a guide,
   a template or a test that writes them on purpose. A library that explains them (this one) therefore has rules for
   those folders.
@@ -54,7 +54,7 @@ every check, with or without findings. A point leaves that list when a check sta
 * [`check_library`](#check_library)
 * [`Finding`](#finding)
 * [`MANUAL_CHECKS`](#manual_checks)
-* [The eleven checks](#the-eleven-checks)
+* [The sixteen checks](#the-sixteen-checks)
 * [The rules of the author](#the-rules-of-the-author)
 * [What the checks read](#what-the-checks-read)
 * [Errors of this package](#errors-of-this-package)
@@ -112,6 +112,8 @@ validate_library_folder_exists(root)
 plan = plan_scaffold(root.name, date.today().year, templates_root)
 kinds = dict(zip(plan["files"], (entry["kind"] for entry in load_manifest(templates_root)["templates"])))
 
+import_name = derive_name_tokens(root.name)["IMPORT"]
+
 # 3. The files of the folder, and the text of those that are text, read once for all the checks
 files = iter_repository_files(root)
 texts = read_repository_texts(root)
@@ -131,6 +133,11 @@ return [
     *check_version_agrees(texts),
     *check_python_agrees(texts),
     *check_license_year_agrees(texts),
+    *check_typing_agrees(apply_ignore_rules(texts, rules, "typing-differs"), import_name),
+    *check_coverage_agrees(apply_ignore_rules(texts, rules, "coverage-differs"), import_name),
+    *check_keyword_present(apply_ignore_rules(texts, rules, "keyword-missing"), root.name),
+    *check_legend_present(apply_ignore_rules(texts, rules, "legend-missing")),
+    *check_dependencies_listed(apply_ignore_rules(texts, rules, "dependency-differs")),
     *check_links_resolve(apply_ignore_rules(texts, rules, "link-broken"), texts, files),
     *find_unused_ignore_rules(texts, rules),
 ]
@@ -191,7 +198,7 @@ command prints it, and a caller who wants it takes it from `simplibs.guide.logic
 | 1 | the CHANGELOG section of the version has a real date; a first release also has the five fixed sections |
 | 2 | the tests pass with the floor met, and the CI is green in all its jobs |
 | 3 | `dist/`, `build/` and `*.egg-info/` were deleted before the build, and the wheel contains `py.typed` |
-| 4 | the rows of the table of facts that no check covers agree: the dependencies, the error names, the public names, the helper READMEs, the tests badge |
+| 4 | the rows of the table of facts that no check covers agree: the dependencies in the CHANGELOG, the error names, the public names, the helper READMEs, the tests badge |
 | 5 | the repository holds only the ten items; the working files are in `__DOC__/` or under names that `.gitignore` leaves out |
 | 6 | no secret (token, recovery code, password) lies anywhere in the folder |
 
@@ -203,7 +210,7 @@ MANUAL_CHECKS: Final[tuple[str, ...]] = (
     "The CHANGELOG section of the version has a real date; a first release also has the five fixed sections.",
     "The tests pass here with the floor met (python -m pytest --cov --cov-report=term-missing), and the CI is green in all its jobs.",
     "dist/, build/ and *.egg-info/ were deleted before the build, and the wheel contains py.typed (python -m build, then python -m zipfile -l dist/*.whl).",
-    "The rows of the table in chapter 7 of the structure guide that no check covers agree: the dependencies, the error names, the public names, the helper READMEs, the tests badge.",
+    "The rows of the table in chapter 7 of the structure guide that no check covers agree: the dependencies in the CHANGELOG, the error names, the public names, the helper READMEs, the tests badge.",
     "The repository holds only the ten items; the working files are in __DOC__/ or under names that .gitignore leaves out.",
     "No secret (token, recovery code, password) lies anywhere in the folder.",
 )
@@ -217,7 +224,7 @@ MANUAL_CHECKS: Final[tuple[str, ...]] = (
 
 ---
 
-### The eleven checks
+### The sixteen checks
 
 In the order `check_library` runs them. The functions are not exported; the table says what each one finds, so that
 a finding can be traced to its rule.
@@ -233,7 +240,12 @@ a finding can be traced to its rule.
 | `placeholder-left` | a `<PLACEHOLDER>` left in the README or the CHANGELOG | nothing | those two files, unless a rule leaves them out |
 | `version-differs` | `version` in `pyproject.toml` is not the newest release of the CHANGELOG | the first heading `## [x.y.z]` | `pyproject.toml`, `CHANGELOG.md` |
 | `python-differs` | the Python versions disagree | `requires-python` (the floor) | `pyproject.toml`, `tests.yml`, `README.md` |
-| `license-year-differs` | the year of `LICENSE` is not the year of the newest release | the date of the first heading of the CHANGELOG | `LICENSE`, `CHANGELOG.md` |
+| `license-year-differs` | the year of `LICENSE` is not the year of the first release | the date of the last heading of the CHANGELOG | `LICENSE`, `CHANGELOG.md` |
+| `typing-differs` | the package is typed only in part | `py.typed`, `package-data`, the classifier `Typing :: Typed`: all or none | `pyproject.toml`, the paths |
+| `coverage-differs` | the coverage measures another package, or `fail_under` is not 100 | the name of the folder | `pyproject.toml` |
+| `keyword-missing` | the keywords lack the name of the library | the name of the folder | `pyproject.toml` |
+| `legend-missing` | the CHANGELOG has no `## Legend` | nothing: it must be there | `CHANGELOG.md` |
+| `dependency-differs` | *Installation* does not name a runtime dependency, or writes another lower bound | `dependencies` | `pyproject.toml`, `README.md` |
 | `link-broken` | a Markdown link that leads to no file, no folder or no heading | the files and the headings of the folder | every `.md` file that no rule leaves out of this check; the targets in **all** the files |
 
 **What a link may point to.** A file, a folder that has a file below it, or a heading of a Markdown file (the anchor that
@@ -244,14 +256,14 @@ main README. The message names the reason: `the file does not exist`, `it leaves
 exist in that file`.
 
 **A finding that no check makes.** `ignore-unused` comes from [the rules of the author](#the-rules-of-the-author),
-not from one of the eleven functions, and it is the last in the list.
+not from one of the sixteen functions, and it is the last in the list.
 
 **One finding per file.** The searches for something left (`token-left`, `todo-left`, `comment-left`,
 `placeholder-left`) make one finding for each file that holds it, with the count and the first line. The list stays
 short, and the message still says where to start.
 
-**A place that is absent is not a problem here.** The three checks of facts say nothing when a file they need is
-missing: that is the business of `missing-file`. Only a place that says a *different* number is a finding.
+**A place that is absent is not a problem here.** The checks of facts say nothing when a file they need is
+missing: that is the business of `missing-file`. Only a place that says something *different* is a finding.
 
 **A damaged file is a finding, not a crash.** `read_pyproject` gives `None` for text that is not TOML, and
 `get_project_table` gives an empty table when `[project]` is not one.
@@ -384,17 +396,17 @@ return []
 if "LICENSE" not in texts or "CHANGELOG.md" not in texts:
     return []
 
-# 2. The year of the release; a heading without a date has none to compare
-heading = RELEASE_HEADING_PATTERN.search(texts["CHANGELOG.md"])
-if heading is None or heading.group(2) is None:
+# 2. The year of the first release, whose section is the last one; a heading without a date has none to compare
+headings = list(RELEASE_HEADING_PATTERN.finditer(texts["CHANGELOG.md"]))
+if not headings or headings[-1].group(2) is None:
     return []
 
 # 3. The year of the licence
 licence = LICENSE_YEAR_PATTERN.search(texts["LICENSE"])
 if licence is None:
     return [make_finding("license-year-differs", "LICENSE", "there is no line `Copyright (c) <year>`")]
-if licence.group(1) != heading.group(2):
-    return [make_finding("license-year-differs", "LICENSE", f"the year is {licence.group(1)}, but the newest release is dated {heading.group(2)}")]
+if licence.group(1) != headings[-1].group(2):
+    return [make_finding("license-year-differs", "LICENSE", f"the year is {licence.group(1)}, but the first release is dated {headings[-1].group(2)}")]
 
 return []
 ```
@@ -434,6 +446,112 @@ if matrix_match is not None:
             problems.setdefault("pyproject.toml", []).append(f"the classifiers lack Python {version} of the matrix")
 
 return [make_finding("python-differs", path, "; ".join(messages)) for path, messages in sorted(problems.items())]
+```
+
+</details>
+
+<details>
+<summary>🔍 Under the hood: the project file, the legend and the dependencies</summary>
+
+`check_typing_agrees`:
+
+```python
+# 1. Without a readable `pyproject.toml` there is nothing to compare
+data = read_pyproject(texts["pyproject.toml"]) if "pyproject.toml" in texts else None
+if data is None:
+    return []
+
+# 2. The three facts
+listed = get_table(data, "tool", "setuptools", "package-data").get(f"simplibs.{import_name}", [])
+classifiers = get_project_table(data).get("classifiers", [])
+facts = {
+    f"the file src/simplibs/{import_name}/py.typed": f"src/simplibs/{import_name}/py.typed" in texts,
+    f"`py.typed` in the package-data of `simplibs.{import_name}`": isinstance(listed, list) and "py.typed" in listed,
+    "the classifier `Typing :: Typed`": isinstance(classifiers, list) and "Typing :: Typed" in classifiers,
+}
+
+# 3. All or nothing
+missing = [name for name, present in facts.items() if not present]
+if not missing or len(missing) == len(facts):
+    return []
+
+return [make_finding("typing-differs", "pyproject.toml", f"the package is only half typed, missing: {', '.join(missing)}")]
+```
+
+`check_coverage_agrees`:
+
+```python
+# 1. Without a readable `pyproject.toml` there is nothing to compare
+data = read_pyproject(texts["pyproject.toml"]) if "pyproject.toml" in texts else None
+if data is None:
+    return []
+
+problems = []
+
+# 2. The measured package is this one; a copied file easily names another
+source = get_table(data, "tool", "coverage", "run").get("source")
+wanted = (f"simplibs.{import_name}", f"src/simplibs/{import_name}")
+if not isinstance(source, list) or not set(wanted) & set(map(str, source)):
+    problems.append(f"`[tool.coverage.run] source` does not name `simplibs.{import_name}`")
+
+# 3. The floor
+if get_table(data, "tool", "coverage", "report").get("fail_under") != 100:
+    problems.append("`[tool.coverage.report] fail_under` is not 100")
+
+return [make_finding("coverage-differs", "pyproject.toml", "; ".join(problems))] if problems else []
+```
+
+`check_keyword_present`:
+
+```python
+# 1. Without a readable `pyproject.toml` there is nothing to compare
+data = read_pyproject(texts["pyproject.toml"]) if "pyproject.toml" in texts else None
+if data is None:
+    return []
+
+# 2. The keyword under which PyPI finds the library
+keywords = get_project_table(data).get("keywords", [])
+if isinstance(keywords, list) and library_name in keywords:
+    return []
+
+return [make_finding("keyword-missing", "pyproject.toml", f"`keywords` lack {library_name!r}")]
+```
+
+`check_legend_present`:
+
+```python
+# 1. A missing file is the business of `check_files_exist`
+text = texts.get("CHANGELOG.md")
+if text is None or any(line.strip() == "## Legend" for line in text.splitlines()):
+    return []
+
+return [make_finding("legend-missing", "CHANGELOG.md", "there is no section `## Legend`")]
+```
+
+`check_dependencies_listed`:
+
+```python
+# 1. Both files and the section are needed
+data = read_pyproject(texts["pyproject.toml"]) if "pyproject.toml" in texts else None
+section = INSTALLATION_PATTERN.search(texts.get("README.md", ""))
+if data is None or section is None:
+    return []
+
+# 2. Every dependency by its name; a bound only where the README writes one
+dependencies = get_project_table(data).get("dependencies", [])
+problems = []
+for entry in dependencies if isinstance(dependencies, list) else []:
+    parsed = DEPENDENCY_PATTERN.match(str(entry))
+    if parsed is None:
+        continue
+    name, bound = parsed.group(1), parsed.group(2)
+    if not re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", section.group(0)):
+        problems.append(f"`{name}` is not named")
+        continue
+    written = re.findall(rf"(?<![\w-]){re.escape(name)}\s*>=\s*([\d.]*\d)", section.group(0))
+    problems.extend(f"`{name}` says >={found}, `pyproject.toml` says >={bound}" for found in written if bound and found != bound)
+
+return [make_finding("dependency-differs", "README.md", "in *Installation*: " + "; ".join(problems))] if problems else []
 ```
 
 </details>
@@ -516,7 +634,7 @@ parts = re.split(r"(`[^`]*`)", text)
 text = "".join(part.strip("`") if index % 2 else re.sub(r"</?[A-Za-z][^>]*>", "", part) for index, part in enumerate(parts))
 
 # 3. Nothing is stripped after the removal, so an emoji in front leaves a hyphen: `🧭 Table of Contents` is `-table-of-contents`
-text = re.sub(r"[^\w\- ]", "", text.replace("*", "").lower())
+text = re.sub(r"[^\w\- \ufe0f]", "", text.replace("*", "").lower())
 return text.replace(" ", "-")
 ```
 
@@ -553,14 +671,14 @@ reason = "the examples are READMEs of other libraries, so their links point into
 |---|---|
 | `path` | A pattern relative to the library folder, written with `/`. `*` stands for a part of a name, `?` for one character and `**` for any folders: `docs/**` is every file below `docs/`, `**/*.md` every Markdown file. |
 | `reason` | Why the files may keep what the checks would report. Required: a text that is not empty. |
-| `checks` | Optional. The checks that leave the files out: any of `token-left`, `todo-left`, `comment-left`, `placeholder-left` and `link-broken`. Without it, the first four. |
+| `checks` | Optional. The checks that leave the files out: any of `token-left`, `todo-left`, `comment-left`, `placeholder-left`, `link-broken`, `typing-differs`, `coverage-differs`, `keyword-missing`, `legend-missing` and `dependency-differs`. Without it, the first four. |
 
 **What a rule leaves out.** A rule without `checks` leaves its files out of the four searches for something left
 (`token-left`, `todo-left`, `comment-left`, `placeholder-left`); the links of those files are still checked. A rule
 that names `link-broken` leaves its files out of the check of the links and of nothing else; to leave them out of a search
-too, the rule names it as well (`checks = ["todo-left", "link-broken"]`). Only a check of a text can be named. A file that
+too, the rule names it as well (`checks = ["todo-left", "link-broken"]`). Besides the checks of a text, only the five from `typing-differs` to `dependency-differs` can be named, because an author may have a reason to differ there; the rule names the file the finding is about. A file that
 is missing or that differs from its template is still reported: that is a deviation of the skeleton and not of a text,
-and the three checks of facts read the files they need as before.
+and the checks of versions and years read the files they need as before.
 
 **The target of a link may lie in a file that a rule leaves out.** The headings of such a file are still read, so a link to
 it is checked.

@@ -19,7 +19,7 @@ def test_a_different_year_is_a_finding_that_names_both() -> None:
             "id": "license-year-differs:LICENSE",
             "check": "license-year-differs",
             "path": "LICENSE",
-            "message": "the year is 2025, but the newest release is dated 2026",
+            "message": "the year is 2025, but the first release is dated 2026",
         }
     ]
 
@@ -30,12 +30,26 @@ def test_a_licence_without_the_line_of_the_year_is_a_finding() -> None:
     assert [finding["message"] for finding in findings] == ["there is no line `Copyright (c) <year>`"]
 
 
-def test_the_year_is_taken_from_the_newest_release_only() -> None:
+def test_the_year_of_the_first_release_stays_when_later_releases_come() -> None:
     changelog = "## [0.2.0] - 2027-03-03\n\n## [0.1.0] - 2026-01-31\n"
 
-    findings = check_license_year_agrees({"LICENSE": LICENSE, "CHANGELOG.md": changelog})
+    assert check_license_year_agrees({"LICENSE": LICENSE, "CHANGELOG.md": changelog}) == []
 
-    assert [finding["message"] for finding in findings] == ["the year is 2026, but the newest release is dated 2027"]
+
+def test_the_year_of_the_newest_release_in_the_licence_is_a_finding() -> None:
+    changelog = "## [0.2.0] - 2027-03-03\n\n## [0.1.0] - 2026-01-31\n"
+
+    findings = check_license_year_agrees({"LICENSE": "Copyright (c) 2027 A\n", "CHANGELOG.md": changelog})
+
+    assert [finding["message"] for finding in findings] == ["the year is 2027, but the first release is dated 2026"]
+
+
+def test_a_newer_release_without_a_date_does_not_hide_the_first_one() -> None:
+    changelog = "## [0.2.0] - \n\n## [0.1.0] - 2026-01-31\n"
+
+    findings = check_license_year_agrees({"LICENSE": "Copyright (c) 2025 A\n", "CHANGELOG.md": changelog})
+
+    assert [finding["message"] for finding in findings] == ["the year is 2025, but the first release is dated 2026"]
 
 
 @pytest.mark.parametrize(
@@ -65,4 +79,4 @@ def test_a_licence_with_a_later_year_than_the_release_is_a_finding_too() -> None
 
     findings = check_license_year_agrees(texts)
 
-    assert [finding["message"] for finding in findings] == ["the year is 2027, but the newest release is dated 2026"]
+    assert [finding["message"] for finding in findings] == ["the year is 2027, but the first release is dated 2026"]

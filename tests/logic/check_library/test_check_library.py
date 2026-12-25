@@ -128,9 +128,9 @@ def test_every_check_is_run_and_the_findings_come_in_the_order_of_the_checks(lib
     (library / "a.txt").write_bytes(b"changed\n")
     (library / "src" / "simplibs" / "__init__.py").write_bytes(b"")
     (library / "README.md").write_text(
-        "@@LEFT@@\nTODO(simplibs)\n<!-- comment -->\n<placeholder>\nbadge/python-3.9%2B-blue\n", encoding="utf-8"
+        "@@LEFT@@\nTODO(simplibs)\n<!-- comment -->\n<placeholder>\nbadge/python-3.9%2B-blue\n## Installation\n", encoding="utf-8"
     )
-    (library / "pyproject.toml").write_text('[project]\nversion = "0.2.0"\nrequires-python = ">=3.11"\n', encoding="utf-8")
+    (library / "pyproject.toml").write_text('[project]\nversion = "0.2.0"\nrequires-python = ">=3.11"\ndependencies = ["simplibs-x"]\nclassifiers = ["Typing :: Typed"]\n', encoding="utf-8")
     (library / "CHANGELOG.md").write_text("## [0.1.0] - 2026-01-31\n", encoding="utf-8")
     (library / "LICENSE").write_text("Copyright (c) 2025 A\n", encoding="utf-8")
 
@@ -145,6 +145,11 @@ def test_every_check_is_run_and_the_findings_come_in_the_order_of_the_checks(lib
         "version-differs",
         "python-differs",
         "license-year-differs",
+        "typing-differs",
+        "coverage-differs",
+        "keyword-missing",
+        "legend-missing",
+        "dependency-differs",
     ]
 
 
@@ -272,8 +277,15 @@ def test_the_current_year_goes_to_the_skeleton_and_does_not_change_the_result(li
     assert check_library(library, templates_root=plain) == []
 
 
+# A `pyproject.toml` that the checks of facts have nothing to say about; the rules of a test follow it
+PYPROJECT = (
+    '[project]\nrequires-python = ">=3.11"\nkeywords = ["simplibs-demo"]\n\n'
+    '[tool.coverage.run]\nsource = ["simplibs.demo"]\n\n[tool.coverage.report]\nfail_under = 100\n\n'
+)
+
+
 def _write_rules(library: Path, *rules: tuple[str, str]) -> None:
-    text = '[project]\nrequires-python = ">=3.11"\n\n' + "".join(f'[[tool.simplibs-guide.check.ignore]]\npath = "{path}"\nreason = "{reason}"\n\n' for path, reason in rules)
+    text = PYPROJECT + "".join(f'[[tool.simplibs-guide.check.ignore]]\npath = "{path}"\nreason = "{reason}"\n\n' for path, reason in rules)
     (library / "pyproject.toml").write_text(text, encoding="utf-8")
 
 
@@ -325,7 +337,7 @@ def test_rules_that_are_written_wrong_stop_the_check(library: Path, plain: Path)
 
 
 def _write_rule_with_checks(library: Path, path: str, checks: str) -> None:
-    text = '[project]\nrequires-python = ">=3.11"\n\n[[tool.simplibs-guide.check.ignore]]\npath = "' + path + '"\nchecks = ' + checks + '\nreason = "meant"\n'
+    text = PYPROJECT + '[[tool.simplibs-guide.check.ignore]]\npath = "' + path + '"\nchecks = ' + checks + '\nreason = "meant"\n'
     (library / "pyproject.toml").write_text(text, encoding="utf-8")
 
 
@@ -395,7 +407,7 @@ def test_a_link_to_a_working_file_is_broken_because_it_is_not_part_of_the_reposi
 
 def test_the_findings_of_the_links_come_after_the_facts_and_before_the_unused_rules(library: Path, plain: Path) -> None:
     (library / "LICENSE").write_text("Copyright (c) 2025 A\n", encoding="utf-8")
-    _write_page(library, "CHANGELOG.md", "## [0.1.0] - 2026-01-31\n\n[a](nope.md)\n")
+    _write_page(library, "CHANGELOG.md", "## [0.1.0] - 2026-01-31\n\n[a](nope.md)\n\n## Legend\n")
     _write_rules(library, ("nowhere/**", "a leftover"))
     pyproject = library / "pyproject.toml"
     pyproject.write_text(pyproject.read_text(encoding="utf-8").replace("[project]\n", '[project]\nversion = "0.1.0"\n'), encoding="utf-8")
@@ -410,3 +422,26 @@ def test_a_rule_that_names_a_check_that_does_not_exist_stops_the_check(library: 
         check_library(library, templates_root=plain)
 
     assert caught.value.error_name == "GUIDE_CHECK_IGNORE_INVALID_ERROR"
+
+
+@pytest.mark.parametrize(
+    ("check", "path", "text"),
+    [
+        ("typing-differs", "pyproject.toml", '[project]\nclassifiers = ["Typing :: Typed"]\n'),
+        ("coverage-differs", "pyproject.toml", "[project]\n"),
+        ("keyword-missing", "pyproject.toml", "[project]\n"),
+        ("legend-missing", "CHANGELOG.md", "# Changelog\n"),
+        ("dependency-differs", "README.md", "## Installation\n"),
+    ],
+)
+def test_a_rule_can_switch_off_a_check_of_facts_that_the_author_departs_from(library: Path, plain: Path, check: str, path: str, text: str) -> None:
+    rule = f'[[tool.simplibs-guide.check.ignore]]\npath = "{path}"\nchecks = ["{check}"]\nreason = "meant"\n'
+    project = PYPROJECT.replace("[project]\n", '[project]\ndependencies = ["simplibs-x"]\n')
+    (library / "pyproject.toml").write_text(project, encoding="utf-8")
+    (library / path).write_text(text if path != "pyproject.toml" else text, encoding="utf-8")
+    assert check in checks_of(check_library(library, templates_root=plain))
+
+    with (library / "pyproject.toml").open("a", encoding="utf-8") as pyproject:
+        pyproject.write("\n" + rule)
+
+    assert check not in checks_of(check_library(library, templates_root=plain))

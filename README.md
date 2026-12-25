@@ -247,9 +247,10 @@ the templates that `MANIFEST.toml` lists. A file that exists is skipped, unless 
 
 ## 🔍 `logic/check_library/` — List what is not ready
 
-Eleven checks run on a folder: the files of the skeleton that are missing or changed, a token, a `TODO`
+Sixteen checks run on a folder: the files of the skeleton that are missing or changed, a token, a `TODO`
 marker, a comment or a placeholder that was left in a file, facts that two files say differently (the
-version, the Python, the year of the licence), and a Markdown link that leads nowhere. The author leaves a
+version, the Python, the year of the licence, the typing, the coverage, the keyword, the legend of the CHANGELOG,
+the dependencies), and a Markdown link that leads nowhere. The author leaves a
 file out of a check with a rule and a reason in `pyproject.toml`; a rule that matches no file is a finding too.
 
 | Function        | Description / Parameters                                                              |

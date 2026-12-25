@@ -5,6 +5,53 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+---
+
+## [0.4.0] - 2026-12-25
+
+### ✨ Added
+
+#### check
+* Five checks of facts: `typing-differs`, `coverage-differs`, `keyword-missing`, `legend-missing` and `dependency-differs`; a rule in `pyproject.toml` can switch each of them off, with a reason
+
+#### templates
+* `test_exception_origin.py.tmpl` (in `docs/tests/templates/`): the test of the mark of a library (such as `SimplibsSignatureError`)
+* Two tests in `test_architecture.py.tmpl`: a sub-package with notes has its registry table, and a relative import stands under its anchor
+* A factory variant in `definition.py.tmpl`, a variant for a grouping folder in `init.py.tmpl`, commented lines for async tests and testing tools in `pyproject.toml.tmpl`
+
+### 🔄 Changed
+
+#### Documentation
+* `error_name`: readability decides; the name of the library or of the domain in front is a choice
+* A library with cards of its own usually defines a mark of its own (such as `SimplibsSignatureError`) and passes it in every card
+* Parameters in a helper README: bullets or a table by readability, not by their number
+* Lower bounds of `simplibs-*` dependencies: preferably the newest release; a lower one only when it was tried
+* Helper README names: both forms are right, with or without the name of the library
+* Collaboration: what the assistant does on its own and what it asks first; a zip and a short state after each phase
+
+#### check
+* `license-year-differs` compares the year of `LICENSE` with the first release of the CHANGELOG, not the newest
+* A library that passed 0.3.0 may see new findings, from the new checks and from the anchors below
+
+### 🐛 Fixed
+
+#### check
+* An anchor of a heading keeps the variation selector of an emoji (`⚠️`, `🛠️`, `⚙️`), as GitHub does; links without it are now reported
+* The name of a regex group, `(?P<name>`, is no longer reported as a placeholder
+
+#### templates
+* The README skeleton links helper READMEs without the name of the library
+* The example of `DEFINITION_FILES` no longer names a folder like the standard module `collections`
+
+### 📋 Improved
+
+#### Documentation
+* Code guide: shared raisers, re-export for a sibling, `Detailed description:`, factories wrapped again in `Annotated`, `bool` in numeric types; the quotations of `simplibs-signature` follow its 1.0.0
+* Tests guide: a branch of one Python version, exceptions of C3 and C4, shared and chaining raisers, mass changes, type checking as a local step
+* README guides: elements in the root, catalogues of definitions, the second table of *Exceptions*
+
+---
+
 ## [0.3.0] - 2026-12-19
 
 ### ✨ Added
@@ -41,6 +88,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 #### templates
 * `raiser.py.tmpl` follows the new recommendation about where the condition stands
 * `test_architecture.py.tmpl` tells the layer test that every import counts, also one inside a function and one under `TYPE_CHECKING`
+
+---
 
 ## [0.2.0] - 2026-12-04
 

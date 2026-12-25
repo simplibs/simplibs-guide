@@ -131,7 +131,7 @@ class <Class>:
     def __call__(self, <…>) -> <type>: ...    # <what it does>
 ```
 
-➡️ Full reference: [README_@@UPPER@@_<CLASS>](https://github.com/simplibs/simplibs-@@NAME@@/blob/main/docs/README_@@UPPER@@_<CLASS>.md)
+➡️ Full reference: [README_<CLASS>](https://github.com/simplibs/simplibs-@@NAME@@/blob/main/docs/README_<CLASS>.md)
 
 ---
 -->
@@ -146,7 +146,7 @@ class <Class>:
 |------------|-----------------------------------------------------------------------|
 | `<name>`   | <One sentence.> (`<param>`, `<flag>=False`, keyword-only: `<option>=None`). |
 
-➡️ [README_@@UPPER@@_<DOMAIN>](https://github.com/simplibs/simplibs-@@NAME@@/blob/main/docs/README_@@UPPER@@_<DOMAIN>.md)
+➡️ [README_<DOMAIN>](https://github.com/simplibs/simplibs-@@NAME@@/blob/main/docs/README_<DOMAIN>.md)
 
 ---
 
@@ -161,7 +161,7 @@ class <Class>:
 <three lines>
 ```
 
-➡️ [README_@@UPPER@@_<DOMAIN>](https://github.com/simplibs/simplibs-@@NAME@@/blob/main/docs/README_@@UPPER@@_<DOMAIN>.md)
+➡️ [README_<DOMAIN>](https://github.com/simplibs/simplibs-@@NAME@@/blob/main/docs/README_<DOMAIN>.md)
 
 ---
 
@@ -174,7 +174,7 @@ class <Class>:
 | Function | Description / Parameters |
 |----------|--------------------------|
 
-➡️ [README_@@UPPER@@_<DOMAIN>](https://github.com/simplibs/simplibs-@@NAME@@/blob/main/docs/README_@@UPPER@@_<DOMAIN>.md)
+➡️ [README_<DOMAIN>](https://github.com/simplibs/simplibs-@@NAME@@/blob/main/docs/README_<DOMAIN>.md)
 
 ---
 -->
@@ -204,7 +204,7 @@ and a look under the hood:
 
 | Reference | What it describes |
 |-----------|-------------------|
-| [<SHORT NAME>](https://github.com/simplibs/simplibs-@@NAME@@/blob/main/docs/README_@@UPPER@@_<DOMAIN>.md) | <what it describes> |
+| [<SHORT NAME>](https://github.com/simplibs/simplibs-@@NAME@@/blob/main/docs/README_<DOMAIN>.md) | <what it describes> |
 
 ---
 -->
@@ -212,17 +212,23 @@ and a look under the hood:
 ## ⚠️ Exceptions
 
 <One paragraph: the library defines no exceptions of its own (or which it defines); every error is a structured
-[`simplibs.exception`](https://pypi.org/project/simplibs-exception/) card; the names start with `@@UPPER@@_`.>
+[`simplibs.exception`](https://pypi.org/project/simplibs-exception/) card. With a mark of its own: `except Simplibs<Name>Error` catches the cards of this library, not a refusal by `@validate_call`.>
 
 | Error name        | Class        | Wraps        | Raised when           |
 |-------------------|--------------|--------------|-----------------------|
-| `@@UPPER@@_<ERROR>` | `ParamError` | `ValueError` | <the exact condition> |
+| `<ERROR_NAME>_ERROR` | `ParamError` | `ValueError` | <the exact condition> |
 
 <!-- Shape B, when the library is described by the classes it raises and has no names of its own:
 
 | Exception       | Raised when           |
 |-----------------|-----------------------|
 | `NotFoundError` | <the exact condition> |
+-->
+
+<!-- OPTIONAL second table: what looks like an error but is reported another way, or a library that passes on errors.
+| Situation   | How it is reported |
+|-------------|--------------------|
+| <situation> | <what happens>     |
 -->
 
 Each helper README ends with the errors of its own package.

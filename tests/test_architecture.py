@@ -23,12 +23,14 @@ ROOT_FILES = {"__init__.py", "__main__.py"}
 SETTINGS_MODULES: set[str] = set()  # e.g. {"settings/logging.py"}
 
 # Test files that have no source file, by design, and folders whose tests are not mirrored one to one.
+# Paths are relative to tests/, e.g. "decorators/test_string_annotations.py" (`from __future__ import annotations` applies to
+# a whole module, so that behaviour needs a file of its own).
 EXTRA_TEST_FILES = {"test_public_api.py", "test_architecture.py"}
 UNMIRRORED_FOLDERS = {"integration"}
 
 # Files that only define a value or compose one from ready logic (code guide 3.4) may have no `_DESIGN_NOTES`: paths relative to
 # the package, as globs (`*` may also stand for more than one folder). A file listed here that has the notes still keeps them last.
-DEFINITION_FILES: list[str] = []  # e.g. ["collections/*/direct/*.py", "collections/*/parametrized/*.py"]
+DEFINITION_FILES: list[str] = []  # e.g. ["collection/*/direct/*.py", "collection/*/parametrized/*.py"]
 
 
 def _sources() -> list[Path]:
@@ -188,6 +190,9 @@ def test_the_registry_of_every_init_lists_everything_inside_the_folder() -> None
         )
         listed = _registry_names(notes)
         if listed is None:
+            # The root may go without a registry; the notes of a sub-package may not
+            if notes and path.parent != PACKAGE:
+                problems.append(f"{_relative(path)}: no table under `## Internal Components Registry`")
             continue
         listed = {name.removesuffix(".py") for name in listed}
         inside = {item.stem for item in path.parent.glob("*.py") if item.name != "__init__.py"}
@@ -287,4 +292,35 @@ def test_an_underscore_name_is_reached_only_from_the_folder_that_holds_it_and_fr
                     if part.startswith("_") and not part.startswith("__") and not path.is_relative_to(current):
                         problems.append(f"{_relative(path)}:{node.lineno}: reaches into `{part}` of {_relative(current / 'x') if current != PACKAGE else '.'}")
                     current = current / part
+    assert problems == []
+
+
+def test_a_relative_import_stands_under_its_anchor() -> None:
+    # `from ..` under `# Outers`, `from .` under `# Inners`, and no anchor without an import below it (code guide 4.2).
+    # An `__init__.py` only re-imports and needs no anchors.
+    problems = []
+    for path in _sources():
+        if path.name == "__init__.py":
+            continue
+        lines = path.read_text(encoding="utf-8").splitlines()
+        imports = {node.lineno: node for node in _parse(path).body if isinstance(node, (ast.Import, ast.ImportFrom))}
+        anchor, used = None, True
+        for number, line in enumerate(lines, start=1):
+            if line.startswith("# ") and line[2:].strip() in {"Outers", "Inners", "Annotations"}:
+                if not used:
+                    problems.append(f"{_relative(path)}: `# {anchor}` has nothing under it")
+                anchor, used = line[2:].strip(), False
+            elif number in imports:
+                used = True
+                node = imports[number]
+                if isinstance(node, ast.ImportFrom) and node.level:
+                    wanted = "Inners" if node.level == 1 else "Outers"
+                    if anchor != wanted:
+                        problems.append(f"{_relative(path)}:{number}: stands under `# {anchor}`, belongs under `# {wanted}`")
+            elif anchor == "Annotations" and re.match(r"if TYPE_CHECKING|type \w|\w+\s*(:[^=]+)?=", line):
+                used = True
+            elif anchor and line.startswith(("def ", "class ", "@")):
+                break
+        if not used:
+            problems.append(f"{_relative(path)}: `# {anchor}` has nothing under it")
     assert problems == []

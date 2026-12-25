@@ -6,7 +6,7 @@
 [tokens]
 NAME = "the part of the name after `simplibs-`, with hyphens (extractor-python)"
 IMPORT = "NAME with the hyphens turned into underscores (extractor_python): the folder and the import name"
-UPPER = "IMPORT in upper case (EXTRACTOR_PYTHON): the prefix of error names and of the helper READMEs"
+UPPER = "IMPORT in upper case (EXTRACTOR_PYTHON): the prefix of error names"
 YEAR = "the year the generator runs in (a later year of the first release is set by hand, and the check reports the difference)"
 ABOUT = "the whole content of files/ABOUT_SIMPLIBS.md.tmpl, unchanged"
 

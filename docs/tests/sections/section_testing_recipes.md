@@ -531,6 +531,17 @@ Besides these, **one test per tool uses the real `subtests` fixture** on a corre
 
 ---
 
+## Two cases of validated types
+
+* A numeric type has `True` among its invalid values; how the type refuses it is in the code guide (8.2).
+* A type built on a regular expression also gets a trailing newline (`"abc\n"`, which `$` lets through) and, for a class
+  of ASCII digits, a digit of another script (`"٣"`) among its invalid values.
+
+## Mass changes of a suite
+
+A change across hundreds of tests (docstrings, `-> None`, `Any`) is made by a script that reads the files with `ast`, and
+the number of tests is compared before and after. A change that adds an argument checks for a `**kwargs` that already holds it.
+
 ## Verifying the tests
 
 Coverage and its floor are in [README_GUIDE_TESTS](../README_GUIDE_TESTS.md#coverage). Two more layers answer other questions.

@@ -54,6 +54,8 @@ Changelog = "https://github.com/simplibs/simplibs-@@NAME@@/blob/main/CHANGELOG.m
 dev = [
     "pytest>=9.0",          # the `subtests` fixture is built in since pytest 9.0
     "pytest-cov>=5.0",
+    # OPTIONAL: what the tests need besides, with a comment, for example "simplibs-validate>=1.1.0" for its testing tools
+    # OPTIONAL: "pytest-asyncio>=1.0",    # a library that tests async code; with `asyncio_mode` below
 ]
 # A library with a `testing` sub-package also offers this extra, for the users of its tools (the people who work on the library use `dev`):
 # testing = [
@@ -65,6 +67,8 @@ testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "-v -rs"                                # -rs lists every skipped test with its reason
 norecursedirs = ["_old"]                          # a backup folder `_old` is not collected (only `tests` is searched, so the defaults of pytest are not needed)
+
+# OPTIONAL: asyncio_mode = "auto"
 
 [tool.coverage.run]
 branch = true

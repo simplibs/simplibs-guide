@@ -105,6 +105,10 @@ An empty file `src/simplibs/<IMPORT>/py.typed` next to the package's `__init__.p
 
 ---
 
+**A type check** is an optional local step (`mypy src/simplibs/<IMPORT>`). The CI of the template does not run it, so
+`Typing :: Typed` says that the types are shipped, not that they were checked. The full types of a decorated function reach
+a user only when the library of the decorator ships `py.typed` too (`simplibs-validate` from 1.0.0).
+
 ## `conftest.py`
 
 `tests/conftest.py` holds what **several test files** share, and nothing else.
@@ -141,13 +145,15 @@ The recipe behind each block is in [section_testing_recipes](section_testing_rec
 * **`tests/test_architecture.py`** is in **every** library. The **general part** is mandatory: files named after what they define,
   `_DESIGN_NOTES` as the last statement (except the definition files named in `DEFINITION_FILES`, empty by default), the mirror of `src/` and `tests/` in both directions. The **layer check** only where the folders are layers
   that import from the left: fill `LAYERS`; with an empty list the test is skipped **with a reason**. The test sees **every** import of a file, also one inside a function and one under `TYPE_CHECKING`. A circle that cannot be cut (code guide 4.5) is allowed by a line in `ALLOWED_UPWARD_IMPORTS`: the file, the layer it imports from, and the reason. A line that no import uses any more fails the test.
-  The rules of the code guide that a script can measure are checked too: every folder with sources has an `__init__.py`; the registry of every
+  The rules of the code guide that a script can measure are checked too: every folder with sources has an `__init__.py`; the registry of every So are two things of the notes and imports: a sub-package with notes has its registry table, and a relative import stands under its anchor (`..` under `# Outers`, `.` under `# Inners`, no empty anchor).
   `__init__.py` lists everything inside the folder; every `raise_…` is annotated `-> NoReturn`; a card field with one line is a string and not a one-element
   tuple; the step numbers in the comments of a function never go down; a name with an underscore is reached only from the folder that holds it and from below
   (a `shared_api/` folder may reach into it). What needs judgement (style, spelling, the language of comments) is left to the author.
   A **settings module**, where the user overrides a hook as an attribute of the module (`constant/settings/logging.py`), defines several names on purpose: it is listed in `SETTINGS_MODULES` and is excused from the rule "named after what it defines".
   When `new` is run on an existing library, `test_architecture.py` and `test_public_api.py` come with `TODO`s and are the **first** tests to fill in: they are the source of truth about the layout and the public API.
   Template: [`test_architecture.py.tmpl`](../../../src/simplibs/guide/templates/files/test_architecture.py.tmpl).
+* **A library with a mark** (code guide 7.6) adds `tests/exceptions/test_Simplibs<Name>Error.py` with its first card, from
+  [`test_exception_origin.py.tmpl`](../templates/test_exception_origin.py.tmpl). `new` does not make it.
 
 [▲ Back to top](#-table-of-contents)
 

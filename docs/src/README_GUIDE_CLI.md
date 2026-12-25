@@ -72,7 +72,7 @@ and a command and its script make the same batch.
 * [How the arguments and the lines are made](#how-the-arguments-and-the-lines-are-made)
 * [Errors of this package](#errors-of-this-package)
 
-[⬅️ Back to main README](../../README.md#-cli--the-command-simplibs-guide)
+[⬅️ Back to main README](../../README.md#️-cli--the-command-simplibs-guide)
 
 ---
 
@@ -789,4 +789,4 @@ All the errors a command can print are in [the table of all errors](README_GUIDE
 
 ---
 
-[⬅️ Back to main README](../../README.md#-cli--the-command-simplibs-guide)
+[⬅️ Back to main README](../../README.md#️-cli--the-command-simplibs-guide)

@@ -105,7 +105,7 @@ A library has **one name**, and the name is written in three shapes. The author 
 |---|---|---|
 | `NAME` | `extractor-python` | `simplibs-<NAME>` is the name on PyPI, on GitHub and of the folder; `pip install simplibs-<NAME>`; `name` in `pyproject.toml`; URLs and badges; the text of the READMEs |
 | `IMPORT` | `extractor_python` | the folder `src/simplibs/<IMPORT>/`; `from simplibs.<IMPORT> import …`; `source` and `package-data` in `pyproject.toml`; the command's entry point; `PACKAGE_NAME` in the tests |
-| `UPPER` | `EXTRACTOR_PYTHON` | the prefix of the error names (`EXTRACTOR_PYTHON_…`) |
+| `UPPER` | `EXTRACTOR_PYTHON` | the upper-case form, where a library puts it in front of its error names (`EXTRACTOR_PYTHON_…`) |
 
 *Why two spellings of one name:* a hyphen cannot be part of a Python name, so `import simplibs.extractor-python` is a syntax error; the import needs an underscore.
 The distribution (what is installed) keeps the hyphens, because that is how packages are named on PyPI. PyPI treats `-`, `_` and `.` as the same character, so no one is
@@ -122,7 +122,7 @@ harmed when someone types the underscore. A fourth shape, `simplibs_extractor_py
 
 *Why no underscore in `NAME`:* with a hyphen as the only separator the change from `NAME` to `IMPORT` can be reversed. With both characters allowed, `a_b` and `a-b` would be the same import and two different libraries.
 
-*The prefix of the error names:* `UPPER` is the default (`CLI_…`, `LOGGER_…`). A library may choose a shorter prefix when the long one is unwieldy, but it chooses **once** and uses it in the code, the README and the CHANGELOG alike.
+*A prefix of the error names* is a choice made for readability ([7.7 of the code guide](../code/README_GUIDE_CODE.md#77-error_name)); a library that uses one uses the same one in the code, the README and the CHANGELOG.
 
 ### Why `src/simplibs/` has no `__init__.py`
 
@@ -265,7 +265,7 @@ Worth knowing:
 
 **The rule:** the year is **the year of the first release** and is not changed afterwards. *Why:* it says when the work was first published; a new number every January would be a new commit in every library for no new information. This is the author's rule, not legal advice.
 
-* The generator fills in the year it **runs** in. If the first release is in a later year, change the number by hand. The check before the upload compares the year with the year of the newest section of `CHANGELOG.md` and reports a difference; it changes nothing, and a difference you meant is yours to keep.
+* The generator fills in the year it **runs** in. If the first release is in a later year, change the number by hand. The check before the upload compares the year with the year of the oldest (last) section of `CHANGELOG.md` and reports a difference; it changes nothing, and a difference you meant is yours to keep.
 * `license = "MIT"` in `pyproject.toml` and the licence badge of the README say the same as this file ([chapter 7](#7-the-same-fact-in-several-places)).
 
 [▲ Back to top](#-table-of-contents)
@@ -337,12 +337,14 @@ Worth knowing:
 
 ```toml
 dependencies = [
-    "simplibs-exception>=1.1.4",                  # structured cards (ParamError, StateError, AccessError)
-    "simplibs-validate>=0.3.2",                   # @validate_call on the public functions
+    "simplibs-exception>=1.3.0",                  # structured cards (ParamError, StateError, AccessError)
+    "simplibs-validate>=1.1.0",                   # @validate_call on the public functions
 ]
 ```
 
-* **The lower bound is the version that was current when the dependency was added.** It rises only when the code starts to need something that a newer version brought. *Why:* that version is the one the code was tested with, and the number says nothing false.
+* **The lower bound of a `simplibs-*` library is preferably its newest release at the time of the release.** The libraries are released
+  together, and a bound that nobody tests only pretends to be supported. A lower bound, and the bound of a library from
+  outside, is fine when it was really tried (`uv pip install --resolution lowest-direct`, a job that may stay a local step).
 * **Only a lower bound, no upper one** (`>=`, usually not `<`). *Why:* an upper bound would stop an installation the day a dependency is released again, and the libraries of one family are meant to be installed together in their latest versions. *When not:* a dependency known to break with a newer major version may get an upper bound, with a comment that says why and a line in the CHANGELOG.
 * **Only what the library imports at run time.** The tools of the tests are in the `dev` extra, not here.
 * **The same list stands in three places**, in the same order and with the same sentence: here, in the README (*Installation*) and in the CHANGELOG (*Dependencies*) ([chapter 7](#7-the-same-fact-in-several-places)).
@@ -385,7 +387,7 @@ is, after the author has done the thinking, the block above. If the `TODO` stays
 
 1. **One bullet is one line.** The line is not broken at 80 characters. *Why:* one idea per line makes a change visible in a diff and a name findable by a search.
 2. **A public name is in backticks with its signature,** then a dash and what it does: `` `is_interactive()` — whether both standard input and standard output are terminals ``. *Why:* the reader sees the call and the meaning at once.
-3. **The newest release is at the top.** A later release is a new `## [x.y.z] - date` section **above** the old one, with the types of the [legend](#the-legend) as `###` headings (🔄 Changed, ✨ Added, 🐛 Fixed, 📋 Improved, ⚠️ Deprecated, 🗑️ Removed). Only what changed is written, and the five sections of the first release are not repeated.
+3. **The newest release is at the top.** A later release is a new `## [x.y.z] - date` section **above** the old one, with the types of the [legend](#the-legend) as `###` headings (🔄 Changed, ✨ Added, 🐛 Fixed, 📋 Improved, ⚠️ Deprecated, 🗑️ Removed). Only what changed is written, and the five sections of the first release are not repeated. A change that breaks a user's code is a bullet under 🔄 Changed that begins with `**Breaking:**`, with a migration note in the README (*Installation*); renamed error names go there too, with the full list of the current ones.
 4. **A guidance comment is written as `<!-- TODO(simplibs): … -->`.** *Why:* a comment of the template that stays behind in a released changelog has happened; with a `TODO` inside, the search finds it ([chapter 3](#3-five-kinds-of-file)).
 
 ### The five fixed sections
@@ -511,7 +513,7 @@ What it checks and how it is written is in the [tests guide](../tests/README_GUI
 
 **The rule:** `docs/` **is part of the skeleton**: the generator makes the folder, and the first helper README is its first file, because git does not keep an empty folder. *Why in the skeleton:* the helper READMEs live there from the first day, so every library has the folder in the same place. *Why no placeholder file in it:* the helper READMEs describe code and are written from the code; a frame would only be something to delete.
 
-* The names do **not** repeat the name of the library: `README_<DOMAIN>.md` ([the helper guide](../readme/README_GUIDE_HELPER_READMES.md#names)). The older libraries keep their prefixed names until their documentation is next touched; in this library the seven helper READMEs of `docs/src/` (`README_GUIDE_<DOMAIN>.md`) are such a case.
+* The names are `README_<DOMAIN>.md`, preferably without the name of the library ([the helper guide](../readme/README_GUIDE_HELPER_READMES.md#names)).
 * The folders of `docs/` follow the domains of the code: the files of a sub-package lie in a sub-folder of the same name (`docs/logic/` for `logic/`). The one exception is the library of the guides, where `docs/` also holds the guides: its helper READMEs lie in `docs/src/` and `docs/src/logic/`, and their link back to the main README has one `../` more ([the helper guide](../readme/README_GUIDE_HELPER_READMES.md#the-mirror-principle)).
 * Every link from the main README to a helper README is a full internet address ([main README guide](../readme/README_GUIDE_MAIN_README.md#1-every-link-is-a-full-internet-address)).
 
@@ -630,10 +632,10 @@ A fact about a library is often written **in more than one file**: the Python ve
 | Fact | Decided in | Also stands in | What must agree |
 |---|---|---|---|
 | **The Python versions** | `requires-python` (the lowest) and the matrix of `tests.yml` (the others) | the `Programming Language :: Python :: 3.x` classifiers; the Python badge (`3.11%2B`); the sentence *Requires Python …* in *Installation* | the lowest version is the same in `requires-python`, the badge and *Installation*; the classifiers list **every** version of the matrix |
-| **The name** | the name of the repository (`NAME`) | `name`, the four URLs, `source`, `package-data` and the entry point in `pyproject.toml`; the folder `src/simplibs/<IMPORT>/`; the badges, links and snippets of the README; `PACKAGE_NAME` in the tests; the names of the helper READMEs and the prefix of the error names | each shape comes from the one name ([chapter 2](#2-names-one-name-three-shapes)) |
+| **The name** | the name of the repository (`NAME`) | `name`, the four URLs, `source`, `package-data` and the entry point in `pyproject.toml`; the folder `src/simplibs/<IMPORT>/`; the badges, links and snippets of the README; `PACKAGE_NAME` in the tests; the names of the helper READMEs and, where used, the prefix of the error names | each shape comes from the one name ([chapter 2](#2-names-one-name-three-shapes)) |
 | **The version** | `version` in `pyproject.toml` | the top heading `## [x.y.z]` of `CHANGELOG.md`; the git tag `vx.y.z`; the title of the GitHub Release | the same number (the PyPI badge reads it from PyPI and holds no number) |
 | **The dependencies** | `dependencies` in `pyproject.toml` | the README, *Installation* and *Related libraries*; the *Dependencies* section of the release in `CHANGELOG.md` | the same packages, **in the same order**, with the same sentence of what each is used for; *Related libraries* may list more, but should not list fewer |
-| **The error names** | the code (the raisers) | the *Exceptions* table of the README; the helper READMEs; the `Error names:` line of the CHANGELOG; the tests, which assert `error_name` | the same set: **every name in the code, no more and no less**, and all with the same prefix |
+| **The error names** | the code (the raisers) | the *Exceptions* table of the README; the helper READMEs; the `Error names:` line of the CHANGELOG; the tests, which assert `error_name` | the same set: **every name in the code, no more and no less**, in one style |
 | **The licence** | the file `LICENSE` | `license = "MIT"`; the Licence badge; the About block | MIT everywhere; the year only in `LICENSE` |
 | **The public names** 🟡 | `__all__` of the root | `test_public_api.py`; the quick reference of the README; the helper READMEs; the CHANGELOG | what is public is also tested and documented |
 | **The helper READMEs** | the files in `docs/` | the links in the main README; the *Documentation* bullet of the CHANGELOG | every file is linked, and every link leads to a file |
@@ -682,7 +684,8 @@ The steps of the upload itself are in the [release guide](README_GUIDE_RELEASE.m
 |---|---|---|
 | the skeleton against `MANIFEST.toml` | the files exist, the copies are identical, no token is left | ✅ `check` |
 | the search for `TODO(simplibs)` | that nothing is unfinished | ✅ `check` |
-| `check_project` 🟡 | the rows of the table in [chapter 7](#7-the-same-fact-in-several-places): `pyproject.toml` × README × CHANGELOG × code | ✅ the version, the Python versions and the year of `LICENSE`; the rest by going through the table row by row |
+| `check_project` 🟡 | the rows of the table in [chapter 7](#7-the-same-fact-in-several-places): `pyproject.toml` × README × CHANGELOG × code | ✅ the version, the Python versions, the year of `LICENSE` and the dependencies in *Installation*; the rest by going through the table row by row |
+| the project file and the legend | the package is typed in all three places or in none, the coverage measures this package with a floor of 100 %, the keyword, `## Legend` | ✅ `check` |
 | the README search | no `<!--` and no `<PLACEHOLDER>` is left | ✅ `check` |
 | the links and anchors of the guides and the READMEs | every relative link leads to a file and, with `#`, to a heading | ✅ `check` (`link-broken`) |
 
@@ -697,8 +700,8 @@ reason = "the guides write the tokens and the TODO marker on purpose, to describ
 ```
 
 * `path` is a pattern relative to the library folder, written with `/` (`*` for a part of a name, `**` for any folders). `reason` is required.
-* `checks` is optional: the names of the checks that leave those files out (`token-left`, `todo-left`, `comment-left`, `placeholder-left`, `link-broken`). Without it a rule means the four searches for something left, and the links of its files are still checked.
-* Only a check of a text can be left out. A missing file and a changed copy are always reported.
+* `checks` is optional: the names of the checks that leave those files out (`token-left`, `todo-left`, `comment-left`, `placeholder-left`, `link-broken`, and `typing-differs`, `coverage-differs`, `keyword-missing`, `legend-missing`, `dependency-differs`). Without it a rule means the four searches for something left, and the links of its files are still checked.
+* A missing file and a changed copy are always reported; so are the versions and the year of `LICENSE`.
 * A rule that matches no file is a finding (`ignore-unused`), so that a rule does not outlive its files.
 
 [The reference](../src/logic/README_GUIDE_CHECK_LIBRARY.md#the-rules-of-the-author) has the details.

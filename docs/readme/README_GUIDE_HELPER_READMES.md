@@ -113,21 +113,20 @@ one card per method or group of methods, named after the class (`README_SIMPLELO
 
 ### Names
 
-* **File:** `README_<DOMAIN>.md`, upper case, **without the name of the library**: `README_REMOVE.md`, `README_ENSURE.md`,
-  `README_SIMPLELOGGER.md`. A single element is named after the element (`README_RAISE_LOCATION_OFFSET.md`).
-  The main README is the one exception and is just `README.md`. Without the prefix the one word carries the whole meaning,
-  so it helps when it names the **element** and not a role (`README_ASSERT_EXCEPTION_CLASS` says more out of context than
-  `README_CLASS`); a long chain of words is not a goal, and it is decided case by case.
+* **File:** `README_<DOMAIN>.md`, upper case. Both forms are right: without the name of the library
+  (`README_REMOVE.md`, the one we prefer for a new library) or with it (`README_TEXT_REMOVE.md`); one library keeps one.
+  A single element is named after the element (`README_RAISE_LOCATION_OFFSET.md`). The main README is the one exception
+  and is just `README.md`. A short name should name the **element** and not a role (`README_ASSERT_EXCEPTION_CLASS` says
+  more out of context than `README_CLASS`); it is decided case by case.
 * **First line:** `` # <emoji> `<lib>/<folder>` — <Short title> `` (`` # 🎁 `style/presets` — Ready-Made Styles ``); a single element
   uses its path, `` # 🧩 `exception/tools/raise_location_offset` ``.
 
-*Why no library in the name:* file names are read all the time (the file tree, the tabs, the list of open files), and a long
-technical prefix on every file takes the air out of a folder. The library is already named three times without it: by
-the folder the file lies in, by the first line of the README and by the URL. The first line keeps answering what a README
-opened out of context has to say, which library and which part.
+*For the short form:* file names are read all the time (the file tree, the tabs), a long prefix on every file takes the air
+out of a folder, and the library is already named by the folder, the first line and the URL. *For the long form:* the name
+is understood on its own, outside its folder.
 
-*Older libraries* keep the names they have (`README_TEXT_REMOVE.md`) until someone touches their documentation. A mass
-rename would break the links in READMEs that are already published, because PyPI freezes the README at the release.
+*A published library keeps its names* unless there is a good reason (a name that is wrong): PyPI freezes the README at the
+release, so a rename breaks the links of every published version.
 `simplibs-guide check` looks that the links resolve and not at the form of the name, so both forms pass. The files in
 `examples/` are real READMEs of their time and keep the names they had.
 
@@ -224,7 +223,7 @@ heading of that domain in the main README, which is why those headings should st
 The path follows the depth of the file: `../README.md#…` in the root of `docs/`, `../../README.md#…` one folder down, and one more `../` for every further level (in the library of the guides the root of the helper READMEs is `docs/src/`, so there the path begins with `../../`).
 
 **Errors of this package.** If the folder raises errors of its own: the usual table `Error name | Card | Wraps | Raised by | When`, with
-the name prefix of the library. If it raises none: one sentence (`It raises no cards of its own: whatever the function raises surfaces unchanged`).
+the way the names are formed, if they follow one. If it raises none: one sentence (`It raises no cards of its own: whatever the function raises surfaces unchanged`).
 
 ---
 
@@ -268,8 +267,10 @@ ensure_dir("notes.txt")             # a file -> raises StateError
 ````
 
 **Parameters.** One bullet per parameter: `name` (*type*, keyword-only, default `…`): what it is. Required first, then the options; a keyword-only parameter says so.
-*Bullets are the default* because a parameter often needs a clause of explanation. **When there are many one-line parameters (about eight or more) or the
-items are attributes, a table is clearer** — a table is also the easier shape to scan.
+**Readability decides between bullets and a table.** Where some parameter needs a clause of explanation, bullets give it
+room; where every parameter is described in one line, or the items are attributes, a table is easier to scan. Common
+switches such as `_validate_call` do not tip the choice. One README keeps one way, and finished pages are not converted
+for this.
 
 **Raises.** The type and, in brackets, the error name where the library has names; then the exact condition. A card that raises nothing of its own says so.
 
@@ -380,6 +381,16 @@ with its list and links.
 
 ---
 
+**Elements in the root of the library** (`validate.py`) have no folder: the file is `docs/README_<NAME>.md`, its first line
+names the element, and the link back is `../README.md#…`. A sub-sub-folder may be described by the README of its parent
+when every element already has a card there.
+
+**A catalogue of many like definitions** (dozens of validated types) can have its tables **generated** from the docstrings,
+the signatures and the valid and invalid values of the tests, so that they cannot fall behind.
+
+**A README of a testing tool** shows at least one complete example, a test that runs under pytest, not a fragment with an
+undefined `subtests`.
+
 ## Pieces every helper README shares
 
 * **`---`** between the major parts, and before each card's `Back to top`: a line is a visual anchor too.
@@ -439,7 +450,7 @@ is right the first time, because each page is written once, from what already ex
 
 | What | Against what |
 |---|---|
-| Links and anchors, the link back to the main README, *Back to top* | the files and the headings. An anchor is made without the variation selector of an emoji (`⚙️ actions` → `#-actions--pipeline-steps`) |
+| Links and anchors, the link back to the main README, *Back to top* | the files and the headings. An anchor keeps the invisible variation selector (U+FE0F) of emoji such as `⚙️`, `⚠️` and `🛠️`, as GitHub does: copy the anchor from the rendered page (`## ⚙️ actions` → `#️-actions`) |
 | The table of contents | the cards of the page |
 | Every count and every name in the text (*thirty constants*, *eight actions*) | the code |
 | The examples | their result: each is run as written and every `# -> value` is compared |

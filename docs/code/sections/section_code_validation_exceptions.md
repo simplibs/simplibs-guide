@@ -31,6 +31,8 @@ raise_duplicate_parameter_error.py`:
 import inspect
 from typing import NoReturn
 from simplibs.exception import ParamError
+# Outers
+from ....exceptions import SimplibsSignatureError
 
 
 def raise_duplicate_parameter_error(
@@ -46,7 +48,8 @@ def raise_duplicate_parameter_error(
             different name means a second `*args` or `**kwargs`.
 
     Raises:
-        ParamError: Always (also catchable as `ValueError`).
+        ParamError: Always (also catchable as `SimplibsSignatureError` and
+            `ValueError`).
     """
 
     # 1. Same name, or a second variadic of a kind that is already stored
@@ -61,7 +64,7 @@ def raise_duplicate_parameter_error(
 
     # 2. Raise
     raise ParamError(
-        error_name="DUPLICATE_PARAMETER_ERROR",
+        error_name="SIGNATURE_COLLECTOR_DUPLICATE_PARAMETER_ERROR",
         label="param.name",
         value=param.name,
         expected="a unique parameter name",
@@ -71,7 +74,7 @@ def raise_duplicate_parameter_error(
             "If you intend to overwrite existing parameters, set 'accept_double=True' in the collector.",
             "Check if you are accidentally adding the same source or function multiple times.",
         ),
-        exception=ValueError,
+        exception=(SimplibsSignatureError, ValueError),
     )
 
 
@@ -89,7 +92,7 @@ the collector refuses it first. `existing_name` tells the two apart and the
 message names the stored parameter.
 
 ## Also a `ValueError`
-`exception=ValueError` puts it into the MRO, so `except ValueError` still works.
+`exception=(SimplibsSignatureError, ValueError)` puts both into the MRO, so `except ValueError` still works.
 """
 ```
 
@@ -399,9 +402,19 @@ every library. A library defines its own class only for a failure that fits none
 A native exception stays in the code only where a framework needs exactly that class and nothing else (for example
 `AssertionError` in a test helper), and the notes of the file say why.
 
-*Trade-off, accepted:* since the errors come from `exception`, a single library cannot be caught on its own;
-everything is caught as `SimpleException` or by its category. If it is ever needed, the library defines
-`class SomeError(ValueError): ...` and passes it as `exception=`.
+**The mark of a library.** Errors that come from `exception` look alike whichever library raised them. A library
+therefore defines `class Simplibs<Name>Error(Exception)` with nothing but a docstring and passes it first in the tuple
+of every card ([7.6 of the code guide](../README_GUIDE_CODE.md#76-which-exception)). The class does not inherit from a
+builtin: each card names its own.
+
+```python
+# Outers
+from ...exceptions import SimplibsSignatureError
+
+        exception=(SimplibsSignatureError, ValueError),
+```
+
+A tuple like this needs `simplibs-exception>=1.2.0`; older versions fail with a metaclass conflict.
 
 ## `error_name`
 
@@ -409,16 +422,17 @@ Usually `UPPER_SNAKE_CASE`, such as `PARAM_NOT_TYPE_ERROR`. The name is a code, 
 unchanged in `to_dict()` and `to_json()`, it goes into the `key=value` line of the `LOG` mode as one token, and
 it is easy to find with a search. If a reader prefers spaces, the display may show `_` as a space.
 
-A name carries the prefix of its library (`UPPER` of [chapter 2 of the structure guide](../../structure/README_GUIDE_STRUCTURE.md#2-names-one-name-three-shapes), or a shorter one that the library chooses once), then the domain of the code that raises it, then what happened, and ends with `_ERROR`: `GUIDE_NAMES_INVALID_NAME_ERROR`. Keyword arguments of the call
-have no spaces around `=` (`error_name="..."`), as in PEP 8.
+Readability decides how long the name is, and whether the library or the domain stands in front
+([7.7 of the code guide](../README_GUIDE_CODE.md#77-error_name)). Keyword arguments of the call have no spaces
+around `=` (`error_name="..."`), as in PEP 8.
 
 *A shared validation* (one validator that serves many parameters, such as "is not an `int`") may keep **one code
 for the category**, and the `label` says which parameter failed. A code per parameter would only multiply names
-that carry the same fault.
+that carry the same fault. In the table of the README such raisers may share one row.
 
 *When not:* a name that has to match an outside code (a standard, a status) may keep the form of that code.
 
-[🔼 Back to Top](#-guide-code--validation-and-exceptions-in-detail)
+[🔼 Back to Top](#️-guide-code--validation-and-exceptions-in-detail)
 
 [⬅️ Back to the guide](../README_GUIDE_CODE.md)
 

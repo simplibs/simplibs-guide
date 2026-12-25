@@ -7,6 +7,8 @@ from simplibs.guide.logic.check_library._helpers.checks._tools._slugify_heading 
     ("heading", "slug"),
     [
         pytest.param("Usage", "usage", id="a-word"),
+        pytest.param("\u26a0\ufe0f Exceptions", "\ufe0f-exceptions", id="the-variation-selector-of-an-emoji-stays"),
+        pytest.param("17. \u26a0\ufe0f Exceptions", "17-\ufe0f-exceptions", id="the-selector-stays-inside-a-heading-too"),
         pytest.param("Table of Contents", "table-of-contents", id="spaces-become-hyphens"),
         pytest.param("🧭 Table of Contents", "-table-of-contents", id="an-emoji-in-front-leaves-a-hyphen"),
         pytest.param("🚨 `guide/exceptions` — The One Error", "-guideexceptions--the-one-error", id="an-emoji-a-code-span-and-a-dash"),

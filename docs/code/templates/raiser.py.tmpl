@@ -10,10 +10,14 @@
 #                           validate_… stands under it for each condition (the same condition as in the chain).
 #   C  validate_… + raise_… several branches, or several callers, share the card (a raiser that thins the code).
 # This is a recommendation: the code that describes itself better wins.
+# The library mark (7.6): `exception=(Simplibs<Name>Error, <builtin>)`, imported under `# Outers`; a library with an
+# exception hierarchy of its own leaves it out.
 
 # ---------------------------------------------------------------- A: raise_<error>.py
 from typing import NoReturn
 from simplibs.exception import ParamError
+# Outers
+from ...exceptions import Simplibs<Name>Error
 
 
 def raise_<error>(
@@ -39,7 +43,7 @@ def raise_<error>(
         expected="<what was expected>",
         problem=problem,
         how_to_fix=("<A step that helps.>", "<Another step.>"),
-        exception=<ValueError | TypeError>,
+        exception=(Simplibs<Name>Error, <ValueError | TypeError>),
     )
 
 
@@ -54,6 +58,8 @@ _DESIGN_NOTES = """
 # ---------------------------------------------------------------- B: validate_<param>_is_<what>.py
 from typing import Any
 from simplibs.exception import ParamError
+# Outers
+from ...exceptions import Simplibs<Name>Error
 
 
 def validate_<param>_is_<what>(
@@ -80,7 +86,7 @@ def validate_<param>_is_<what>(
         expected="<what was expected>",
         problem=f"<what is wrong>",
         how_to_fix=("<A step that helps.>", "<Another step.>"),
-        exception=<ValueError | TypeError>,
+        exception=(Simplibs<Name>Error, <ValueError | TypeError>),
     )
 
 

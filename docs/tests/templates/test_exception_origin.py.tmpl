@@ -1,0 +1,113 @@
+# TEMPLATE of the test of the library mark. Rules and reasons: README_GUIDE_CODE.md (7.6).
+# Save as tests/exceptions/test_Simplibs<Name>Error.py (it mirrors exceptions/Simplibs<Name>Error.py), set PACKAGE_NAME
+# and delete this header. Add it with the first card of the library: a library without cards does not need it.
+import ast
+import importlib
+import re
+from pathlib import Path
+
+import pytest
+import simplibs.exception
+
+PACKAGE_NAME = "<IMPORT>"  # the part after `simplibs.`
+
+# `extractor_python` -> SimplibsExtractorPythonError
+MARKER = "Simplibs" + "".join(part.capitalize() for part in PACKAGE_NAME.split("_")) + "Error"
+
+PACKAGE_DIR = Path(importlib.import_module(f"simplibs.{PACKAGE_NAME}").__file__).parent
+
+# The error classes of `simplibs-exception`; a warning is not an error and needs no mark
+ERROR_CLASSES = {
+    name
+    for name, value in vars(simplibs.exception).items()
+    if isinstance(value, type) and issubclass(value, BaseException) and not issubclass(value, Warning)
+}
+
+
+def _parse(path: Path) -> ast.Module:
+    return ast.parse(path.read_text(encoding="utf-8"))
+
+
+def _is_card(node: ast.AST) -> bool:
+    # A call of an error class of `simplibs-exception`, or any call that names its error (a class of the library's own)
+    if not isinstance(node, ast.Call):
+        return False
+    called = getattr(node.func, "id", getattr(node.func, "attr", None))
+    return called in ERROR_CLASSES or any(keyword.arg == "error_name" for keyword in node.keywords)
+
+
+def _cards(package_dir: Path) -> list[tuple[Path, ast.Call]]:
+    return [
+        (path, node)
+        for path in sorted(package_dir.rglob("*.py"))
+        if path.relative_to(package_dir).parts[0] not in {"exceptions", "_old"}
+        for node in ast.walk(_parse(path))
+        if _is_card(node)
+    ]
+
+
+def _problems(package_dir: Path) -> list[str]:
+    problems = []
+    for path, node in _cards(package_dir):
+        where = f"{path.relative_to(package_dir).as_posix()}:{node.lineno}"
+        keywords = {keyword.arg: keyword.value for keyword in node.keywords}
+
+        # 1. The mark stands first in the tuple of `exception=` and is imported
+        exception = keywords.get("exception")
+        if not (isinstance(exception, ast.Tuple) and exception.elts and getattr(exception.elts[0], "id", None) == MARKER):
+            problems.append(f"{where} exception= must be a tuple that starts with {MARKER}")
+        elif not any(
+            isinstance(item, ast.ImportFrom) and any(alias.name == MARKER for alias in item.names)
+            for item in ast.walk(_parse(path))
+        ):
+            problems.append(f"{where} does not import {MARKER}")
+
+        # 2. A name, where the card has one, is a literal that can be searched for; a prefix is the author's choice
+        name = keywords.get("error_name")
+        if name is not None and not (
+            isinstance(name, ast.Constant) and isinstance(name.value, str) and re.fullmatch(r"[A-Z][A-Z0-9_]*_ERROR", name.value)
+        ):
+            problems.append(f"{where} error_name must be a literal in UPPER_SNAKE that ends with _ERROR")
+    return problems
+
+
+def test_the_marker_is_an_empty_class_inheriting_only_from_exception() -> None:
+    tree = _parse(PACKAGE_DIR / "exceptions" / f"{MARKER}.py")
+    (marker,) = [node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == MARKER]
+
+    assert [ast.unparse(base) for base in marker.bases] == ["Exception"]
+    # Nothing but a docstring, `pass` or `...`
+    assert all(isinstance(node, ast.Pass) or (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)) for node in marker.body)
+
+
+def test_the_scan_finds_the_cards_of_the_library() -> None:
+    assert _cards(PACKAGE_DIR) != []
+
+
+def test_every_card_carries_the_mark_of_the_library() -> None:
+    assert _problems(PACKAGE_DIR) == []
+
+
+# The scan must be able to fail: each of these small cards is wrong in one way
+@pytest.mark.parametrize(
+    "card",
+    [
+        'ParamError(error_name="X_ERROR")',
+        "ParamError(exception=ValueError)",
+        "errors.ParamError(exception=(ValueError, MARK))",
+        'ParamError(error_name=f"{x}_ERROR", exception=(MARK, ValueError))',
+        'ParamError(error_name="x", exception=(MARK, ValueError))',
+    ],
+)
+def test_the_scan_reports_a_wrong_card(card: str, tmp_path: Path) -> None:
+    (tmp_path / "raise_x.py").write_text(f"from x import {MARKER}\n{card.replace('MARK', MARKER)}\n", encoding="utf-8")
+
+    assert _problems(tmp_path) != []
+
+
+# OPTIONAL, recommended: the scan reads the source, this proves what is really raised. One row per raiser.
+# @pytest.mark.parametrize(("raiser", "arguments", "builtin"), [(raise_<error>, (<value>,), ValueError)])
+# def test_every_raiser_raises_an_error_with_the_mark(raiser, arguments, builtin) -> None:
+#     with pytest.raises(<MARKER>) as caught:
+#         raiser(*arguments)
+#     assert isinstance(caught.value, builtin)

@@ -1,5 +1,7 @@
 from .CHECKED_DOCUMENTS import CHECKED_DOCUMENTS
 from .COMMENT_PATTERN import COMMENT_PATTERN
+from .DEPENDENCY_PATTERN import DEPENDENCY_PATTERN
+from .INSTALLATION_PATTERN import INSTALLATION_PATTERN
 from .LICENSE_YEAR_PATTERN import LICENSE_YEAR_PATTERN
 from .PLACEHOLDER_PATTERN import PLACEHOLDER_PATTERN
 from .PYTHON_PATTERNS import PYTHON_PATTERNS
@@ -20,6 +22,8 @@ The fixed values that the code next to this folder uses. Nothing here leaves the
 | :------------------------ | :------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `CHECKED_DOCUMENTS`       | Constant | The two documents that are searched for comments and placeholders: the ones a reader meets first.                                                                                                          |
 | `COMMENT_PATTERN`         | Constant | The start of an HTML comment.                                                                                                                                                                              |
+| `DEPENDENCY_PATTERN`      | Constant | A dependency of `pyproject.toml`: the name and the lower bound. |
+| `INSTALLATION_PATTERN`    | Constant | The section *Installation* of a README. |
 | `LICENSE_YEAR_PATTERN`    | Constant | The line of the licence with the year; the group is the year.                                                                                                                                              |
 | `PLACEHOLDER_PATTERN`     | Constant | A `<PLACEHOLDER>`: a word or words in angle brackets, without a slash, an attribute or a known HTML tag. A link in angle brackets (`<https://…>`) has characters that this pattern does not allow.         |
 | `PYTHON_PATTERNS`         | Constant | The places where a Python version is written: the lowest version of `requires-python`, the README badge, the sentence *Requires Python*, the matrix of `tests.yml`, a version inside it, and a classifier. |

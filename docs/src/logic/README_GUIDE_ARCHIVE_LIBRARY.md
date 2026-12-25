@@ -40,7 +40,7 @@ the preview cannot differ from what the zip would hold.
 * [What a zip leaves out](#what-a-zip-leaves-out)
 * [Errors of this package](#errors-of-this-package)
 
-[⬅️ Back to main README](../../../README.md#-logicarchive_library--pack-a-folder)
+[⬅️ Back to main README](../../../README.md#️-logicarchive_library--pack-a-folder)
 
 ---
 
@@ -258,4 +258,4 @@ read or written, so nothing is left half done.
 
 ---
 
-[⬅️ Back to main README](../../../README.md#-logicarchive_library--pack-a-folder)
+[⬅️ Back to main README](../../../README.md#️-logicarchive_library--pack-a-folder)
