@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.5.0] - 2026-12-27
+
+### ✨ Added
+
+#### Documentation
+* The mark of a library is passed also to what validates on its behalf: `@validate_call`, `@validate_dataclass` and `create_action`, with a table of what carries it and what does not
+* Two traps worth knowing: a one-shot iterator that is read twice, and `StopIteration` out of a thread
+* An import from the file where `mypy` takes the name of an object for its module
+* Line breaks in a README
+* The test of behaviour of the mark
+
+#### templates
+* `test_exception_origin.py.tmpl` also checks that the decorators and `create_action` are given the mark; `UNMARKED` lists what is left without it on purpose
+
+### 🔄 Changed
+
+#### Documentation
+* The mark is recommended also for a library without cards of its own
+* Examples of lower bounds: `simplibs-exception>=1.5.0`, `simplibs-validate>=1.3.0`
+
+#### templates
+* `logic_function.py.tmpl` and `class.py.tmpl` pass the mark to `@validate_call`
+* `README_MAIN.md.tmpl` says what `except` of the mark catches
+
+---
+
 ## [0.4.0] - 2026-12-25
 
 ### ✨ Added

@@ -15,6 +15,7 @@ the rules; this page shows each piece in a real file and lists the fields and ca
 * [The error card](#the-error-card)
 * [Which exception](#which-exception)
 * [`exception=`: a class or a caught error](#exception-a-class-or-a-caught-error)
+* [Two traps worth knowing](#two-traps-worth-knowing)
 * [`error_name`](#error_name)
 
 [⬅️ Back to the guide](../README_GUIDE_CODE.md)
@@ -415,6 +416,44 @@ from ...exceptions import SimplibsSignatureError
 ```
 
 A tuple like this needs `simplibs-exception>=1.2.0`; older versions fail with a metaclass conflict.
+
+**The same mark for the decorators.** A refusal by `@validate_call` or `@validate_dataclass` is made by another library,
+so the mark is handed to the decorator. A class or a tuple of classes works:
+
+```python
+@validate_call(exception=SimplibsSignatureError)
+def add_param(param: inspect.Parameter) -> None: ...
+```
+
+| What fails                                                | Carries the mark |
+|:----------------------------------------------------------|:-----------------|
+| the type of an argument, or of the result (`check_return`) | yes             |
+| a rule given in `overrides`, also when it raises itself   | yes              |
+| a missing or extra argument (`TypeError` of Python)       | no               |
+| an error raised in the body of the function               | no               |
+| a wrong use of the decorator, found when it is applied    | no               |
+
+The decorators take `exception=` from `simplibs-validate` 1.2.0.
+
+## Two traps worth knowing
+
+Neither is a rule for every function; both are easy to miss, because tests with a list and a plain call pass.
+
+**A one-shot iterator that is read twice.** A generator that was read once is empty the second time, and the result is
+wrong without any error. It concerns code that reads its input more than once: a retry, two branches over the same
+data, a check before the work. Two ways out are good:
+
+* **read it once into a `tuple`** (`@validate_call(materialize_iterators=True)`), when the data is finite and fits
+  into memory;
+* **refuse it with an error**, when it may be endless or very large, so that the caller decides.
+
+**`StopIteration` out of a thread.** It cannot be put into a future: when a function run by `asyncio.to_thread` lets
+it out (a `next()` over an empty iterator is enough), the `await` never ends. Code that runs functions of others in a
+thread catches it **inside the thread** and raises an error of its own, with the original as the cause.
+
+[▲ Back to top](#-table-of-contents)
+
+---
 
 ## `error_name`
 

@@ -271,7 +271,8 @@ code and in the helper READMEs; a check compares them; see the open question at 
 The paragraph says: the library defines no exceptions of its own, or which it defines; that every
 error is a structured [`simplibs.exception`](https://pypi.org/project/simplibs-exception/) card; and the
 way the error names are formed, and the mark `Simplibs<Name>Error` if the library has one, with what it does not
-catch (a refusal by `@validate_call`).
+catch (a missing or extra argument, an error raised in a function of the user). It describes what the code really does:
+a library that does not pass the mark to its decorators says that their refusals do not carry it.
 
 **Shape A — the library names its cards** (the usual one):
 
@@ -440,6 +441,9 @@ entry point, and two links — [`README_EXTRACTOR_PLUGINS`](https://github.com/s
   count that is no longer true is worse than none.
 * **Emoji only in headings and at `➡️`.** One emoji per heading, the same one for the same section in every library.
 * **Wrapping:** prose is wrapped at about 100 characters; tables and code are not.
+* **Line breaks:** lines that follow each other are shown as one. Where each is meant to stand alone, a list is usually
+  the best form. Otherwise the line ends with a backslash (`\`), which can be seen and which no editor removes; two
+  spaces work too, but are easily lost when an editor trims the ends of lines.
 * **Files:** LF line endings, one newline at the end, no trailing `[▲ Back to Top]` — the main README
   ends with the About block.
 

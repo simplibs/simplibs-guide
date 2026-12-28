@@ -4,6 +4,7 @@
 from simplibs.validate import validate_call
 # Outers
 from .._commons import <helper>
+from ..exceptions import Simplibs<Name>Error  # the mark (7.6); a library without one deletes it
 # Inners
 from ._methods import <entry_function>
 # Annotations
@@ -30,7 +31,7 @@ class <ClassName>:
         # 1. <Set the state>
         self.<attribute> = <param>
 
-    @validate_call
+    @validate_call(exception=Simplibs<Name>Error)
     def <method>(
         self,
         <param>: <type>,

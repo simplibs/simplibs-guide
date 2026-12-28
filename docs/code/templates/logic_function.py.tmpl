@@ -5,6 +5,7 @@ from simplibs.validate import validate_call
 # Outers
 from ..<package> import <Name>
 from .._commons import <helper>
+from ...exceptions import Simplibs<Name>Error  # the mark (7.6); a library without one deletes it
 # Inners
 from ._helpers import <helper>
 # Annotations
@@ -12,7 +13,7 @@ from ._helpers import <helper>
 # chapter 4.2 of the guide). Delete these two lines if the file has none.
 
 
-@validate_call
+@validate_call(exception=Simplibs<Name>Error)
 def <function_name>(
     <param>: <type>,
     *,

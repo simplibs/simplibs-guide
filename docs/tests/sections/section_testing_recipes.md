@@ -73,6 +73,16 @@ assert caught.value.error_name == "STYLE_CODE_NOT_TEXT"     # which card
 assert isinstance(caught.value, TypeError)                  # the built-in it also is, only where users rely on it
 ```
 
+**The mark is worth a test of behaviour.** A library with a mark (`Simplibs<Name>Error`) checks that a refused input
+can really be caught by it. Full coverage does not show a forgotten `exception=`: the line runs either way.
+
+```python
+with pytest.raises(SimplibsStyleError) as caught:
+    normalize_code(91)
+
+assert isinstance(caught.value, ValidationError)
+```
+
 * **`error_name`** pins the card; the message can be reworded freely, and the raiser's own test pins the rest.
 * **The wrapped built-in** is asserted where users are told they may catch it; **`label`** only where it says *which* argument failed.
 * **A refusal changes nothing.** After a refused call, assert that the state is as it was.

@@ -756,6 +756,12 @@ renamed without touching the code that uses it. What is not in the face is not m
 *When not:* where going through the folder would make a circle (the `__init__.py` imports the very file
 that imports from it), import from the file.
 
+The same way out helps when only the type checker sees the circle. A file is often named after the object in it
+(`Action.py` holds `Action`), and inside a circle, even one closed by a local import, `mypy` may then take the name
+for the **module**: it reports `Module not callable` or `Module … is not valid as a type`. The import from the file,
+`from ..base_class.Action import Action`, tells it what is meant. It is worth doing where the checker complains, not
+everywhere, and without reaching into a private folder from outside (2.5).
+
 ### 4.5 When two files need each other
 
 A circle of imports (A needs B, B needs A) is most often a sign that a third thing is missing. The cures, in the
@@ -1281,6 +1287,10 @@ The fast path, from `HasRemainder`:
 Because the `validate_*` calls run only after the check failed, they always end in an exception, and their
 time does not matter. For `@validate_call` see 7.3.
 
+**Two traps worth knowing** when a library takes data or functions from outside: a one-shot iterator that is read twice
+gives a wrong result without an error, and a `StopIteration` cannot cross a thread. Both are described in
+[section_code_validation_exceptions](sections/section_code_validation_exceptions.md#two-traps-worth-knowing).
+
 ### 7.3 `_validate_call=False`
 
 A function under `@validate_call` has the reserved keyword `_validate_call: bool = True`. A trusted internal
@@ -1378,19 +1388,24 @@ class only for a failure that fits none of them. `ParamError` is by far the most
 less code to write. `exception=ValueError` (or `TypeError`) is added to the parents so that the stdlib catch
 still works. The categories are in the [section](sections/section_code_validation_exceptions.md#which-exception).
 
-**The mark of the library.** A library whose errors are cards of `simplibs-exception` usually defines one class of its
-own, `Simplibs<Name>Error`, and passes it in every card: `exception=(SimplibsSignatureError, ValueError)`.
+**The mark of the library.** It tends to pay off when a library defines one class of its own, `Simplibs<Name>Error`,
+and passes it wherever an error is made in its name: in its cards, `exception=(SimplibsSignatureError, ValueError)`,
+and where another library validates on its behalf, `@validate_call(exception=SimplibsSignatureError)`,
+`@validate_dataclass(exception=…)` and `create_action(…, exception=…)` (8.3). This holds for a library without cards
+of its own too: its users can still write one `except` and need not know what it is built on.
 
 * It lies in `exceptions/Simplibs<Name>Error.py`, **inherits only from `Exception`**, holds nothing but its docstring
   and is exported from the root.
 * A test keeps it so ([the template](../tests/templates/test_exception_origin.py.tmpl)).
-* `except SimpleError` catches the errors of all the libraries; `except SimplibsSignatureError` catches those that
-  **this library raised from its own cards**. A refusal by `@validate_call` is raised by the rules behind the decorator
-  and does **not** carry the mark; the README says so where it matters. That is the price of libraries built on
-  one another.
+* `except SimpleError` catches the errors of all the libraries; `except SimplibsSignatureError` catches those of
+  this one, its own cards and the refusals made for it by a decorator that was given the mark.
+* **The mark is not a promise about everything.** A missing or extra argument is a plain `TypeError` of Python, an
+  error raised in the body of a function stays what it is, and so does a wrong use of the decorator itself. The README
+  says so where it matters.
+* The decorators take `exception=` from `simplibs-validate` 1.2.0, `create_action` from `simplibs-actions` 1.1.0.
 
-*When not:* a library with an exception hierarchy of its own solves this in its own way, and a library without cards
-of its own needs no mark.
+*When not:* a library with an exception hierarchy of its own solves this in its own way, and a small internal tool
+whose errors nobody catches by their origin does well without a mark.
 
 *The exception library itself* cannot raise its own cards (a circular import), so it has internal errors of its own with a plain message; the rest of the rules stays. A library of level 00 with a class of its own keeps the field types of that class (`GuideError.how_to_fix` is always a tuple of steps).
 
@@ -1431,7 +1446,8 @@ Look at whether:
 * [ ] One condition: it stands in the caller, with a `raise_…` under it; several conditions: one chain with `validate_…`
   under it (a recommendation; a `validate_…` may also stand alone).
 * [ ] The error card has the fullest sensible form and an exception from `simplibs-exception`.
-* [ ] A library with cards of its own passes its mark `Simplibs<Name>Error` in every card, and a test checks it (7.6).
+* [ ] A library with a mark `Simplibs<Name>Error` passes it in its cards and to the decorators that validate for it, and
+  a test checks it (7.6).
 * [ ] `error_name` is a code (`UPPER_SNAKE_CASE`) and the keyword arguments of the call have no spaces around `=`.
 * [ ] The class named in `Raises:` is the class the code really raises, and a one-line `problem` is a string, not a tuple.
 
@@ -1680,6 +1696,23 @@ WriteText = create_action(
 )
 """Action wrapping `write_text` — writes the text flowing in to the configured `path`."""
 ```
+
+**A library with a mark (7.6) passes it to the action** as well:
+
+```python
+CreateSlug = create_action(
+    create_slug,
+    main_param="text",
+    class_name="CreateSlug",
+    exception=SimplibsTextError,
+)
+```
+
+A mark on the `@validate_call` of the wrapped function is taken over by the action, so the parameter could be left
+out there. Writing it anyway is the recommended way: it is seen where the action is made, a test can check it, and the
+two do not get in each other's way. A function without the decorator needs the parameter. The synchronous call of an
+asynchronous action then carries the mark of `actions` and of the library. A synchronous function with
+`use_validations=False` has nothing to mark, and `create_action` refuses `exception=` there.
 
 *Why:* an action carries no logic, so a second variant costs almost nothing, and each has its own use. A variant
 that would have none is not made.

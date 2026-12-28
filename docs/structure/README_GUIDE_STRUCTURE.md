@@ -337,8 +337,8 @@ Worth knowing:
 
 ```toml
 dependencies = [
-    "simplibs-exception>=1.3.0",                  # structured cards (ParamError, StateError, AccessError)
-    "simplibs-validate>=1.1.0",                   # @validate_call on the public functions
+    "simplibs-exception>=1.5.0",                  # structured cards (ParamError, StateError, AccessError)
+    "simplibs-validate>=1.3.0",                   # @validate_call on the public functions
 ]
 ```
 
