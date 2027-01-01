@@ -270,7 +270,7 @@ code and in the helper READMEs; a check compares them; see the open question at 
 
 The paragraph says: the library defines no exceptions of its own, or which it defines; that every
 error is a structured [`simplibs.exception`](https://pypi.org/project/simplibs-exception/) card; and the
-way the error names are formed, and the mark `Simplibs<Name>Error` if the library has one, with what it does not
+way the error names are formed, and the mark if the library has one (its own or the one of the library it extends), with what it does not
 catch (a missing or extra argument, an error raised in a function of the user). It describes what the code really does:
 a library that does not pass the mark to its decorators says that their refusals do not carry it.
 

@@ -136,6 +136,10 @@ A library that exists is not rebuilt, it is **corrected**, in three steps that a
 
 *Why three steps:* an audit that corrects while it reads leaves the author with changes that nobody agreed, and a correction made before the whole list is known may have to be made again.
 
+*A mark added to a library that already has tests:* tests that compare the field `exception` of a card exactly
+(`exception=ValueError`) then fail and are changed to `exception=(Simplibs<Name>Error, ValueError)`. This is expected
+and is not a fault of the change.
+
 *Why one batch at a time:* the next batch is written against the state the author really has. An apply script checks that every old text occurs exactly once, so a script written for a state that no longer exists stops and writes nothing.
 
 *The zip.* When many files of an existing library change, the assistant can return the library as a zip, so nothing has to be copied file by file: a zip of **only the changed files**, or a **complete zip** of the folder, as the author prefers. The zip does not come alone: the reply lists **every change** (the file, what changed, why). A diff against the original (for example `changes.diff`, as a separate file and not inside the zip, so that it cannot end up in the library) is a possible addition when the author wants to read the changes in that form, not a condition. *Why:* a bundle on its own hides what changed, so the list in the reply is what makes it safe; the author should always be able to see what moved. *When not:* the author can ask for any other form at any time, or turn the zip down; a new library stays a batch.

@@ -39,7 +39,6 @@ The tools are built the same way, so once you know one you can read the rest:
   names and is left alone in our tests, the tool derives a readable prefix itself (the rule's or action's class name,
   the profile's key). One exception: when a test calls the same tool **twice**, the second call gets an `intro`, otherwise both calls
   produce identical subtest names and a failing report cannot say which one failed.
-* **The default of `verbose` is going to change.** At 1.0.0 of the libraries the default becomes `False`, so that the convention and the default are one; until then every call passes `verbose=False`.
 * **A stricter tool is a new minor version.** When a change makes a tool fail where it used to pass, the library that ships it publishes a new minor version and says so in its CHANGELOG under *Changed*; the behaviour of the tools is not promised to be stable before 1.0.0, and the README of a tool says so.
 * **The README of a tool** lies in `docs/testing/` of the library that ships it and is named `README_TESTING_<TOOL>.md` (the name of the tool in upper case, for example `README_TESTING_ASSERT_ACTION.md`). Older libraries use other names; they are brought in line when the library is next touched.
 * **`UNSET` or `None` means "do not check this".** Where a field is not passed, nothing about it is asserted.

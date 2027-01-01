@@ -403,9 +403,9 @@ every library. A library defines its own class only for a failure that fits none
 A native exception stays in the code only where a framework needs exactly that class and nothing else (for example
 `AssertionError` in a test helper), and the notes of the file say why.
 
-**The mark of a library.** Errors that come from `exception` look alike whichever library raised them. A library
-therefore defines `class Simplibs<Name>Error(Exception)` with nothing but a docstring and passes it first in the tuple
-of every card ([7.6 of the code guide](../README_GUIDE_CODE.md#76-which-exception)). The class does not inherit from a
+**The mark of a library.** Errors that come from `exception` look alike whichever library raised them. Where that
+matters, a library can define `class Simplibs<Name>Error(Exception)` with nothing but a docstring, or take over the
+mark of the library it extends, and pass it first in the tuple of its cards. A library that needs neither has none ([7.6 of the code guide](../README_GUIDE_CODE.md#76-which-exception)). The class does not inherit from a
 builtin: each card names its own.
 
 ```python

@@ -164,6 +164,18 @@ The same order, shorter. For the version `X.Y.Z`:
 5. **GitHub Release:** from the tag, with the text of the new section of `CHANGELOG.md`.
 6. **Upload:** as in [3.5](#35-the-upload).
 
+### From 0.x to 1.0.0
+
+A library usually starts as `0.x` (Alpha) and grows by being used. The step to `1.0.0` is a release like any other,
+with a few things worth doing before it:
+
+* **Check it once more against the guide:** `simplibs-guide check`, then the checklists of the code, tests and README
+  guides. A library written along the guide from the start should need only small corrections.
+* **`Development Status`** in `pyproject.toml` goes to `5 - Production/Stable`.
+* **The CHANGELOG** gets the section of `1.0.0`, with what changed since the last release.
+* **The lower bounds** of the `simplibs-*` dependencies are worth a look.
+* **The year in `LICENSE`** stays: it is the year of the first release ([4.3 of the structure guide](README_GUIDE_STRUCTURE.md#43-license)).
+
 **The version is the same in four places:** `pyproject.toml`, the heading of the CHANGELOG, the tag and the title of the Release ([chapter 7 of the structure guide](README_GUIDE_STRUCTURE.md#7-the-same-fact-in-several-places)).
 
 [▲ Back to top](#-table-of-contents)

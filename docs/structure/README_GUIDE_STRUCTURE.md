@@ -162,7 +162,7 @@ Every file around the code is **one of five kinds**. The kind says who writes th
    *Why:* the header says how to fill in the file, and it must be deleted when the file is finished. With a `TODO(simplibs)` inside, a forgotten header is found by the same search as a forgotten value.
 5. **Where the file allows it, the placeholder is a value that does not belong in its place** (a `description` that begins with `TODO(simplibs):`, a `dependencies` entry that is not a package).
    *Why:* a file that looks right but is not finished is worse than one that is visibly unfinished. A value that is wrong in its place is meant to be noticed by the tools that read the file, not only by a person who happens to look.
-6. **`TODO(simplibs)` is meant to be gone before a release** (while a file is being filled in it may stand) and **does not stay in the code**: the code guide forbids `TODO` comments in code ([chapter 13.3](../code/README_GUIDE_CODE.md#133-what-the-assistant-returns)).
+6. **`TODO(simplibs)` is meant to be gone before a release** (while a file is being filled in it may stand) and **does not stay in the code**: the code guide keeps `TODO` comments out of code ([chapter 13.3](../code/README_GUIDE_CODE.md#133-what-the-assistant-returns)).
    The code files of the library that are made from a template (`__init__.py`) lose theirs when they are filled in.
 
 *When a comment stays:* a short explanation after a value that tells **why** it is so (`# 77+ is needed for license = "MIT"`) is part of the file and has no `TODO`.
@@ -337,8 +337,8 @@ Worth knowing:
 
 ```toml
 dependencies = [
-    "simplibs-exception>=1.5.0",                  # structured cards (ParamError, StateError, AccessError)
-    "simplibs-validate>=1.3.0",                   # @validate_call on the public functions
+    "simplibs-exception>=1.5.1",                  # structured cards (ParamError, StateError, AccessError)
+    "simplibs-validate>=1.3.1",                   # @validate_call on the public functions
 ]
 ```
 
@@ -720,7 +720,6 @@ Seen, **not yet decided**:
 * **The upload.** The steps of the release, the choice between the manual `twine` upload and an upload from GitHub Actions without a token (*Trusted Publishing*), and the optional step `twine check dist/*`, which the author knowingly skips, are in the release guide.
 * **`Development Status`.** The template jumps from `3 - Alpha` to `5 - Production/Stable` at 1.0.0 and leaves `4 - Beta` out ([4.5](#45-pyprojecttoml)); whether that is the rule for every library is not confirmed.
 * **A `__version__` in the root.** The version lives in `pyproject.toml` only, and the template of the root holds no `__version__`; whether a library should offer it is not covered.
-* **Libraries to bring in line,** seen when this guide was written: `text` has no classifier `Typing :: Typed`; the classifiers of `cli`, `extractor` and `text` stop at Python 3.13 while the matrix of the template has 3.14; their `pyproject.toml` has no `fail_under`; the `.gitignore` and `LICENSE` of the older libraries have CRLF endings and there is no `.gitattributes`; the `CHANGELOG` of `file` has the older sections and wrapped lines, that of `cli` has a template comment left in it, and that of `logger` has one line twice and an empty bullet. Each is corrected when its library is next touched.
 
 [▲ Back to top](#-table-of-contents)
 

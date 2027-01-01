@@ -332,7 +332,7 @@ they are not part of the package.
 | [Structure](https://github.com/simplibs/simplibs-guide/blob/main/docs/structure/README_GUIDE_STRUCTURE.md) | which files a library has, how they are named and filled in |
 | [Release](https://github.com/simplibs/simplibs-guide/blob/main/docs/structure/README_GUIDE_RELEASE.md) | how a library gets to GitHub and PyPI |
 | [Workflow](https://github.com/simplibs/simplibs-guide/blob/main/docs/collaboration/README_GUIDE_WORKFLOW.md) | how files are handed over and changed |
-| [Sets](https://github.com/simplibs/simplibs-guide/blob/main/docs/zips/README_ZIPS.md) | three ready zips of the guide, one for each thread of a library: code, tests and documentation |
+| [Sets](https://github.com/simplibs/simplibs-guide/blob/main/docs/zips/README_ZIPS.md) | four ready zips of the guide: one for each thread of a library (code, tests and documentation) and one with the whole guide |
 
 ---
 

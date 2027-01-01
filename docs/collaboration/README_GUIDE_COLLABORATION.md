@@ -16,6 +16,7 @@ This guide is about the agreement around them.
 * [Why an agreement](#why-an-agreement)
 * [The start of a thread](#the-start-of-a-thread)
 * [One thing at a time](#one-thing-at-a-time)
+* [Before a larger change: analysis, decisions, work](#before-a-larger-change-analysis-decisions-work)
 * [What needs a talk, and what does not](#what-needs-a-talk-and-what-does-not)
 * [A batch is agreed before it is made](#a-batch-is-agreed-before-it-is-made)
 * [What a reply delivers](#what-a-reply-delivers)
@@ -62,13 +63,35 @@ This guide is about the agreement around them.
 ## One thing at a time
 
 * **Finish what is open before opening the next.** *Why:* two half-done things in a long thread get mixed up, and the author has to remember which is which.
-* **At most one question in a reply.** *Why:* several questions cost the author a long answer, and one question with a recommendation can be answered with a word.
+* **In an ordinary talk, at most one question in a reply.** *Why:* several questions cost the author a long answer, and one question with a recommendation can be answered with a word. Before a larger change the decisions come together instead ([the next chapter](#before-a-larger-change-analysis-decisions-work)).
 * **A choice comes as options, and each option has its advantages and its disadvantages.** Then a recommendation with the reason, and a default: "if you say nothing, I use the recommendation".
   *Why:* the author can answer with one word, or with silence, and nothing is blocked.
-* **A talk about decisions goes one question after another.** For each: what it is about and why it must be decided, the options with their advantages and disadvantages, and the recommendation with the reason. The author answers "agreed" or writes another view, and the talk goes on until the answer is found. **A closed question is written down**, and when all of them are closed the assistant writes a hand-over for the next thread ([the hand-over](#the-end-of-a-thread-the-hand-over)).
-  *Why:* every decision has its reason on record, and the next thread starts from the decisions and not from the talk.
+* **A closed question is written down**, and when all of them are closed the work starts, or a hand-over is written for the next thread ([the hand-over](#the-end-of-a-thread-the-hand-over)).
+  *Why:* every decision has its reason on record, and the work starts from the decisions and not from the talk.
 
 *When not:* choices that decide each other (one answer changes the next question) can come as a short list in one reply.
+
+[▲ Back to top](#-table-of-contents)
+
+---
+
+## Before a larger change: analysis, decisions, work
+
+**A way that has worked well for a larger change,** such as a review before a release:
+
+1. **Analysis.** The assistant reads the project and lists the findings. It changes nothing.
+2. **Write-up.** What is clear is only described, so that the author knows about it. What needs the author's decision
+   comes with what it is about, the options with their advantages and disadvantages, and the favourite with its reason.
+3. **Agreement.** The author accepts the favourites or writes another view, until nothing is open.
+4. **Work.** The assistant makes all the changes on its side, without stopping in between, and hands over one result,
+   for example a complete zip, with a list of every change.
+5. **What is left.** A question that appeared only during the work is decided in the most careful way and named in
+   the reply, as a place that may deserve another look.
+
+*Why:* the preparation answers most questions in advance, and the project is not read again after every reply, which
+saves a good part of the budget of a thread.
+
+*When not:* a small fix needs none of this, and an author who wants to check the work batch by batch does so.
 
 [▲ Back to top](#-table-of-contents)
 
@@ -212,7 +235,7 @@ Where an *Open question* applies, or the project has its own exception classes, 
 ## Checklist
 
 * [ ] The first message says the purpose, the language, the tone, how to ask, and what is attached.
-* [ ] One thing is open at a time, and a reply has at most one question.
+* [ ] One thing is open at a time, and an ordinary reply has at most one question; before a larger change the decisions came together.
 * [ ] A batch is agreed before it is made, and the assistant says whether anything is still needed.
 * [ ] The form of delivery is the one the author chose, and the reply lists every change.
 * [ ] Batches and apply scripts are numbered, and a number is not used twice.

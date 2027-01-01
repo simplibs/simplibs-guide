@@ -1,9 +1,11 @@
 # 📚 Guide: simplibs-guide, how a library of `simplibs` is made
 
-Status: 🟡 **in use**. The entrance to the guides; the details are in the guides themselves. The status at the top of a guide is ✅ settled or 🟡 in use (tested on new libraries, small additions expected).
+Status: 🟡 **in use**. The entrance to the guides; the details are in the guides themselves. The status at the top of a guide is ✅ **settled** (tried in practice on the libraries) or 🟡 **in use** (used, additions expected). The guide has been tried mostly by bringing existing libraries in line; a new library made with it from nothing, through code, tests and documentation, is still to be tried.
 
 `simplibs-guide` is the library of level **00**: the texts of the guides, the templates and the tools (the command `simplibs-guide`) for making the libraries of `simplibs`. It holds no library code that other libraries import.
-Everything in it is a way that has worked, **not a law**: where a guide says *usually*, it means it, and where it names an exception (*when not*), the exception is as much a part of the advice as the rule. A library that departs from a guide for a reason of its own (a case nobody foresaw, or a reason that has not been written down yet) is the author's call: the check only points the departure out, and the author decides whether to keep it or to bring the code in line. The guide is there to give wings, not to put on shackles.
+Everything in it is a way that has worked, **not a law**: where a guide says *usually*, it means it, and where it names an exception (*when not*), the exception is as much a part of the advice as the rule. A library that departs from a guide for a reason of its own (a case nobody foresaw, or a reason that has not been written down yet) is the author's call: the check only points the departure out, and the author decides whether to keep it or to bring the code in line. The guide is there to give wings, not to put on shackles. A word such as *must*, *never* or *always* states either a technical fact (something breaks otherwise) or the default that has worked.
+
+The main use of the guide is a **new library**: it is written along the guide from its first `0.x` line, so that the step to `1.0.0` is mostly a check ([from 0.x to 1.0.0](structure/README_GUIDE_RELEASE.md#from-0x-to-100)). Bringing an older library in line is the second use.
 
 ---
 

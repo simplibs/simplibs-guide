@@ -1,6 +1,6 @@
 # 📦 The Sets of the Guide
 
-The guides of `simplibs-guide` are many, and a thread needs only some of them. This folder holds four ready zips: one for each thread of a library (code, tests, documentation) and one for the review of a library that already exists. You download one file, hand it to an AI assistant, and the assistant has what the thread needs and nothing else.
+The guides of `simplibs-guide` are many, and a thread needs only some of them. This folder holds four ready zips: one for each thread of a library (code, tests, documentation) and one with the whole guide. You download one file, hand it to an AI assistant, and the assistant has what the thread needs and nothing else.
 
 [▲ Back to the entrance of the guides](../README_GUIDE.md)
 
@@ -65,9 +65,9 @@ And each set holds the part of **its thread**:
 | **code** | `docs/code/` (the code guide, its sections and templates), and the template `__init__.py.tmpl` |
 | **tests** | `docs/tests/` (the tests guides, their sections and templates), and the templates `test_architecture.py.tmpl`, `test_public_api.py.tmpl`, `tests.yml.tmpl` and `pyproject.toml.tmpl` |
 | **docs** | `docs/readme/` (the README guides, their templates and examples), and the whole of `src/simplibs/guide/templates/files/` with `MANIFEST.toml` |
-| **review** | `docs/code/`, `docs/tests/` and `docs/readme/` with all their sections and templates, and the whole of `src/simplibs/guide/templates/`: everything that the three sets hold together |
+| **all** | `docs/code/`, `docs/tests/` and `docs/readme/` with all their sections and templates, the whole of `src/simplibs/guide/templates/`, the documentation of the tool (`docs/src/`) and this README |
 
-What is **not** in the sets is the code of `simplibs-guide` itself, its own `docs/src/` and its tests: the sets are the manual for making another library, not the library of the manual.
+What is **not** in the sets is the code of `simplibs-guide` itself and its tests, and the three thread sets also leave out its `docs/src/`: the sets are the manual for making another library, not the library of the manual.
 
 The guides link to one another across the areas (a code guide to the tests guide, for example), so a few links in a set lead to a file that the set does not hold. `START_HERE.md` lists them, so the assistant knows to ask for such a file instead of guessing what it says.
 

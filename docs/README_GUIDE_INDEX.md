@@ -2,6 +2,8 @@
 
 Status: 🟡 **derived**. This page is an index, not a guide. Each line states one rule in a sentence and points to the place that explains it, with its *why* and its *when not*. Where this page and a guide differ, **the guide wins**, and this page is corrected.
 
+The sentences are short, so they sound firmer than the guides: read them as the defaults that have worked.
+
 Use it to find the right place quickly, or to give an assistant an orientation next to a guide, never instead of one: a shortened rule loses its reasons first. Which guide goes into which thread is in [guide › A library in three threads](README_GUIDE.md#a-library-in-three-threads).
 
 ## 🧭 Table of Contents
@@ -55,7 +57,7 @@ Use it to find the right place quickly, or to give an assistant an orientation n
 * **A long branching function becomes an orchestrator** of small calls. [code 5.4](code/README_GUIDE_CODE.md#54-when-a-function-becomes-an-orchestrator)
 * **One or two lines stay in the function that uses them.** [code 5.5](code/README_GUIDE_CODE.md#55-one-and-two-lines)
 * **The class is a shop window**: constructor, interface and tiny methods; longer methods are functions in `_methods/`. [code 6.1](code/README_GUIDE_CODE.md#61-the-class-is-a-shop-window), [code 6.4](code/README_GUIDE_CODE.md#64-the-_methods-folder)
-* **No mixins**; a flat MRO and plain functions instead. [code 6.2](code/README_GUIDE_CODE.md#62-why-not-mixins)
+* **A flat MRO and plain functions** instead of mixins. [code 6.2](code/README_GUIDE_CODE.md#62-why-not-mixins)
 * **`__slots__` by default** where it makes sense, section banners optional. [code 6.5](code/README_GUIDE_CODE.md#65-__slots__), [code 6.6](code/README_GUIDE_CODE.md#66-section-banners)
 * Whole-class examples: [code/classes › A whole class](code/sections/section_code_classes.md#a-whole-class-parametercollector), [code/classes › Its `_methods/` folder](code/sections/section_code_classes.md#its-_methods-folder). Checklists: [code 4.6](code/README_GUIDE_CODE.md#46-checklist), [code 5.6](code/README_GUIDE_CODE.md#56-checklist), [code 6.7](code/README_GUIDE_CODE.md#67-checklist).
 
@@ -67,7 +69,7 @@ Use it to find the right place quickly, or to give an assistant an orientation n
 * **`raise_…` always raises, `validate_…` checks**, each in its own file in `_validations/`; with one condition the condition stands in the caller and a `raise_…` under it, with several conditions a chain with `validate_…` under it (a recommendation; `validate_…` may also stand alone). [code 7.4](code/README_GUIDE_CODE.md#74-raise_-and-validate_), [code/validace › A `raise_…` function](code/sections/section_code_validation_exceptions.md#a-raise_-function), [code/validace › A `validate_…` function](code/sections/section_code_validation_exceptions.md#a-validate_-function), [code/validace › Where the condition stands](code/sections/section_code_validation_exceptions.md#where-the-condition-stands)
 * **An error is a friend**: the fullest sensible error card is the norm. [code 7.5](code/README_GUIDE_CODE.md#75-the-error-is-a-friend), [code/validace › The error card](code/sections/section_code_validation_exceptions.md#the-error-card)
 * **Raise through `simplibs-exception`**; `ParamError` is by far the most common. [code 7.6](code/README_GUIDE_CODE.md#76-which-exception), [code/validace › Which exception](code/sections/section_code_validation_exceptions.md#which-exception), [code/validace › `exception=`: a class or a caught error](code/sections/section_code_validation_exceptions.md#exception-a-class-or-a-caught-error)
-* **A mark of the library** pays off: `Simplibs<Name>Error` in its cards and given to the decorators that validate for it. [code 7.6](code/README_GUIDE_CODE.md#76-which-exception)
+* **A mark of the library** is a suggestion: its own, the one of the library it extends, or none. Where there is one, it goes into the cards, to the decorators that validate for it and to the actions. [code 7.6](code/README_GUIDE_CODE.md#76-which-exception), [code 8.3](code/README_GUIDE_CODE.md#83-actions)
 * **`error_name` is a code**, usually `UPPER_SNAKE_CASE`; readability decides its parts. [code 7.7](code/README_GUIDE_CODE.md#77-error_name)
 * Checklist: [code 7.8](code/README_GUIDE_CODE.md#78-checklist).
 
@@ -91,7 +93,7 @@ Use it to find the right place quickly, or to give an assistant an orientation n
 
 ## Repository and files
 
-* **A finished library has exactly ten items in its root.** [structure 1](structure/README_GUIDE_STRUCTURE.md#1-the-repository-at-a-glance), [structure › Every item in one table](structure/README_GUIDE_STRUCTURE.md#every-item-in-one-table)
+* **A finished library has ten items in its root.** [structure 1](structure/README_GUIDE_STRUCTURE.md#1-the-repository-at-a-glance), [structure › Every item in one table](structure/README_GUIDE_STRUCTURE.md#every-item-in-one-table)
 * **One name, three shapes**: `NAME`, `IMPORT`, `UPPER`. [structure 2](structure/README_GUIDE_STRUCTURE.md#2-names-one-name-three-shapes), [structure › The rules of the name](structure/README_GUIDE_STRUCTURE.md#the-rules-of-the-name)
 * **`src/simplibs/` has no `__init__.py`**: it is a shared namespace. [structure › Why `src/simplibs/` has no `__init__.py`](structure/README_GUIDE_STRUCTURE.md#why-srcsimplibs-has-no-__init__py)
 * **Every file around the code is one of five kinds**: copy, tokens, fill, empty, made by itself. [structure 3](structure/README_GUIDE_STRUCTURE.md#3-five-kinds-of-file)
@@ -154,12 +156,13 @@ Use it to find the right place quickly, or to give an assistant an orientation n
 
 * **A thread has one purpose**, a first message and a hand-over. [collaboration › The start of a thread](collaboration/README_GUIDE_COLLABORATION.md#the-start-of-a-thread), [collaboration › The end of a thread: the hand-over](collaboration/README_GUIDE_COLLABORATION.md#the-end-of-a-thread-the-hand-over), [collaboration › Threads of a new library](collaboration/README_GUIDE_COLLABORATION.md#threads-of-a-new-library)
 * **Clear fixes are made and listed; changes of meaning are asked first.** [collaboration › What needs a talk](collaboration/README_GUIDE_COLLABORATION.md#what-needs-a-talk-and-what-does-not)
-* **One thing at a time**, at most one question per reply, choices as options with a recommendation. [collaboration › One thing at a time](collaboration/README_GUIDE_COLLABORATION.md#one-thing-at-a-time)
+* **One thing at a time**, and in an ordinary talk at most one question per reply. [collaboration › One thing at a time](collaboration/README_GUIDE_COLLABORATION.md#one-thing-at-a-time)
+* **Before a larger change:** analysis, a write-up with the open decisions and their options, agreement, then the work in one go. [collaboration › Before a larger change](collaboration/README_GUIDE_COLLABORATION.md#before-a-larger-change-analysis-decisions-work)
 * **A batch is agreed before it is made.** [collaboration › A batch is agreed before it is made](collaboration/README_GUIDE_COLLABORATION.md#a-batch-is-agreed-before-it-is-made)
-* **A reply delivers only the changed files and a full list of changes.** [collaboration › What a reply delivers](collaboration/README_GUIDE_COLLABORATION.md#what-a-reply-delivers), [workflow › What a reply contains](collaboration/README_GUIDE_WORKFLOW.md#what-a-reply-contains)
+* **A reply delivers the work in the form the author chose, with a full list of changes.** [collaboration › What a reply delivers](collaboration/README_GUIDE_COLLABORATION.md#what-a-reply-delivers), [workflow › What a reply contains](collaboration/README_GUIDE_WORKFLOW.md#what-a-reply-contains)
 * **Numbers of batches and scripts never repeat.** [collaboration › Names that do not repeat](collaboration/README_GUIDE_COLLABORATION.md#names-that-do-not-repeat)
 * **A report says what was seen and what was verified.** [collaboration › What was seen and what was not](collaboration/README_GUIDE_COLLABORATION.md#what-was-seen-and-what-was-not)
-* **Batch with `# >>> path` markers; changes as an apply script** that matches each old text exactly once. [workflow › The batch: many files in one text](collaboration/README_GUIDE_WORKFLOW.md#the-batch-many-files-in-one-text), [workflow › The change: an apply script](collaboration/README_GUIDE_WORKFLOW.md#the-change-an-apply-script)
+* **Usual forms: a batch with `# >>> path` markers, and an apply script** that matches each old text exactly once. [workflow › The batch: many files in one text](collaboration/README_GUIDE_WORKFLOW.md#the-batch-many-files-in-one-text), [workflow › The change: an apply script](collaboration/README_GUIDE_WORKFLOW.md#the-change-an-apply-script)
 * **A build goes from the inside out**; the author's run is the verification. [workflow › The order of a build](collaboration/README_GUIDE_WORKFLOW.md#the-order-of-a-build), [workflow › The loop with a run on the author's machine](collaboration/README_GUIDE_WORKFLOW.md#the-loop-with-a-run-on-the-authors-machine), [workflow › What can and cannot be verified in the sandbox](collaboration/README_GUIDE_WORKFLOW.md#what-can-and-cannot-be-verified-in-the-sandbox)
 * **A test is never weakened just to pass.** [workflow › When a test fails](collaboration/README_GUIDE_WORKFLOW.md#when-a-test-fails)
 * Long work and breaks: [collaboration › Long work and breaks](collaboration/README_GUIDE_COLLABORATION.md#long-work-and-breaks). Checklist: [collaboration › Checklist](collaboration/README_GUIDE_COLLABORATION.md#checklist).

@@ -142,7 +142,7 @@ The recipe behind each block is in [section_testing_recipes](section_testing_rec
   groups, and checks them ([recipe](section_testing_recipes.md#test_public_apipy-the-one-place-a-user-meets-the-library)).
   Template: [`test_public_api.py.tmpl`](../../../src/simplibs/guide/templates/files/test_public_api.py.tmpl); the generator fills in `PACKAGE_NAME`, and `EXPECTED` is written by hand.
   Until it is filled in the test fails, which is the reminder.
-* **`tests/test_architecture.py`** is in **every** library. The **general part** is mandatory: files named after what they define,
+* **`tests/test_architecture.py`** is in **every** library. The **general part** is meant for every library: files named after what they define,
   `_DESIGN_NOTES` as the last statement (except the definition files named in `DEFINITION_FILES`, empty by default), the mirror of `src/` and `tests/` in both directions. The **layer check** only where the folders are layers
   that import from the left: fill `LAYERS`; with an empty list the test is skipped **with a reason**. The test sees **every** import of a file, also one inside a function and one under `TYPE_CHECKING`. A circle that cannot be cut (code guide 4.5) is allowed by a line in `ALLOWED_UPWARD_IMPORTS`: the file, the layer it imports from, and the reason. A line that no import uses any more fails the test.
   The rules of the code guide that a script can measure are checked too: every folder with sources has an `__init__.py`; the registry of every So are two things of the notes and imports: a sub-package with notes has its registry table, and a relative import stands under its anchor (`..` under `# Outers`, `.` under `# Inners`, no empty anchor).
@@ -152,7 +152,7 @@ The recipe behind each block is in [section_testing_recipes](section_testing_rec
   A **settings module**, where the user overrides a hook as an attribute of the module (`constant/settings/logging.py`), defines several names on purpose: it is listed in `SETTINGS_MODULES` and is excused from the rule "named after what it defines".
   When `new` is run on an existing library, `test_architecture.py` and `test_public_api.py` come with `TODO`s and are the **first** tests to fill in: they are the source of truth about the layout and the public API.
   Template: [`test_architecture.py.tmpl`](../../../src/simplibs/guide/templates/files/test_architecture.py.tmpl).
-* **A library with a mark** (code guide 7.6) adds `tests/exceptions/test_Simplibs<Name>Error.py` with its first card, from
+* **A library with a mark** (code guide 7.6) adds `tests/exceptions/test_Simplibs<Name>Error.py` (for an inherited mark `test_the_mark.py`) with its first card, from
   [`test_exception_origin.py.tmpl`](../templates/test_exception_origin.py.tmpl). `new` does not make it.
 
 [▲ Back to top](#-table-of-contents)
@@ -312,8 +312,8 @@ on the library, and `testing` (`pip install simplibs-<NAME>[testing]`) names `py
 
 ## Open questions
 
-* **The older libraries** still have the older `tests.yml` (`@v4`, `@v5`, three Pythons, the package name in the command) and a `pyproject.toml` without `fail_under`; they are brought in line
-  when each is next touched.
+* **An older library** may still have an older `tests.yml` or a `pyproject.toml` without `fail_under`; it is brought in line
+  when it is next touched.
 * **A publishing workflow** (build and upload to PyPI) is not covered; no library has one yet.
 
 [▲ Back to top](#-table-of-contents)

@@ -1,6 +1,8 @@
 # TEMPLATE of the test of the library mark. Rules and reasons: README_GUIDE_CODE.md (7.6).
 # Save as tests/exceptions/test_Simplibs<Name>Error.py (it mirrors exceptions/Simplibs<Name>Error.py), set PACKAGE_NAME
 # and delete this header. Add it with the mark of the library: a library without a mark does not need it.
+# A library that uses the mark of the library it extends writes that name into MARKER and saves the file as
+# tests/exceptions/test_the_mark.py; the test of the class is then skipped.
 # What is left without the mark on purpose goes into UNMARKED, with the reason.
 import ast
 import importlib
@@ -12,8 +14,11 @@ import simplibs.exception
 
 PACKAGE_NAME = "<IMPORT>"  # the part after `simplibs.`
 
-# `extractor_python` -> SimplibsExtractorPythonError
-MARKER = "Simplibs" + "".join(part.capitalize() for part in PACKAGE_NAME.split("_")) + "Error"
+# The name of a mark of its own, for example `text` -> SimplibsTextError
+OWN_MARKER = "Simplibs" + "".join(part.capitalize() for part in PACKAGE_NAME.split("_")) + "Error"
+
+# An inherited mark is written here instead, for example "SimplibsExtractorError"
+MARKER = OWN_MARKER
 
 PACKAGE_DIR = Path(importlib.import_module(f"simplibs.{PACKAGE_NAME}").__file__).parent
 
@@ -124,6 +129,7 @@ def _problems(package_dir: Path) -> list[str]:
     return problems
 
 
+@pytest.mark.skipif(MARKER != OWN_MARKER, reason="The mark is inherited; the library that defines it tests its class.")
 def test_the_marker_is_an_empty_class_inheriting_only_from_exception() -> None:
     tree = _parse(PACKAGE_DIR / "exceptions" / f"{MARKER}.py")
     (marker,) = [node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == MARKER]

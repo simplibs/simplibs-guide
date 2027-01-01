@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.0.0] - 2027-01-01
+
+### ✨ Added
+
+#### Documentation
+* The flow before a larger change: analysis, write-up with the open decisions, agreement, the work in one go
+* The step from `0.x` to `1.0.0` in the release guide
+* A note that tests comparing `exception` exactly fail after a mark is added
+
+#### templates
+* `definition.py.tmpl` passes the mark to `create_action`
+* `test_exception_origin.py.tmpl` works with a mark inherited from the extended library
+
+### 🔄 Changed
+
+#### Documentation
+* The mark of a library is a suggestion: its own, the one of the library it extends, or none
+* The mark is worth writing at every action, with the reason
+* The form of delivery is free everywhere, also in the code guide and the index
+* New libraries are named as the main use of the guide; the statuses of the guides have two clear meanings
+* Softer wording where a sentence was about style
+* Lower bounds in the examples: `simplibs-exception>=1.5.1`, `simplibs-validate>=1.3.1`
+
+### 🐛 Fixed
+
+#### Documentation
+* The promise of a new default of `verbose` is gone; the default of the testing tools is `True`
+* The description of the four sets of the guide
+* Outdated lists of libraries to bring in line are gone
+
+---
+
 ## [0.5.0] - 2026-12-27
 
 ### ✨ Added

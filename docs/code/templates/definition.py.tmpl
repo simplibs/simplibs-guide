@@ -29,12 +29,14 @@ _DESIGN_NOTES = """
 # ---------------------------------------------------------------- B) <library>/actions/<domain>/<ActionName>.py
 from simplibs.actions import create_action
 # Outers
+from ...exceptions import Simplibs<Name>Error  # the mark (7.6): own or inherited; without one, delete it
 from ...logic.<domain> import <function_name>
 
 <ActionName> = create_action(
     <function_name>,
     main_param="<param>",
     class_name="<ActionName>",
+    exception=Simplibs<Name>Error,
 )
 """Action wrapping `<function_name>` — <what it does with the value that flows in>."""
 

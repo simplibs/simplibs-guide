@@ -212,7 +212,7 @@ and a look under the hood:
 ## ⚠️ Exceptions
 
 <One paragraph: the library defines no exceptions of its own (or which it defines); every error is a structured
-[`simplibs.exception`](https://pypi.org/project/simplibs-exception/) card. With a mark of its own: `except Simplibs<Name>Error` catches the errors of this library, also a refused argument type; not a missing or extra argument (`TypeError`) or an error raised inside a function of yours.>
+[`simplibs.exception`](https://pypi.org/project/simplibs-exception/) card. With a mark (its own or inherited): `except Simplibs<Name>Error` catches the errors of this library, also a refused argument type; not a missing or extra argument (`TypeError`) or an error raised inside a function of yours.>
 
 | Error name        | Class        | Wraps        | Raised when           |
 |-------------------|--------------|--------------|-----------------------|

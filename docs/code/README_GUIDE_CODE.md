@@ -1,6 +1,6 @@
 # 🧱 Guide: Code
 
-Status: ✅ all chapters written. The Open questions at the end are for the audit before 1.0.0 and for later rounds.
+Status: ✅ **settled**: all chapters are written and tried on the libraries.
 
 How the code of a simplibs library is laid out and written, and **why**. The practices are the ones
 the author's libraries follow (`actions`, `validate`, `rules`, `path`, `file`, `text`, `extractor`);
@@ -43,8 +43,8 @@ reason beats a rule. Every recommendation comes with a *Why*; where exceptions a
 
 ### Who it is for
 
-* **The author**, when starting a library or raising it to 1.0.0, to check that the code looks the
-  same everywhere.
+* **The author**, from the first line of a new library, and again when it is raised to 1.0.0, so that the code
+  looks the same everywhere.
 * **Other developers** who read or extend simplibs code.
 * **An AI assistant** that is handed this guide. The code it prepares is then already mostly in the
   right form, and only details are left to adjust.
@@ -1388,13 +1388,20 @@ class only for a failure that fits none of them. `ParamError` is by far the most
 less code to write. `exception=ValueError` (or `TypeError`) is added to the parents so that the stdlib catch
 still works. The categories are in the [section](sections/section_code_validation_exceptions.md#which-exception).
 
-**The mark of the library.** It tends to pay off when a library defines one class of its own, `Simplibs<Name>Error`,
-and passes it wherever an error is made in its name: in its cards, `exception=(SimplibsSignatureError, ValueError)`,
+**The mark of the library.** A mark is one class of a library that lets its user catch the errors of that library apart
+from the others. It is a suggestion, not a duty, and there are three good ways:
+
+* **A mark of its own,** `Simplibs<Name>Error`: where someone may want to catch exactly this library.
+* **The mark of the library it extends:** a library that only builds on the logic of another, such as an add-on of
+  `simplibs-extractor`, can raise with `SimplibsExtractorError`, and one `except` then covers the whole family.
+* **No mark:** where nobody needs to tell the origin of an error apart, `simplibs-exception` is enough.
+
+Where a library has a mark, its own or an inherited one, it tends to pay off to pass it wherever an error is made in its name: in its cards, `exception=(SimplibsSignatureError, ValueError)`,
 and where another library validates on its behalf, `@validate_call(exception=SimplibsSignatureError)`,
 `@validate_dataclass(exception=…)` and `create_action(…, exception=…)` (8.3). This holds for a library without cards
 of its own too: its users can still write one `except` and need not know what it is built on.
 
-* It lies in `exceptions/Simplibs<Name>Error.py`, **inherits only from `Exception`**, holds nothing but its docstring
+* A mark of its own lies in `exceptions/Simplibs<Name>Error.py`, **inherits only from `Exception`**, holds nothing but its docstring
   and is exported from the root.
 * A test keeps it so ([the template](../tests/templates/test_exception_origin.py.tmpl)).
 * `except SimpleError` catches the errors of all the libraries; `except SimplibsSignatureError` catches those of
@@ -1404,7 +1411,7 @@ of its own too: its users can still write one `except` and need not know what it
   says so where it matters.
 * The decorators take `exception=` from `simplibs-validate` 1.2.0, `create_action` from `simplibs-actions` 1.1.0.
 
-*When not:* a library with an exception hierarchy of its own solves this in its own way, and a small internal tool
+*Also when not:* a library with an exception hierarchy of its own solves this in its own way, and a small internal tool
 whose errors nobody catches by their origin does well without a mark.
 
 *The exception library itself* cannot raise its own cards (a circular import), so it has internal errors of its own with a plain message; the rest of the rules stays. A library of level 00 with a class of its own keeps the field types of that class (`GuideError.how_to_fix` is always a tuple of steps).
@@ -1446,7 +1453,7 @@ Look at whether:
 * [ ] One condition: it stands in the caller, with a `raise_…` under it; several conditions: one chain with `validate_…`
   under it (a recommendation; a `validate_…` may also stand alone).
 * [ ] The error card has the fullest sensible form and an exception from `simplibs-exception`.
-* [ ] A library with a mark `Simplibs<Name>Error` passes it in its cards and to the decorators that validate for it, and
+* [ ] A library with a mark (its own or an inherited one) passes it in its cards and to the decorators that validate for it, and
   a test checks it (7.6).
 * [ ] `error_name` is a code (`UPPER_SNAKE_CASE`) and the keyword arguments of the call have no spaces around `=`.
 * [ ] The class named in `Raises:` is the class the code really raises, and a one-line `problem` is a string, not a tuple.
@@ -1697,7 +1704,7 @@ WriteText = create_action(
 """Action wrapping `write_text` — writes the text flowing in to the configured `path`."""
 ```
 
-**A library with a mark (7.6) passes it to the action** as well:
+**A library with a mark (7.6), its own or inherited, passes it to the action** as well:
 
 ```python
 CreateSlug = create_action(
@@ -1708,9 +1715,11 @@ CreateSlug = create_action(
 )
 ```
 
-A mark on the `@validate_call` of the wrapped function is taken over by the action, so the parameter could be left
-out there. Writing it anyway is the recommended way: it is seen where the action is made, a test can check it, and the
-two do not get in each other's way. A function without the decorator needs the parameter. The synchronous call of an
+It is worth writing it at every `create_action` and `to_action`, also where it changes nothing. An action takes over a
+mark from the `@validate_call` of the wrapped function, so there the parameter repeats it, and the repetition is
+intended: the mark belongs to the owner of the action, not to the function it wraps, and whether it could be left out
+cannot be seen where the action is made. A forgotten mark is silent, because the code runs and the coverage stays
+full. A function without the decorator needs the parameter. The synchronous call of an
 asynchronous action then carries the mark of `actions` and of the library. A synchronous function with
 `use_validations=False` has nothing to mark, and `create_action` refuses `exception=` there.
 
@@ -2125,12 +2134,12 @@ sides. It is a working agreement and, like the rest, a direction and not a law.
 ### 13.3 What the assistant returns
 
 * **New files as a numbered batch**, each starting with a `# >>> relative/path` line, so that a splitter script can create them.
-  A change to an existing file is a small `apply_*.py` script; a whole file is sent again only when most of it changes, and the reply says so
+  A change to an existing file is usually a small `apply_*.py` script; a zip of the changed files or a complete zip serves as well
   ([the mechanics](../collaboration/README_GUIDE_WORKFLOW.md)).
 * **The notes**, written or rewritten together with the code (3.5).
 * **No `TODO` comments** in code. Remarks about tests or documentation go into the chat, as text.
 * **A full list of changes** in every form of delivery (a script, a batch, a zip of the changed files or a complete zip); the form is the author's choice.
-* **Small edits and documentation** as one `apply_*.py` script: each searched text matches exactly once,
+* **Small edits and documentation** usually as one `apply_*.py` script: each searched text matches exactly once,
   nothing is written unless everything matches, files already changed are skipped, and `--dry-run` shows what
   would happen. The template is [`apply.py.tmpl`](../structure/templates/scripts/apply.py.tmpl).
 * **One batch at a time**, agreed first, and with a statement whether anything is still needed from the author.
@@ -2151,7 +2160,7 @@ project has its own exception classes, it is better to ask than to guess.
 Look at whether:
 
 * [ ] The guide, the library README and the neighbouring notes were handed over.
-* [ ] New files come in a numbered batch with `# >>> path`, changes as an `apply_*.py` script, with the notes and a list of changes.
+* [ ] The work came in the form the author chose (a batch, an apply script or a zip), with the notes and a list of changes.
 * [ ] One batch, agreed in advance.
 
 ---

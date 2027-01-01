@@ -1,6 +1,6 @@
 # 🧪 Guide: Tests
 
-Status: ✅ **complete**. The pilot on `simplibs-extractor-css` is done (66 files from this guide, a brief and the code; 763 tests passed on the first run, coverage 99.86 %, the one missing branch closed by one more test); what it showed is added here. A second pilot, on `simplibs-extractor-html`, was written from the guide alone (1242 tests passed, coverage 100 % after one patch).
+Status: ✅ **settled**. The pilot on `simplibs-extractor-css` is done (66 files from this guide, a brief and the code; 763 tests passed on the first run, coverage 99.86 %, the one missing branch closed by one more test); what it showed is added here. A second pilot, on `simplibs-extractor-html`, was written from the guide alone (1242 tests passed, coverage 100 % after one patch).
 
 How the tests of a simplibs library are laid out, which tool tests which kind of code, what a test file
 must contain, and when the tests are done. The guide describes the **ideal way for a new library and for
@@ -152,7 +152,7 @@ The places where the suites written so far differ, **decided once**. Every libra
 |---|---|---|---|
 | C1 | Names and docstrings | The name is a sentence; **no docstring** on a test and none at the top of a test module (the file name says it). A one-line comment only where the *reason* for a case is not obvious. | A docstring that repeats the name is a second copy that drifts. |
 | C2 | Annotations | Test functions carry `-> None` and typed parameters (`subtests` is annotated `Any`, never `pytest.Item`; other fixtures such as `tmp_path` may stay untyped). | Four of five suites already do; one style across the system. |
-| C3 | Tool calls | Every call of a testing tool passes **`verbose=False`**. When a contract fails and you need all failures at once, switch it to `True` for a moment and back. *Exception:* a test whose subject is the names of the subtests passes `verbose=True`, with a comment that says so. | A suite has a thousand tests; one line per test keeps `-v` readable and the first failure is enough to act on. |
+| C3 | Tool calls | A call of a testing tool passes **`verbose=False`**. When a contract fails and you need all failures at once, switch it to `True` for a moment and back. *Exception:* a test whose subject is the names of the subtests passes `verbose=True`, with a comment that says so. | A suite has a thousand tests; one line per test keeps `-v` readable and the first failure is enough to act on. |
 | C4 | Asserting errors | The test of the **function that builds the card** (a raiser, or a `validate_…` with its error inside) asserts the whole card once (`assert_exception_function`). **Code that calls a raiser** asserts `ParamError` (or the documented class) and **`error_name`**; the wrapped built-in and the label only where they carry information. Never the message text. A refusal produced by `@validate_call` or `@validate_dataclass` is asserted by **class only** (`ValidationError`): its card belongs to the validate library and is pinned there; where the library has a mark, the test asserts that too. This is about the cards of the library itself; a `match=` on an exception of the user's function stays. | `error_name` is the only thing that proves *which* raiser fired; the card itself is already pinned in the raiser's test. |
 | C5 | Raisers | One test file per raiser, and per `validate_…` that builds its own card, in the mirrored folder (`_validations/`, in the folder of its logic or of its helper). | Keeps the mirror rule without exceptions. |
 | C6 | Coverage | 100 % of lines **and** branches, enforced (`fail_under = 100`, [Coverage](#coverage)). | A missing line is either a missing test or dead code; the build decides it. |
@@ -248,9 +248,6 @@ fail_under = 100
 
 Seen, **not yet decided**:
 
-* **Libraries to bring in line** (seen on 25 December 2026). `logger` annotates almost no test, uses `assert_simple_object` where the
-  others use `assert_action`/`assert_rule_contract`, and its `pyproject.toml` has no `fail_under`; `cli` has neither
-  `test_public_api.py` nor `test_architecture.py`, and a few of its tests have docstrings.
 * **A guide for building a new testing tool** is missing; the shared contract of the tools is its beginning.
 * **Mutation testing as a tool** (today by hand) and **a shared test-support module** for fakes that repeat in
   several files (`FakeStream`) are open.
